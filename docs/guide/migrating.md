@@ -16,7 +16,7 @@ Version 0.3 replaces the liquid glass with a whiteboard. The language is unchang
 | `LiveGlass`, `CANVAS_STAGES`, `CanvasStage` | Gone, with nothing in their place |
 | `glassOf(look)`, internal to the renderer | Gone; `toSvg` returns the board's color as `background` |
 
-`drawOptions()` now always returns `{ look, stage: false }`, and `stage: false` leaves out only the board (its color and dot grid): the cards are in the SVG. The canvas paints the board under it, the drawing's `background` color and a dot grid that follows the view. A page that set the viewer's custom properties keeps its values; the defaults in `@jhzlo/resin/viewer.css` changed to match the cards (`--rz-k-pk` amber, `--rz-k-uk` and `--rz-k-fk` gray, `--rz-stage` white).
+`drawOptions()` now always returns `{ look, stage: false }`, and `stage: false` leaves out only the board (its color and dot grid): the cards are in the SVG. The canvas paints the board under it, the drawing's `background` color and a dot grid that follows the view. A page that set the viewer's custom properties keeps its values; the defaults in `@jhzlo/resin/viewer.css` changed to match the cards (`--rz-k-pk` amber, `--rz-k-uk` and `--rz-k-fk` gray, `--rz-stage` the light board's gray).
 
 ## From v0.1 to v0.2
 

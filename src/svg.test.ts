@@ -103,13 +103,13 @@ describe("toSvg", () => {
     expect(file.svg).toContain("prefers-color-scheme:dark");
   });
 
-  it("draws light and dark on a flat stage with a dot grid, solid cards and no shadows", async () => {
-    for (const [look, base] of [["light", "#FFFFFF"], ["dark", "#191919"]] as const) {
+  it("draws light and dark on a flat stage with a dot grid, solid cards above it and no shadows", async () => {
+    for (const [look, base, panel] of [["light", "#F2F2F7", "#FFFFFF"], ["dark", "#191919", "#2C2C2E"]] as const) {
       const r = await toSvg(modelOf(ORDER), elk, { look });
       expect(r.background).toBe(base);
       expect(r.svg).toContain('class="rz-stage"');
       expect(r.svg).toContain('fill="url(#rz-grid)"');
-      expect(r.svg).toContain(`<rect width="${r.boxes[0].w}" height="${r.boxes[0].h}" rx="8" fill="${base}"/>`);
+      expect(r.svg).toContain(`<rect width="${r.boxes[0].w}" height="${r.boxes[0].h}" rx="8" fill="${panel}"/>`);
       expect(r.svg).not.toContain('class="rz-s"');
       expect(r.svg).not.toContain("filter=");
     }
@@ -136,7 +136,7 @@ describe("toSvg", () => {
     expect(svg).not.toContain("rz-stage");
     expect(svg).not.toContain('class="rz-s"');
     expect(count(svg, 'class="rz-t"')).toBe(4);
-    expect(count(svg, 'fill="#191919"/>')).toBe(4);
+    expect(count(svg, 'fill="#2C2C2E"/>')).toBe(4);
     expect(background).toBe("#191919");
     expect(boxes.map((b) => b.table)).toEqual(["accounts.users", "orders", "order_items", "payments"]);
     expect(boxes.every((b) => b.w >= 200 && b.h > 0)).toBe(true);
@@ -412,7 +412,7 @@ table shipments {
   it("names and edges a folded card like any other card", async () => {
     const dark = cardOf((await toSvg(modelOf(SRC), elk, { look: "dark", fold: ["ordering"] })).svg, "service `ordering`");
     expect(dark).toMatch(/letter-spacing="-0\.01em" fill="#F5F5F7">ordering</);
-    expect(dark).toMatch(/fill="none" stroke="#38383A"\/>/);
+    expect(dark).toMatch(/fill="none" stroke="#48484A"\/>/);
     const live = cardOf((await toSvg(modelOf(SRC), elk, { look: "light", stage: false, fold: ["ordering"] })).svg, "service `ordering`");
     expect(live).toMatch(/fill="none" stroke="#D1D1D6"\/>/);
   });

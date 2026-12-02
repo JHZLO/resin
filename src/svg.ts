@@ -228,7 +228,7 @@ export interface Stage {
   base: string;
   /** Dots every GRID_STEP units */
   grid: Ink;
-  /** A card's panel and its even edge */
+  /** A card's panel, one step above the stage so a card never sinks into it, and its even edge */
   panel: string;
   rim: Ink;
 }
@@ -283,7 +283,7 @@ const INK: Record<"current" | "dark" | "light", Inks> = {
     muted: ["#AEAEB2", 1],
     faint: ["#8E8E93", 1],
     type: ["#8E8E93", 1],
-    sep: ["#2C2C2E", 1],
+    sep: ["#3A3A3C", 1],
     head: [WHITE, 0.035],
     pk: ["#E8B45A", 1],
     uk: ["#AEAEB2", 1],
@@ -312,8 +312,8 @@ const INK: Record<"current" | "dark" | "light", Inks> = {
 
 const LOOKS: Record<SvgLook, Look> = {
   graphite: { ink: INK.current, stage: null },
-  light: { ink: INK.light, stage: { dark: false, base: "#FFFFFF", grid: ["#D1D1D6", 1], panel: "#FFFFFF", rim: ["#D1D1D6", 1] } },
-  dark: { ink: INK.dark, stage: { dark: true, base: "#191919", grid: ["#38383A", 1], panel: "#191919", rim: ["#38383A", 1] } },
+  light: { ink: INK.light, stage: { dark: false, base: "#F2F2F7", grid: ["#C7C7CC", 1], panel: "#FFFFFF", rim: ["#D1D1D6", 1] } },
+  dark: { ink: INK.dark, stage: { dark: true, base: "#191919", grid: ["#38383A", 1], panel: "#2C2C2E", rim: ["#48484A", 1] } },
 };
 
 /** The stage a look stands on, for a page that paints it itself; null for graphite */

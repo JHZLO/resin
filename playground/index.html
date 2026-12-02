@@ -44,7 +44,7 @@
   --accent-soft: rgba(205, 138, 30, 0.14);
   --active-line: rgba(24, 28, 33, 0.035);
   --selection: rgba(205, 138, 30, 0.22);
-  --stage: #FFFFFF;
+  --stage: #F2F2F7;
   --shadow: 0 1px 2px rgba(24, 28, 33, 0.08), 0 4px 12px rgba(24, 28, 33, 0.06);
   --syn-kw: #1D57A3;
   --syn-type: #0F6F74;
@@ -511,10 +511,10 @@ body.is-resizing { cursor: col-resize; user-select: none; }
 .swatch.graphite { background: repeating-conic-gradient(var(--control-on) 0 25%, var(--panel) 0 50%) 0 0 / 8px 8px; }
 .swatch.graphite::after { border: 1.5px solid var(--ink); opacity: 0.7; }
 /* the whiteboard swatches: a card on the dotted stage, the same in either page theme */
-.swatch.sw-light { background: radial-gradient(circle, #D1D1D6 0.75px, transparent 1.25px) -3px -3px / 6px 6px, #FFFFFF; }
+.swatch.sw-light { background: radial-gradient(circle, #C7C7CC 0.75px, transparent 1.25px) -3px -3px / 6px 6px, #F2F2F7; }
 .swatch.sw-dark { background: radial-gradient(circle, #38383A 0.75px, transparent 1.25px) -3px -3px / 6px 6px, #191919; }
 .swatch.sw-light::after { background: #FFFFFF; box-shadow: inset 0 0 0 1px #D1D1D6; }
-.swatch.sw-dark::after { background: #191919; box-shadow: inset 0 0 0 1px #38383A; }
+.swatch.sw-dark::after { background: #2C2C2E; box-shadow: inset 0 0 0 1px #48484A; }
 .panel { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
 .panel[hidden] { display: none; }
 /* the canvas itself is styled by viewer/viewer.css (.rz-viewer); here it only takes the room left */
@@ -796,7 +796,7 @@ body.is-resizing { cursor: col-resize; user-select: none; }
             <button type="button" role="menuitem" id="download-png"><span class="menu-title">PNG image</span><span class="menu-sub">Current theme, up to 2x resolution</span></button>
             <button type="button" role="menuitem" data-variant="plain"><span class="swatch graphite" aria-hidden="true"></span><span class="menu-title">Plain</span><span class="menu-sub">No background, fits any page</span></button>
             <button type="button" role="menuitem" data-variant="dark"><span class="swatch sw-dark" aria-hidden="true"></span><span class="menu-title">Dark</span><span class="menu-sub">Cards on a dotted dark board</span></button>
-            <button type="button" role="menuitem" data-variant="light"><span class="swatch sw-light" aria-hidden="true"></span><span class="menu-title">Light</span><span class="menu-sub">Cards on a dotted white board</span></button>
+            <button type="button" role="menuitem" data-variant="light"><span class="swatch sw-light" aria-hidden="true"></span><span class="menu-title">Light</span><span class="menu-sub">White cards on a dotted gray board</span></button>
             <button type="button" role="menuitem" id="download-sql"><span class="menu-title">SQL DDL</span><span class="menu-sub">CREATE TABLE for five databases</span></button>
           </div>
         </span>

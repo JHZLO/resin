@@ -78,7 +78,7 @@ describe("Canvas", () => {
     expect(viewport.classes.has("rz-viewer")).toBe(true);
     expect(canvas.look()).toBe("light");
     expect(canvas.drawOptions()).toEqual({ look: "light", stage: false });
-    expect(viewport.props.get("--rz-grid-dot")).toBe("#D1D1D6");
+    expect(viewport.props.get("--rz-grid-dot")).toBe("#C7C7CC");
     canvas.setLook(true);
     expect(canvas.look()).toBe("dark");
     expect(canvas.drawOptions()).toEqual({ look: "dark", stage: false });
