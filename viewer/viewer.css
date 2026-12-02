@@ -17,8 +17,8 @@
   --rz-warn: #9A6700;
   /* the key labels as the cards draw them: the primary key in amber, the others in gray */
   --rz-k-pk: #C27A1C;
-  --rz-k-uk: #6E6E73;
-  --rz-k-fk: #6E6E73;
+  --rz-k-uk: #7C7C80;
+  --rz-k-fk: #7C7C80;
   /* under the drawing until the first drawing brings its own stage color */
   --rz-stage: #F2F2F7;
   --rz-font-body: system-ui, sans-serif;

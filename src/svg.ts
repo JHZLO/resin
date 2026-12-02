@@ -239,6 +239,8 @@ interface Inks {
   faint: Ink;
   type: Ink;
   sep: Ink;
+  /** The line between two rows, quieter than the rules under the header and over the indexes */
+  row: Ink;
   head: Ink;
   pk: Ink;
   uk: Ink;
@@ -268,6 +270,7 @@ const INK: Record<"current" | "dark" | "light", Inks> = {
     faint: [C, 0.42],
     type: [C, 0.6],
     sep: [C, 0.09],
+    row: [C, 0.09],
     head: [C, 0.04],
     pk: [C, 1],
     uk: [C, 0.78],
@@ -280,40 +283,42 @@ const INK: Record<"current" | "dark" | "light", Inks> = {
   // The whiteboard's ink: neutral grays, the primary key in amber, connectors one quiet gray
   dark: {
     text: ["#F5F5F7", 1],
-    muted: ["#AEAEB2", 1],
-    faint: ["#8E8E93", 1],
-    type: ["#8E8E93", 1],
-    sep: ["#3A3A3C", 1],
-    head: [WHITE, 0.035],
+    muted: ["#98989D", 1],
+    faint: ["#7C7C80", 1],
+    type: ["#7C7C80", 1],
+    sep: ["#48484A", 1],
+    row: ["#313135", 1],
+    head: [WHITE, 0.065],
     pk: ["#E8B45A", 1],
-    uk: ["#AEAEB2", 1],
-    fk: ["#AEAEB2", 1],
+    uk: ["#98989D", 1],
+    fk: ["#98989D", 1],
     line: ["#8E8E93", 1],
     tag: [WHITE, 0.07],
     tagRim: [WHITE, 0.1],
-    tagText: ["#AEAEB2", 1],
+    tagText: ["#98989D", 1],
   },
   light: {
     text: ["#1D1D1F", 1],
-    muted: ["#6E6E73", 1],
-    faint: ["#8E8E93", 1],
-    type: ["#8E8E93", 1],
-    sep: ["#E5E5EA", 1],
-    head: ["#000000", 0.025],
+    muted: ["#7C7C80", 1],
+    faint: ["#A1A1A6", 1],
+    type: ["#A1A1A6", 1],
+    sep: ["#D1D1D6", 1],
+    row: ["#EEEEF2", 1],
+    head: ["#000000", 0.045],
     pk: ["#C27A1C", 1],
-    uk: ["#6E6E73", 1],
-    fk: ["#6E6E73", 1],
+    uk: ["#7C7C80", 1],
+    fk: ["#7C7C80", 1],
     line: ["#8E8E93", 1],
     tag: ["#000000", 0.05],
     tagRim: ["#000000", 0.08],
-    tagText: ["#6E6E73", 1],
+    tagText: ["#7C7C80", 1],
   },
 };
 
 const LOOKS: Record<SvgLook, Look> = {
   graphite: { ink: INK.current, stage: null },
   light: { ink: INK.light, stage: { dark: false, base: "#F2F2F7", grid: ["#C7C7CC", 1], panel: "#FFFFFF", rim: ["#D1D1D6", 1] } },
-  dark: { ink: INK.dark, stage: { dark: true, base: "#191919", grid: ["#38383A", 1], panel: "#2C2C2E", rim: ["#48484A", 1] } },
+  dark: { ink: INK.dark, stage: { dark: true, base: "#191919", grid: ["#38383A", 1], panel: "#262628", rim: ["#444446", 1] } },
 };
 
 /** The stage a look stands on, for a page that paints it itself; null for graphite */
@@ -512,7 +517,7 @@ function card(v: View, L: Look, id: (name: string) => string): string {
       s.push(`<rect x="1" y="${f(cy - ROW / 2)}" width="${w - 2}" height="${ROW}" fill="${hue}" fill-opacity="0.09"/>`);
       s.push(`<rect x="1" y="${f(cy - ROW / 2 + 3)}" width="3" height="${ROW - 6}" rx="1" fill="${hue}"/>`);
     }
-    if (i > 0) s.push(`<rect x="${PAD}" y="${f(cy - ROW / 2)}" width="${w - PAD * 2}" height="1" ${fill(I.sep)} opacity=".7"/>`);
+    if (i > 0) s.push(`<rect x="${PAD}" y="${f(cy - ROW / 2)}" width="${w - PAD * 2}" height="1" ${fill(I.row)} opacity=".7"/>`);
     const key = show("keys") ? keyLabel(c, v, I) : null;
     if (key) s.push(`<text x="${PAD}" y="${f(by - 0.6)}" font-family="${MONO}" font-size="8.5" font-weight="600" ${fill(key[1])}>${key[0]}</text>`);
     // The tags are in the name's text, so they follow the name exactly whatever its real width

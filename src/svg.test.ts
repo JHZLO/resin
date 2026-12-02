@@ -104,7 +104,7 @@ describe("toSvg", () => {
   });
 
   it("draws light and dark on a flat stage with a dot grid, solid cards above it and no shadows", async () => {
-    for (const [look, base, panel] of [["light", "#F2F2F7", "#FFFFFF"], ["dark", "#191919", "#2C2C2E"]] as const) {
+    for (const [look, base, panel] of [["light", "#F2F2F7", "#FFFFFF"], ["dark", "#191919", "#262628"]] as const) {
       const r = await toSvg(modelOf(ORDER), elk, { look });
       expect(r.background).toBe(base);
       expect(r.svg).toContain('class="rz-stage"');
@@ -119,8 +119,8 @@ describe("toSvg", () => {
   it("marks the primary key in amber and the other keys in gray", async () => {
     const { svg } = await toSvg(modelOf(ORDER), elk, { look: "light" });
     expect(svg).toMatch(/fill="#C27A1C">PK</);
-    expect(svg).toMatch(/fill="#6E6E73">FK</);
-    expect(svg).toMatch(/fill="#6E6E73">UK</);
+    expect(svg).toMatch(/fill="#7C7C80">FK</);
+    expect(svg).toMatch(/fill="#7C7C80">UK</);
   });
 
   it("prefixes every id so several drawings can share a page", async () => {
@@ -136,7 +136,7 @@ describe("toSvg", () => {
     expect(svg).not.toContain("rz-stage");
     expect(svg).not.toContain('class="rz-s"');
     expect(count(svg, 'class="rz-t"')).toBe(4);
-    expect(count(svg, 'fill="#2C2C2E"/>')).toBe(4);
+    expect(count(svg, 'fill="#262628"/>')).toBe(4);
     expect(background).toBe("#191919");
     expect(boxes.map((b) => b.table)).toEqual(["accounts.users", "orders", "order_items", "payments"]);
     expect(boxes.every((b) => b.w >= 200 && b.h > 0)).toBe(true);
@@ -224,7 +224,7 @@ describe("toSvg", () => {
     expect(row("status")).toMatch(/>status<tspan dx="7"[^>]*>ENUM<\/tspan><tspan dx="6"[^>]*>IX<\/tspan><\/text>/);
     expect(row("status")).not.toContain('rx="3"');
     // NULL is the same square chip as a table's tags (EXTERNAL, ENVERS)
-    expect(row("buyer_name")).toMatch(/<rect width="[\d.]+" height="14" rx="3"[^>]*\/><text[^>]*fill="#AEAEB2">NULL</);
+    expect(row("buyer_name")).toMatch(/<rect width="[\d.]+" height="14" rx="3"[^>]*\/><text[^>]*fill="#98989D">NULL</);
   });
 
   it("leaves the parts it is told to hide out of the rows, keeps the names, and narrows the cards", async () => {
@@ -412,7 +412,7 @@ table shipments {
   it("names and edges a folded card like any other card", async () => {
     const dark = cardOf((await toSvg(modelOf(SRC), elk, { look: "dark", fold: ["ordering"] })).svg, "service `ordering`");
     expect(dark).toMatch(/letter-spacing="-0\.01em" fill="#F5F5F7">ordering</);
-    expect(dark).toMatch(/fill="none" stroke="#48484A"\/>/);
+    expect(dark).toMatch(/fill="none" stroke="#444446"\/>/);
     const live = cardOf((await toSvg(modelOf(SRC), elk, { look: "light", stage: false, fold: ["ordering"] })).svg, "service `ordering`");
     expect(live).toMatch(/fill="none" stroke="#D1D1D6"\/>/);
   });
