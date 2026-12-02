@@ -4,6 +4,15 @@ All notable changes to resin are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Before 1.0, a minor version may change
 the grammar; the parser then points old syntax at its new form.
 
+## [0.3.2] - 2026-12-02
+
+### Changed
+
+- The `light` and `dark` cards get a clearer tone ladder: the header band is a step lighter with a
+  firm rule under it, row lines fade, and comments, types and the `UK`/`FK` labels sit a shade
+  behind the column names. Dark card bodies go a shade deeper (`#262628`, edged `#444446`) so the
+  header stands out. `graphite` is unchanged.
+
 ## [0.3.1] - 2026-12-02
 
 ### Changed
