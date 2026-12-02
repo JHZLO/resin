@@ -39,7 +39,7 @@ const NAV = [
     ],
   ],
   ["Outputs", [["svg", "SVG"], ["generating-sql", "Generating SQL"], ["diff", "Comparing versions"], ["formatting", "Formatting"], ["cli", "Command line"], ["library", "Library"], ["embedding", "Embedding the viewer"]]],
-  ["Reference", [["grammar", "Grammar"], ["diagnostics", "Diagnostics"], ["lint", "Lint"], ["migrating", "Migrating from v0.1"]]],
+  ["Reference", [["grammar", "Grammar"], ["diagnostics", "Diagnostics"], ["lint", "Lint"], ["migrating", "Migrating"]]],
 ];
 const PAGES = NAV.flatMap(([group, pages]) => pages.map(([slug, title]) => ({ group, slug, title })));
 /** Where a page lives, from the site's root */
@@ -125,9 +125,9 @@ async function drawExample(code, where) {
     throw new Error(`an example in ${where} does not compile cleanly:\n\n${report}`);
   }
   const hash = createHash("sha1").update(code).digest("hex").slice(0, 10);
-  for (const look of ["aurora-dark", "aurora-light"]) {
+  for (const look of ["dark", "light"]) {
     const { svg } = await toSvg(result.model, elk, { look, standalone: true });
-    await writeFile(`site/docs/figures/${hash}.${look === "aurora-dark" ? "dark" : "light"}.svg`, svg + "\n");
+    await writeFile(`site/docs/figures/${hash}.${look}.svg`, svg + "\n");
     figures++;
   }
   const share = await encode({ code, columns: "all", audit: "collapse", edges: "angular" });
@@ -279,7 +279,7 @@ async function renderPage(page, index) {
   const html = `${head(root, `${page.title} - resin docs`, description)}
 </head>
 <body>
-<div id="stage"><div id="stage-content"></div></div>
+<div id="stage"></div>
 <div class="page docs">
 ${siteHead(root, "docs", true)}
 <div class="docs-grid">
@@ -325,7 +325,7 @@ async function renderLanding() {
 <script>if(location.hash.indexOf("#erd:")===0)location.replace("playground/"+location.hash)</script>
 </head>
 <body class="landing">
-<div id="stage"><div id="stage-content"></div></div>
+<div id="stage"></div>
 <div class="page landing">
 ${siteHead("", "home", false)}
 <main>

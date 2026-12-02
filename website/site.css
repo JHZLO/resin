@@ -1,5 +1,5 @@
-/* The resin site: the landing page and the docs. The playground's live aurora (viewer/glass.ts)
-   is the only thing that moves on its own; everything else is glass over it and answers the user.
+/* The resin site: the landing page and the docs. A still aurora gradient lies behind the page and
+   everything is glass over it; nothing moves on its own, only to answer the user.
    Dark first, light by system setting or by the theme button, which shares the playground's choice. */
 :root {
   --bg: #05060C;
@@ -104,9 +104,8 @@ code { font-family: var(--font-mono); font-size: 0.88em; }
 ::selection { background: var(--accent-soft); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-/* the live aurora behind the page; without WebGL a still gradient stands in */
-#stage { position: fixed; inset: 0; z-index: 0; background: var(--bg); }
-#stage.still { background: radial-gradient(60% 40% at 30% 30%, rgba(34, 199, 169, 0.28), transparent 70%), radial-gradient(50% 40% at 75% 20%, rgba(90, 95, 240, 0.32), transparent 70%), var(--bg); }
+/* the still aurora behind the page */
+#stage { position: fixed; inset: 0; z-index: 0; background: radial-gradient(60% 40% at 30% 30%, rgba(34, 199, 169, 0.28), transparent 70%), radial-gradient(50% 40% at 75% 20%, rgba(90, 95, 240, 0.32), transparent 70%), var(--bg); }
 .page { position: relative; z-index: 1; min-height: 100vh; display: flex; flex-direction: column; }
 
 /* glass: mostly opaque, an even rim, a soft shadow; never a reflection on the edge */
@@ -123,7 +122,7 @@ code { font-family: var(--font-mono); font-size: 0.88em; }
 .logo svg { width: 24px; height: 24px; flex: none; }
 .logo small { margin-left: -1px; font: 400 15px var(--font-body); letter-spacing: 0; color: var(--muted); }
 
-/* the header: clear over the aurora at the top, glass once the page scrolls */
+/* the header: clear over the backdrop at the top, glass once the page scrolls */
 .site-head { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 6px; height: var(--head); padding: 0 24px; border-bottom: 1px solid transparent; transition: background-color 200ms ease, border-color 200ms ease; }
 .site-head.is-scrolled { background: color-mix(in srgb, var(--glass-strong) 90%, transparent); border-bottom-color: var(--glass-rim); -webkit-backdrop-filter: blur(18px) saturate(1.3); backdrop-filter: blur(18px) saturate(1.3); }
 .landing .site-head { max-width: 1228px; width: 100%; margin: 0 auto; }
@@ -156,7 +155,7 @@ code { font-family: var(--font-mono); font-size: 0.88em; }
 .code .c { color: var(--muted); font-style: italic; }
 .code .p { color: var(--muted); }
 
-/* figures are resin's own drawings, aurora stills in the page's theme */
+/* figures are resin's own drawings, the light or dark look in the page's theme */
 .fig { display: block; width: 100%; height: auto; border-radius: 10px; }
 .fig.on-light { display: none; }
 @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) .fig.on-dark { display: none; } :root:not([data-theme="dark"]) .fig.on-light { display: block; } }

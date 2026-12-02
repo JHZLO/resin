@@ -15,9 +15,8 @@ const USAGE = `usage: resin <file.erd> [options]
        resin <file.erd> --to-sql <db> [--service <s>]
 
   (no option)      print the diagram as SVG (needs elkjs)
-    --look <look>  graphite (default, no background), or a glass theme:
-                   aurora-dark, aurora-light, silk-dark, silk-light,
-                   caustic-dark, caustic-light
+    --look <look>  graphite (default, no background), light or dark (a
+                   whiteboard: solid cards on a dot grid)
     --curved       curved connectors instead of right-angled ones
     --down         stack tables top to bottom, connectors joining the cards
     --hide <parts> leave parts of the rows out of the cards, comma separated:
@@ -48,7 +47,7 @@ const USAGE = `usage: resin <file.erd> [options]
   --help           print this help and exit
   --               treat the remaining arguments as file names`;
 
-const LOOKS: readonly SvgLook[] = ["graphite", "aurora-dark", "aurora-light", "silk-dark", "silk-light", "caustic-dark", "caustic-light"];
+const LOOKS: readonly SvgLook[] = ["graphite", "light", "dark"];
 
 const args = process.argv.slice(2);
 const flags = new Set<string>();

@@ -56,7 +56,7 @@ schema.erd:8:27: error: referenced table `customer` is not in this document
 
 ## Old syntax
 
-The parser recognizes the syntax of v0.1 and says how to write it now, as in ``index names go after `as` since v0.2``. See [Migrating from v0.1](migrating.md).
+The parser recognizes the syntax of v0.1 and says how to write it now, as in ``index names go after `as` since v0.2``. See [Migrating](migrating.md).
 
 ## Service names and composite references
 

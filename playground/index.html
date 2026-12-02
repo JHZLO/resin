@@ -21,12 +21,11 @@
 /* Layout: a slim top bar over two panes (source | diagram) split by a draggable divider; one column on
    phones. Controls that only affect the drawing float over the canvas. State is shown with neutral
    fills; the accent is kept for focus and the focused row.
-   The canvas is a WebGL stage (viewer/glass.ts) painted under the SVG: the chosen background
-   theme (aurora, silk or caustic), dark or light with the page. --stage matches the aurora base so
-   the first paint does not flash.
-   Motion: the background is the only thing that moves on its own. Everything else moves only to
-   answer the user, with the curves below, in under 300ms; keyboard actions land at once. Hover
-   answers a real pointer only. */
+   The canvas is a whiteboard under the SVG (viewer/canvas.ts): a flat stage with a dot grid, dark or
+   light with the page. --stage matches the stage's color so the first paint does not flash, and the
+   key colors match the cards'.
+   Motion: nothing moves on its own. Everything moves only to answer the user, with the curves below,
+   in under 300ms; keyboard actions land at once. Hover answers a real pointer only. */
 :root {
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
@@ -45,7 +44,7 @@
   --accent-soft: rgba(205, 138, 30, 0.14);
   --active-line: rgba(24, 28, 33, 0.035);
   --selection: rgba(205, 138, 30, 0.22);
-  --stage: #E9EBF1;
+  --stage: #FFFFFF;
   --shadow: 0 1px 2px rgba(24, 28, 33, 0.08), 0 4px 12px rgba(24, 28, 33, 0.06);
   --syn-kw: #1D57A3;
   --syn-type: #0F6F74;
@@ -53,9 +52,9 @@
   --syn-num: #8A3FA0;
   --danger: #B42318;
   --warn: #9A6700;
-  --k-pk: #B26A00;
-  --k-uk: #6D4FD8;
-  --k-fk: #0B7A90;
+  --k-pk: #C27A1C;
+  --k-uk: #6E6E73;
+  --k-fk: #6E6E73;
   --ok: #1A7F37;
   --scroll: rgba(24, 28, 33, 0.16);
   --scroll-hover: rgba(24, 28, 33, 0.3);
@@ -96,7 +95,7 @@
     --accent-soft: rgba(226, 166, 77, 0.14);
     --active-line: rgba(236, 237, 239, 0.035);
     --selection: rgba(226, 166, 77, 0.24);
-    --stage: #05060C;
+    --stage: #191919;
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 12px rgba(0, 0, 0, 0.3);
     --syn-kw: #86B4F2;
     --syn-type: #6FD0C9;
@@ -104,9 +103,9 @@
     --syn-num: #D6A2E8;
     --danger: #F97066;
     --warn: #E3B341;
-    --k-pk: #F6C76B;
-    --k-uk: #C8BBFF;
-    --k-fk: #86E1EC;
+    --k-pk: #E8B45A;
+    --k-uk: #AEAEB2;
+    --k-fk: #AEAEB2;
     --ok: #3FB950;
     --scroll: rgba(236, 237, 239, 0.16);
     --scroll-hover: rgba(236, 237, 239, 0.3);
@@ -128,7 +127,7 @@
   --accent-soft: rgba(226, 166, 77, 0.14);
   --active-line: rgba(236, 237, 239, 0.035);
   --selection: rgba(226, 166, 77, 0.24);
-  --stage: #05060C;
+  --stage: #191919;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 12px rgba(0, 0, 0, 0.3);
   --syn-kw: #86B4F2;
   --syn-type: #6FD0C9;
@@ -136,9 +135,9 @@
   --syn-num: #D6A2E8;
   --danger: #F97066;
   --warn: #E3B341;
-  --k-pk: #F6C76B;
-  --k-uk: #C8BBFF;
-  --k-fk: #86E1EC;
+  --k-pk: #E8B45A;
+  --k-uk: #AEAEB2;
+  --k-fk: #AEAEB2;
   --ok: #3FB950;
   --scroll: rgba(236, 237, 239, 0.16);
   --scroll-hover: rgba(236, 237, 239, 0.3);
@@ -363,7 +362,7 @@ button { cursor: pointer; }
 .head-actions { margin-left: auto; display: inline-flex; gap: 4px; }
 .btn .chev { width: 12px; height: 12px; margin: 0 -2px 0 -1px; color: var(--muted); }
 
-/* download menu: plain (any page) or one of the glass looks with its backdrop */
+/* download menu: plain (any page) or the whiteboard, light or dark */
 .menu-wrap { position: relative; display: inline-flex; }
 .menu {
   position: absolute;
@@ -511,21 +510,15 @@ body.is-resizing { cursor: col-resize; user-select: none; }
 .swatch::after { content: ""; position: absolute; left: 7px; top: 6px; width: 16px; height: 10px; border-radius: 3px; }
 .swatch.graphite { background: repeating-conic-gradient(var(--control-on) 0 25%, var(--panel) 0 50%) 0 0 / 8px 8px; }
 .swatch.graphite::after { border: 1.5px solid var(--ink); opacity: 0.7; }
-/* theme swatches: what each background looks like, the same in either page theme */
-.sw-aurora, .sw-aurora-dark { background: linear-gradient(180deg, #05060C 0%, #5A5FF0 45%, #22C7A9 75%, #05060C 100%); }
-.sw-aurora-light { background: linear-gradient(180deg, #E9EBF1 0%, #A9B1F7 45%, #8FD8CC 75%, #E9EBF1 100%); }
-.sw-silk, .sw-silk-dark { background: linear-gradient(135deg, #0A0708 0%, #5B2C7A 40%, #D9893A 75%, #F1B6C4 100%); }
-.sw-silk-light { background: linear-gradient(135deg, #F2ECE6 0%, #C9B8EE 45%, #F2C28E 100%); }
-.sw-caustic, .sw-caustic-dark { background: radial-gradient(circle at 35% 30%, #9FE7F2 0, transparent 35%), linear-gradient(160deg, #0E5E70, #031018); }
-.sw-caustic-light { background: radial-gradient(circle at 35% 30%, #FFFFFF 0, transparent 40%), linear-gradient(160deg, #E4F1F4, #9FD6E0); }
-.swatch[class*="-dark"]::after { background: rgba(15, 18, 28, 0.78); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.45); }
-.swatch[class*="-light"]::after { background: rgba(250, 251, 253, 0.86); box-shadow: inset 0 0 0 1px #FFFFFF, 0 1px 2px rgba(15, 23, 42, 0.14); }
-.sw { width: 14px; height: 10px; border-radius: 2px; flex: none; box-shadow: inset 0 0 0 1px rgba(128, 128, 128, 0.4); }
+/* the whiteboard swatches: a card on the dotted stage, the same in either page theme */
+.swatch.sw-light { background: radial-gradient(circle, #D1D1D6 0.75px, transparent 1.25px) -3px -3px / 6px 6px, #FFFFFF; }
+.swatch.sw-dark { background: radial-gradient(circle, #38383A 0.75px, transparent 1.25px) -3px -3px / 6px 6px, #191919; }
+.swatch.sw-light::after { background: #FFFFFF; box-shadow: inset 0 0 0 1px #D1D1D6; }
+.swatch.sw-dark::after { background: #191919; box-shadow: inset 0 0 0 1px #38383A; }
 .panel { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
 .panel[hidden] { display: none; }
 /* the canvas itself is styled by viewer/viewer.css (.rz-viewer); here it only takes the room left */
 .viewport { flex: 1; min-height: 0; }
-.viewport.is-stale .stage-glass { opacity: 0.35; }
 .viewport.is-stale .rz-content { opacity: 0.35; }
 
 /* floating controls over the canvas */
@@ -550,7 +543,6 @@ body.is-resizing { cursor: col-resize; user-select: none; }
 .parts-note { margin: 8px 4px 2px; max-width: 340px; font-size: 11.5px; line-height: 1.5; color: var(--faint); }
 .parts-count { margin-left: 4px; color: var(--faint); }
 .parts-count:empty { display: none; }
-.float.stages { left: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
 .float.zoom { right: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
 .float button, .sql-dialects button {
   display: inline-flex;
@@ -656,17 +648,15 @@ body.is-resizing { cursor: col-resize; user-select: none; }
   .brand-sub, .stats, #copy-svg, .bar-actions .link-docs, .link-source .star-label, .find-label, .find-btn .kbd { display: none; }
   .find-btn { min-width: 0; width: 30px; justify-content: center; padding: 0; }
   .link-source { min-width: 30px; justify-content: center; padding: 0 7px; }
-  .float.view button .label-long, .float.stages .label-long, .float.zoom .label-long, .float.related .label-long { display: none; }
+  .float.view button .label-long, .float.zoom .label-long, .float.related .label-long { display: none; }
   /* a phone: the view controls take a second line rather than run off the screen */
   .float.view { flex-wrap: wrap; max-width: calc(100% - 24px); }
   .float.related .label-short { display: inline; }
   .ins-resize { display: none; }
   .inspector { width: 100%; }
 }
-/* when the side panel leaves little canvas (main.ts measures it), the floating controls drop their
-   labels; with very little, the background picker steps aside so the zoom group does not land on it */
+/* when the side panel leaves little canvas (main.ts measures it), the floating controls drop their labels */
 .panel:is([data-room="snug"], [data-room="tight"]) .float .label-long { display: none; }
-.panel[data-room="tight"] .float.stages { display: none; }
 /* reduced motion: fewer and gentler, not none. Things still fade; nothing slides, grows or presses */
 @media (prefers-reduced-motion: reduce) {
   .switch, .switch::after, .work.is-moving { transition: none; }
@@ -805,8 +795,8 @@ body.is-resizing { cursor: col-resize; user-select: none; }
           <div class="menu" id="download-menu" role="menu" aria-label="Download SVG" hidden>
             <button type="button" role="menuitem" id="download-png"><span class="menu-title">PNG image</span><span class="menu-sub">Current theme, up to 2x resolution</span></button>
             <button type="button" role="menuitem" data-variant="plain"><span class="swatch graphite" aria-hidden="true"></span><span class="menu-title">Plain</span><span class="menu-sub">No background, fits any page</span></button>
-            <button type="button" role="menuitem" data-variant="dark"><span class="swatch sw-aurora-dark" aria-hidden="true"></span><span class="menu-title">Aurora, dark</span><span class="menu-sub">Glass on its background, as a still</span></button>
-            <button type="button" role="menuitem" data-variant="light"><span class="swatch sw-aurora-light" aria-hidden="true"></span><span class="menu-title">Aurora, light</span><span class="menu-sub">Glass on its background, as a still</span></button>
+            <button type="button" role="menuitem" data-variant="dark"><span class="swatch sw-dark" aria-hidden="true"></span><span class="menu-title">Dark</span><span class="menu-sub">Cards on a dotted dark board</span></button>
+            <button type="button" role="menuitem" data-variant="light"><span class="swatch sw-light" aria-hidden="true"></span><span class="menu-title">Light</span><span class="menu-sub">Cards on a dotted white board</span></button>
             <button type="button" role="menuitem" id="download-sql"><span class="menu-title">SQL DDL</span><span class="menu-sub">CREATE TABLE for five databases</span></button>
           </div>
         </span>
@@ -848,11 +838,6 @@ body.is-resizing { cursor: col-resize; user-select: none; }
           <p class="parts-head">Parts of a row</p>
           <div id="parts-picker"></div>
           <p class="parts-note">Press a part to leave it out of the cards, or to bring it back. The panel still lists everything.</p>
-        </div>
-        <div class="float stages" role="group" aria-label="Background">
-          <button type="button" data-stage="aurora" aria-pressed="false" title="Aurora: ribbons of light under stars"><span class="sw sw-aurora" aria-hidden="true"></span><span class="label-long">Aurora</span></button>
-          <button type="button" data-stage="silk" aria-pressed="false" title="Silk: folds of color that flow"><span class="sw sw-silk" aria-hidden="true"></span><span class="label-long">Silk</span></button>
-          <button type="button" data-stage="caustic" aria-pressed="false" title="Caustic: light through water"><span class="sw sw-caustic" aria-hidden="true"></span><span class="label-long">Caustic</span></button>
         </div>
         <div class="float zoom" role="group" aria-label="Zoom">
           <button type="button" id="zoom-out" aria-label="Zoom out" title="Zoom out"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12"/></svg></button>

@@ -10,7 +10,7 @@ inputs:
     description: Git pathspecs separated by spaces, or one per line for paths containing spaces
     default: "*.erd"
   look:
-    description: The look of the drawings (graphite, aurora-dark, aurora-light, ...)
+    description: The look of the drawings (graphite, light or dark)
     default: graphite
   branch:
     description: The branch the drawings are committed to, so the comment can show them

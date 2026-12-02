@@ -103,41 +103,41 @@ describe("toSvg", () => {
     expect(file.svg).toContain("prefers-color-scheme:dark");
   });
 
-  const GLASS = ["aurora-dark", "aurora-light", "silk-dark", "silk-light", "caustic-dark", "caustic-light"] as const;
-
-  it("draws every glass theme over its own stage, frosted under the cards", async () => {
-    for (const look of GLASS) {
+  it("draws light and dark on a flat stage with a dot grid, solid cards and no shadows", async () => {
+    for (const [look, base] of [["light", "#FFFFFF"], ["dark", "#191919"]] as const) {
       const r = await toSvg(modelOf(ORDER), elk, { look });
-      expect(r.background).toMatch(/^#/);
-      expect(r.svg).toContain('id="rz-backdrop"');
-      expect(r.svg).toContain('filter="url(#rz-frost)"');
-      expect(r.svg).toContain('mask="url(#rz-cards)"');
+      expect(r.background).toBe(base);
+      expect(r.svg).toContain('class="rz-stage"');
+      expect(r.svg).toContain('fill="url(#rz-grid)"');
+      expect(r.svg).toContain(`<rect width="${r.boxes[0].w}" height="${r.boxes[0].h}" rx="8" fill="${base}"/>`);
+      expect(r.svg).not.toContain('class="rz-s"');
+      expect(r.svg).not.toContain("filter=");
     }
     expect((await toSvg(modelOf(ORDER), elk)).background).toBeNull();
   });
 
-  it("puts stars only in the aurora sky", async () => {
-    // A star is a filled circle; the ring at a nullable reference's end is not
-    const star = /<circle(?![^>]*fill="none")/;
-    expect((await toSvg(modelOf(ORDER), elk, { look: "aurora-dark" })).svg).toMatch(star);
-    expect((await toSvg(modelOf(ORDER), elk, { look: "silk-dark" })).svg).not.toMatch(star);
+  it("marks the primary key in amber and the other keys in gray", async () => {
+    const { svg } = await toSvg(modelOf(ORDER), elk, { look: "light" });
+    expect(svg).toMatch(/fill="#C27A1C">PK</);
+    expect(svg).toMatch(/fill="#6E6E73">FK</);
+    expect(svg).toMatch(/fill="#6E6E73">UK</);
   });
 
   it("prefixes every id so several drawings can share a page", async () => {
-    const { svg } = await toSvg(modelOf(ORDER), elk, { look: "aurora-dark", idPrefix: "a1-" });
+    const { svg } = await toSvg(modelOf(ORDER), elk, { look: "light", idPrefix: "a1-" });
     const ids = [...svg.matchAll(/id="([^"]+)"/g)].map((m) => m[1]);
     const refs = [...svg.matchAll(/url\(#([^)]+)\)|href="#([^"]+)"/g)].map((m) => m[1] ?? m[2]);
     expect(ids.every((i) => i.startsWith("a1-"))).toBe(true);
     expect(refs.every((r) => ids.includes(r))).toBe(true);
   });
 
-  it("leaves the stage and the panels to a live canvas, and says where every card is", async () => {
-    const { svg, boxes, background } = await toSvg(modelOf(ORDER), elk, { look: "aurora-dark", stage: false });
+  it("leaves the stage to a live canvas, keeps the cards, and says where every card is", async () => {
+    const { svg, boxes, background } = await toSvg(modelOf(ORDER), elk, { look: "dark", stage: false });
     expect(svg).not.toContain("rz-stage");
-    expect(svg).not.toContain("frost");
     expect(svg).not.toContain('class="rz-s"');
     expect(count(svg, 'class="rz-t"')).toBe(4);
-    expect(background).toBe("#05060C");
+    expect(count(svg, 'fill="#191919"/>')).toBe(4);
+    expect(background).toBe("#191919");
     expect(boxes.map((b) => b.table)).toEqual(["accounts.users", "orders", "order_items", "payments"]);
     expect(boxes.every((b) => b.w >= 200 && b.h > 0)).toBe(true);
   });
@@ -218,13 +218,13 @@ describe("toSvg", () => {
   });
 
   it("writes a row's tags after its name without a box, and NULL as a tag chip", async () => {
-    const { svg } = await toSvg(modelOf(ORDER), elk, { look: "aurora-dark" });
+    const { svg } = await toSvg(modelOf(ORDER), elk, { look: "dark" });
     const row = (name: string) => svg.split(`data-c="${name}"`)[1].split("</g>")[0];
     // The tags are in the name's text, so they follow the name whatever its width
     expect(row("status")).toMatch(/>status<tspan dx="7"[^>]*>ENUM<\/tspan><tspan dx="6"[^>]*>IX<\/tspan><\/text>/);
     expect(row("status")).not.toContain('rx="3"');
     // NULL is the same square chip as a table's tags (EXTERNAL, ENVERS)
-    expect(row("buyer_name")).toMatch(/<rect width="[\d.]+" height="14" rx="3"[^>]*\/><text[^>]*fill="#E6EAF6" fill-opacity="0\.8">NULL</);
+    expect(row("buyer_name")).toMatch(/<rect width="[\d.]+" height="14" rx="3"[^>]*\/><text[^>]*fill="#AEAEB2">NULL</);
   });
 
   it("leaves the parts it is told to hide out of the rows, keeps the names, and narrows the cards", async () => {
@@ -260,8 +260,8 @@ describe("toSvg", () => {
     expect(count(svg, 'class="rz-r"')).toBe(1);
   });
 
-  it("is deterministic, stars included", async () => {
-    for (const look of ["graphite", "aurora-dark"] as const) {
+  it("is deterministic in every look", async () => {
+    for (const look of ["graphite", "light", "dark"] as const) {
       const a = await toSvg(modelOf(ORDER), elk, { look });
       const b = await toSvg(modelOf(ORDER), new ELK(), { look });
       expect(a.svg).toBe(b.svg);
@@ -270,7 +270,7 @@ describe("toSvg", () => {
 });
 
 // Golden files: examples/<name>.erd → examples/<name>.svg (graphite, standalone), plus the order example
-// in aurora, dark and light, which the README shows. Changing the drawing breaks these; open the SVG, check
+// in light and dark, which the README shows. Changing the drawing breaks these; open the SVG, check
 // it by eye and update with `pnpm test -u` only when the change is intended.
 describe("table names only", () => {
   it("draws headers alone, with every connector between them", async () => {
@@ -318,13 +318,14 @@ table shipments {
 }`;
 
   it("draws an area around each service, with its name, and keeps the cards inside it", async () => {
-    const { svg, boxes } = await toSvg(modelOf(SRC), elk, { look: "aurora-dark" });
+    const { svg, boxes } = await toSvg(modelOf(SRC), elk, { look: "light" });
     expect(count(svg, 'class="rz-svc"')).toBe(2);
     expect(svg).toContain('data-svc="ordering"');
     expect(svg).toContain(">ordering<tspan");
-    // Hues follow the order of declaration; the tint is masked out where the cards are
-    expect(svg).toMatch(/data-svc="ordering"><rect[^>]*fill="#5EEAD4"[^>]*mask="url\(#rz-areas\)"/);
-    expect(svg).toMatch(/data-svc="accounts"><rect[^>]*fill="#C4B5FD"/);
+    // Every service in ink: a faint wash, masked out where the cards are, and the cards' edge
+    expect(svg).toMatch(/data-svc="ordering"><rect[^>]*fill="#1D1D1F" fill-opacity="0.03" mask="url\(#rz-areas\)"/);
+    expect(svg).toMatch(/data-svc="accounts"><rect[^>]*fill="#1D1D1F" fill-opacity="0.03"/);
+    expect(svg).toMatch(/data-svc="ordering"><rect[^>]*\/><rect[^>]*stroke="#D1D1D6"\/>/);
     const area = /data-svc="ordering"><rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"/.exec(svg)!.slice(1).map(Number);
     const orders = boxes.find((b) => b.table === "ordering.orders")!;
     expect(orders.x).toBeGreaterThan(area[0]);
@@ -408,15 +409,12 @@ table shipments {
     expect(users).toContain("<circle");
   });
 
-  it("names and edges a folded card in its service's hue, and in ink in graphite", async () => {
-    const dark = cardOf((await toSvg(modelOf(SRC), elk, { look: "aurora-dark", fold: ["ordering"] })).svg, "service `ordering`");
-    expect(dark).toMatch(/letter-spacing="-0\.01em" fill="#5EEAD4">ordering</);
-    expect(dark).toMatch(/fill="none" stroke="#5EEAD4" stroke-opacity="0\.42"/);
-    // On a live canvas the glass is painted below; the edge in the hue is still drawn
-    const live = cardOf((await toSvg(modelOf(SRC), elk, { look: "aurora-light", stage: false, fold: ["ordering"] })).svg, "service `ordering`");
-    expect(live).toMatch(/fill="none" stroke="#0F766E" stroke-opacity="0\.38"/);
-    const ink = cardOf((await toSvg(modelOf(SRC), elk, { fold: ["ordering"] })).svg, "service `ordering`");
-    expect(ink).not.toContain("#5EEAD4");
+  it("names and edges a folded card like any other card", async () => {
+    const dark = cardOf((await toSvg(modelOf(SRC), elk, { look: "dark", fold: ["ordering"] })).svg, "service `ordering`");
+    expect(dark).toMatch(/letter-spacing="-0\.01em" fill="#F5F5F7">ordering</);
+    expect(dark).toMatch(/fill="none" stroke="#38383A"\/>/);
+    const live = cardOf((await toSvg(modelOf(SRC), elk, { look: "light", stage: false, fold: ["ordering"] })).svg, "service `ordering`");
+    expect(live).toMatch(/fill="none" stroke="#D1D1D6"\/>/);
   });
 
   it("gives a folded card an id no table's identity can have", async () => {
@@ -511,7 +509,7 @@ describe("golden svg", () => {
       await expect(svg + "\n").toMatchFileSnapshot(join(EXAMPLES, file.replace(/\.erd$/, ".svg")));
     });
   }
-  for (const look of ["aurora-dark", "aurora-light"] as const) {
+  for (const look of ["light", "dark"] as const) {
     it(`order.erd (${look})`, async () => {
       const { svg } = await toSvg(modelOf(ORDER), elk, { look });
       await expect(svg + "\n").toMatchFileSnapshot(join(EXAMPLES, `order.${look}.svg`));

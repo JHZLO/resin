@@ -4,7 +4,7 @@ The [playground](https://jhzlo.github.io/resin/playground/) is an editor on the 
 
 ## Large diagrams
 
-Comment-only edits keep the current drawing while updating diagnostic positions. Changing a live background preserves the SVG; changing between light and dark updates its ink. Recent layouts and diagram views are cached with memory limits, so returning from Names or a related view can reuse the previous drawing.
+Comment-only edits keep the current drawing while updating diagnostic positions. Changing between light and dark draws the diagram again in that look's ink. Recent layouts and diagram views are cached with memory limits, so returning from Names or a related view can reuse the previous drawing.
 
 Source analysis and layout run outside the editor thread. Cancel stops pending work, and Retry starts it again. Very large diagrams still take time to mount in the browser. Use Keys, Names, or a related view to reduce the amount on screen. Diagrams with heavily referenced tables use ELK's high-degree layout handling. Search, composite-key focus, and exported files keep the full schema information.
 
@@ -58,7 +58,7 @@ Following a reference in the side panel to a table the view leaves out moves the
 
 ## Services
 
-When the document has services, the view options add Services to All, Keys and Names. It draws each service as one card in the service's hue, with a row per table and its number of columns, and counts the references inside the service under the rows. A reference that leaves a service runs from the row of its table, so the connectors show where the services depend on each other. Tables outside every service keep their name only. The header counts services and tables, as in `4 services, 13 tables`.
+When the document has services, the view options add Services to All, Keys and Names. It draws each service as one card, with a row per table and its number of columns, and counts the references inside the service under the rows. A reference that leaves a service runs from the row of its table, so the connectors show where the services depend on each other. Tables outside every service keep their name only. The header counts services and tables, as in `4 services, 13 tables`.
 
 Click a service's card header, or a service's label on its area in the other views, for the service panel. Its header names what the service owns and the services on either side of it: Tables, Depends on and Used by. Below, Tables lists the service's tables with their number of columns, and Depends on and Used by list the references that cross the service's edge, under a row for each service on the other side, written as resin writes them (`carts.user_id ~> users.id`). A foreign key across services, which the compiler warns about, has its arrow in the warning color. References inside the service are in the panels of its tables.
 
@@ -94,7 +94,6 @@ A link can carry two versions of a document, as the one in a [pull request comme
 | Audit tables | Draws `revinfo` and the `*_aud` tables instead of folding them into a tag |
 | Angular, Curved | Right-angled connectors, or S-bends |
 | Parts | A sample row of a card: press a part (key labels, tags, descriptions, types, NULL) to leave it out of the cards or bring it back. The column's name always stays, and the side panel still lists everything |
-| Aurora, Silk, Caustic | The background behind the glass |
 | Grid | The dot grid |
 
 ## Sharing and exporting
@@ -103,7 +102,7 @@ Copy link puts the document, column visibility, audit setting, connector style, 
 
 Copy reading link in Documents opens with the source editor hidden. Recipients can explore the diagram and use Edit a copy to work on their own local document. The link contains the source, and anyone with the link can read it.
 
-Copy SVG and the Export menu export the current document with its display filters, related view and comparison included: plain by default, with no background, or the current background as a still image. The menu also exports a PNG in the current theme, up to 2x resolution, with a maximum side of 8192 pixels and 32 million pixels total. Export checks the current source. If it has errors, correct them before exporting the drawing.
+Copy SVG and the Export menu export the current document with its display filters, related view and comparison included: plain by default, with no background, or on the light or dark board, its dots drawn into the file. The menu also exports a PNG in the current theme, up to 2x resolution, with a maximum side of 8192 pixels and 32 million pixels total. Export checks the current source. If it has errors, correct them before exporting the drawing.
 
 SQL DDL, at the end of the Export menu, shows the document as SQL in the side panel: choose the database (MySQL, PostgreSQL, SQLite, SQL Server or Oracle) and, when the document has services, all of them or one, then Copy or Download. The SQL follows your edits while the panel is open, and the notes under it say what was written in an unexpected way. The playground remembers the database. See [Generating SQL](generating-sql.md).
 

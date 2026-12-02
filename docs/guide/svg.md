@@ -30,9 +30,9 @@ External tables have a dashed border and an `EXTERNAL` tag. Audit tables are fol
 
 ## Services
 
-A [service](services.md) is an area around its tables, with a faint tint, an even edge and its name and description at the top left. ELK lays a service out as a node that holds its cards, so the tables of a service stay together and connectors cross from one service to another. With a glass look, services take hues in the order they are declared (teal, violet, amber, rose, sky, lime, then again); `graphite` draws them in ink alone. The tint stops at the cards, so glass painted under the SVG is never tinted.
+A [service](services.md) is an area around its tables, with a faint tint, an even edge and its name and description at the top left. ELK lays a service out as a node that holds its cards, so the tables of a service stay together and connectors cross from one service to another. Every look draws services in ink alone, with the cards' edge. The tint stops at the cards, so a card is the same color inside an area as outside it.
 
-The `fold` option draws the services it names as one card each, to see how a schema's services depend on each other. A folded card has the service's name and description in its header, in the service's hue, with an edge in the same hue, and one row per table: the table's name and its number of columns, with `EXTERNAL` or `ENVERS` where the table's own card would have them. A service whose tables are all external has a dashed border and an `EXTERNAL` tag, as an external table does. References inside the service are counted under the rows, as `5 references inside`. A reference that leaves the service runs from the row of its table (top to bottom, from its card), and references of one kind between the same two tables share one connector, which then has no mark or number at the row's end. Tables of services that are not folded are drawn as usual, so a drawing can open one service and fold the ones around it. `resin --services` folds every service and draws the tables outside every service by name only.
+The `fold` option draws the services it names as one card each, to see how a schema's services depend on each other. A folded card has the service's name and description in its header and one row per table: the table's name and its number of columns, with `EXTERNAL` or `ENVERS` where the table's own card would have them. A service whose tables are all external has a dashed border and an `EXTERNAL` tag, as an external table does. References inside the service are counted under the rows, as `5 references inside`. A reference that leaves the service runs from the row of its table (top to bottom, from its card), and references of one kind between the same two tables share one connector, which then has no mark or number at the row's end. Tables of services that are not folded are drawn as usual, so a drawing can open one service and fold the ones around it. `resin --services` folds every service and draws the tables outside every service by name only.
 
 ## Changes
 
@@ -83,11 +83,10 @@ The drawing runs left to right: a referenced table sits to the left of the table
 | Look | Background |
 |---|---|
 | `graphite` | None, the default. Ink is `currentColor`, so the drawing reads on any page |
-| `aurora-dark`, `aurora-light` | Ribbons of light under a sky of stars |
-| `silk-dark`, `silk-light` | Folds of color |
-| `caustic-dark`, `caustic-light` | Light through water |
+| `light` | A white board with gray dots every 24 units |
+| `dark` | A near-black board with dark gray dots every 24 units |
 
-With a glass look the cards are frosted glass over the background, which the SVG draws as a still picture.
+`light` and `dark` are a whiteboard: solid cards in the board's color with an even gray edge and no shadow, neutral gray ink, the `PK` label in amber and `UK` and `FK` in gray, and gray connectors. `toSvg` returns the board's color as `background`; a page that paints the board itself, as the [viewer's canvas](embedding.md) does, passes `stage: false`.
 
 ## Options
 
@@ -101,7 +100,7 @@ With a glass look the cards are frosted glass over the background, which the SVG
 | `direction` | `right`, or `down` to stack the tables top to bottom, connectors joining the cards | `right` |
 | `hide` | Parts of the rows to leave out: `keys`, `tags`, `descriptions`, `types`, `nulls` (`CARD_PARTS` lists them) | none |
 | `standalone` | Adds a style that picks the ink color from the reader's theme, for files embedded with `<img>` | `false` |
-| `stage` | `false` leaves out the background and the glass, for a page that paints them itself | `true` |
+| `stage` | `light` and `dark`: `false` leaves out the board (its color and dots) and keeps the cards, for a page that paints the board itself | `true` |
 | `idPrefix` | Prefixes every id, so several drawings can share a page | `rz-` |
 
 ## Hooks for viewers

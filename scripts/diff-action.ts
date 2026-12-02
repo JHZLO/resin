@@ -10,7 +10,7 @@ import { encode } from "../playground/share.ts";
 import { type SvgLook, compile, diff, diffMarkdown, toSvg } from "../src/index.ts";
 
 export const MARKER = "<!-- resin-diff -->";
-const LOOKS: readonly string[] = ["graphite", "aurora-dark", "aurora-light", "silk-dark", "silk-light", "caustic-dark", "caustic-light"];
+const LOOKS: readonly string[] = ["graphite", "light", "dark"];
 export type Git = (...args: string[]) => string;
 export type GitFactory = (cwd: string, token?: string) => Git;
 export type Api = (path: string, init?: RequestInit) => Promise<Response>;

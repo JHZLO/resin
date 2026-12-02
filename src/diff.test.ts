@@ -122,7 +122,7 @@ describe("diff", () => {
 describe("drawing a diff", () => {
   it("marks tables, rows and connectors in their colors", async () => {
     const after = BASE.replace("  email  varchar(255)\n", "  name  varchar(100)\n") + "\n\ntable refunds {\n  id        bigint  pk\n  order_id  bigint  -> orders  index\n}";
-    const { svg } = await toSvg(diff(model(BASE), model(after)).model, new ELK(), { look: "aurora-dark" });
+    const { svg } = await toSvg(diff(model(BASE), model(after)).model, new ELK(), { look: "dark" });
     expect(svg).toContain(">CHANGED</text>");
     expect(svg).toContain(">NEW</text>");
     expect(svg).toMatch(/text-decoration="line-through"[^>]*>email</);

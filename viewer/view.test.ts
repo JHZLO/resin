@@ -231,7 +231,7 @@ function diagram(composite = false) {
 }
 
 describe("diagram focus", () => {
-  it("keeps only a picked column's relations, endpoint rows, and matching glass shadows active", () => {
+  it("keeps only a picked column's relations, endpoint rows, and matching card shadows active", () => {
     const d = diagram();
     d.focus.row("child", "parent_id");
     expect(d.svg.classList.contains("is-focus")).toBe(true);

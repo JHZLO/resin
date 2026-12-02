@@ -24,12 +24,7 @@ const EXAMPLES: Record<string, string> = {
   blank: 'table things "Start here" {\n  id    bigint       pk\n  name  varchar(100)\n}\n',
 };
 const THEME_STORE = "resin.theme";
-const STAGE_STORE = "resin.stage";
 const PANEL_STORE = "resin.panel";
-
-/** The canvas's background themes; each has a dark and a light version that follows the page theme */
-const STAGES = { aurora: "Aurora", silk: "Silk", caustic: "Caustic" } as const;
-type StageName = keyof typeof STAGES;
 
 const byId = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
 
@@ -61,13 +56,6 @@ let drawnModel: Model | null = null;
 let popFrame = 0;
 let renderSeq = 0;
 let fitNext = true;
-let stageName: StageName = "aurora";
-try {
-  const saved = localStorage.getItem(STAGE_STORE);
-  if (saved && saved in STAGES) stageName = saved as StageName;
-} catch {
-  /* keep aurora */
-}
 
 // ---- persistence ----
 
@@ -222,8 +210,8 @@ byId("lint-count").addEventListener("click", () => {
 const viewport = byId("viewport");
 const zoomLevel = byId("zoom-level");
 
-// The canvas: the live glass painted with WebGL under the SVG (without WebGL2 the SVG paints a still
-// version itself), pan and zoom, and focus. A press goes to the panel or the popover
+// The canvas: the whiteboard under the SVG (its color and dot grid, light or dark with the page), pan
+// and zoom, and focus. A press goes to the panel or the popover
 const canvas = new Canvas(viewport, {
   onView: (animate) => {
     zoomLevel.textContent = `${Math.round(canvas.view.scale * 100)}%`;
@@ -293,7 +281,6 @@ async function openTable(name: string, animate = true): Promise<void> {
   closePop();
   showInspector(name);
   canvas.focusTable(name);
-  canvas.refresh();
   reveal(name, false, animate);
   if (!animate) byId("inspector-close").focus();
 }
@@ -324,7 +311,6 @@ function openService(name: string, animate = true): void {
   closePop();
   showService(name);
   canvas.focusService(name);
-  canvas.refresh();
   revealEl(serviceEl(name), animate);
   if (!animate) byId("inspector-close").focus();
 }
@@ -338,7 +324,6 @@ function pickReference(table: string, column: string, animate = true): void {
   closePop();
   canvas.focus?.row(folded.card, folded.row);
   revealEl(rowEl(folded.card, folded.row), animate);
-  canvas.refresh();
 }
 
 /** A column on the diagram (or in the panel): shows its popover, or closes it when it is already open */
@@ -359,7 +344,6 @@ async function pickColumn(table: string, column: string, animate = true): Promis
   canvas.focus?.row(table, column);
   showPop(table, column);
   if (!pop.hidden) revealRow(table, column, animate);
-  canvas.refresh();
 }
 
 /** Where focus goes back to when the panel closes: what opened it */
@@ -566,8 +550,7 @@ function setPanelWidth(width: number, keep = false): void {
   }
 }
 
-/** With little canvas left beside the panel, the floating controls drop their labels; with very
- *  little, the background picker steps aside so the zoom group does not land on it */
+/** With little canvas left beside the panel, the floating controls drop their labels */
 function fitFloats(): void {
   const free = viewport.clientWidth - (inspector.hidden ? 0 : inspector.offsetWidth);
   const room = free < 350 ? "tight" : free < 520 ? "snug" : "";
@@ -645,15 +628,14 @@ function placePop(): void {
 byId("inspector-close").addEventListener("click", () => {
   closeInspector();
   canvas.focus?.clear();
-  canvas.refresh();
 });
 
 const isDark = (): boolean => {
   const set = document.documentElement.dataset.theme;
   return set ? set === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
 };
-/** The canvas draws the chosen background theme, dark or light with the page */
-const canvasLook = (variant: "dark" | "light" = isDark() ? "dark" : "light"): SvgLook => `${stageName}-${variant}`;
+/** The canvas is light or dark with the page */
+const canvasLook = (): SvgLook => (isDark() ? "dark" : "light");
 
 function setStale(stale: boolean): void {
   byId("stale").hidden = !stale || !lastModel;
@@ -709,7 +691,7 @@ async function render(): Promise<void> {
     editor.showDiagnostics([...result.diagnostics, ...result.findings]);
     showProblems(result.diagnostics, result.findings);
     if (!result.model) { layoutStatus(""); setStale(true); return; }
-    canvas.setLook(stageName, isDark());
+    canvas.setLook(isDark());
     const ink = canvas.drawOptions();
     const full = result.model;
     showCompare(result.changes);
@@ -774,8 +756,6 @@ async function render(): Promise<void> {
     if (popped) showPop(popped.table, popped.column);
     if (popped) canvas.focus?.row(popped.table, popped.column);
     else settleFocus();
-    // The glass under the cards takes the focus just restored at once
-    canvas.refresh(true);
     // One service's view counts the tables it draws in full, not the ones folded around it
     const inFull = (t: Model["tables"][number]) => !state.service || !t.service || t.service === state.service;
     const counted = (m: Model) => m.tables.filter((t) => (state.audit === "expand" || t.origin !== "audit") && (m === full || inFull(t))).length;
@@ -1042,7 +1022,6 @@ async function choose(table: string, related: boolean, animate = false): Promise
     await setRelated({ table, steps: state.related?.steps ?? 1 });
     showInspector(table);
     canvas.focusTable(table);
-    canvas.refresh();
   } else await openTable(table, animate);
   inspectorReturn = returnTo;
   byId("inspector-close").focus();
@@ -1144,33 +1123,16 @@ byId("grid-toggle").addEventListener("click", () => {
   save();
 });
 
-// Background theme
-function syncStage(): void {
-  for (const b of document.querySelectorAll<HTMLButtonElement>("[data-stage]")) b.setAttribute("aria-pressed", String(b.dataset.stage === stageName));
-}
-for (const b of document.querySelectorAll<HTMLButtonElement>("[data-stage]"))
-  b.addEventListener("click", () => {
-    stageName = b.dataset.stage as StageName;
-    try {
-      localStorage.setItem(STAGE_STORE, stageName);
-    } catch {
-      /* the choice lasts for this visit */
-    }
-    syncStage();
-    render();
-  });
-syncStage();
 byId("zoom-in").addEventListener("click", (e) => canvas.view.zoomBy(1.25, undefined, undefined, e.detail !== 0));
 byId("zoom-out").addEventListener("click", (e) => canvas.view.zoomBy(0.8, undefined, undefined, e.detail !== 0));
 byId("zoom-level").addEventListener("click", (e) => canvas.view.actualSize(e.detail !== 0));
 byId("zoom-fit").addEventListener("click", (e) => canvas.view.fit(e.detail !== 0));
-/** Keyboard actions never animate: the change lands at once, glass included */
+/** Keyboard actions never animate: the change lands at once */
 function instantly(change: () => void): void {
   diagramPanel.classList.add("is-instant");
   change();
   void diagramPanel.offsetWidth; // apply the change while transitions are off
   diagramPanel.classList.remove("is-instant");
-  canvas.refresh(true);
 }
 
 // Escape closes the innermost thing that is open: the popover, then the side panel
@@ -1190,8 +1152,8 @@ byId("share").addEventListener("click", async () => {
   await copy(location.href, "Link copied");
 });
 
-/** Files are plain (graphite) by default: no background, so they sit on any page. A glass look carries
- *  its background with it, as a still picture */
+/** Files are plain (graphite) by default: no background, so they sit on any page. Light and dark carry
+ *  the whiteboard with them, the stage and its dot grid drawn into the file */
 async function exportSvg(look: SvgLook): Promise<string | null> {
   // Export one snapshot of the current document and options, even while the canvas is laying out.
   const snapshot = { ...state, related: state.related ? { ...state.related } : null };
@@ -1228,23 +1190,14 @@ async function download(look: SvgLook): Promise<void> {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-// Download menu: plain, or the current background theme in its dark or light version
+// Download menu: plain, or the whiteboard in its dark or light version
 const downloadButton = byId("download");
 const downloadMenu = byId("download-menu");
 const variantItems = [...downloadMenu.querySelectorAll<HTMLButtonElement>("[data-variant]")];
 /** Every item, for the arrow keys */
 const menuItems = [...downloadMenu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
-const lookOf = (variant: string): SvgLook => (variant === "plain" ? "graphite" : canvasLook(variant as "dark" | "light"));
-function labelMenu(): void {
-  for (const item of variantItems) {
-    const variant = item.dataset.variant!;
-    if (variant === "plain") continue;
-    item.querySelector(".menu-title")!.textContent = `${STAGES[stageName]}, ${variant}`;
-    item.querySelector(".swatch")!.className = `swatch sw-${stageName}-${variant}`;
-  }
-}
+const lookOf = (variant: string): SvgLook => (variant === "plain" ? "graphite" : (variant as "dark" | "light"));
 function setMenu(open: boolean, returnFocus = false): void {
-  if (open) labelMenu();
   downloadMenu.hidden = !open;
   downloadButton.setAttribute("aria-expanded", String(open));
   if (open) menuItems[0].focus();
@@ -1307,7 +1260,7 @@ byId("theme").addEventListener("click", () => {
   } catch {
     /* the choice lasts for this visit */
   }
-  render(); // the glass follows the theme
+  render(); // the canvas follows the theme
 });
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
   if (theme === "auto") render();

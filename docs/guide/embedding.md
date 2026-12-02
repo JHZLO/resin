@@ -1,6 +1,6 @@
 # Embedding the viewer
 
-`@jhzlo/resin/viewer` is the playground's diagram, for a page of your own: the canvas that pans, zooms and focuses, moves a card dragged by its header, with the live glass under the cards, and the panels that describe a table, a service or a column. A page that embeds it shows a schema the way the playground does. It keeps its own controls and layout; the viewer tells it what was pressed.
+`@jhzlo/resin/viewer` is the playground's diagram, for a page of your own: the canvas that pans, zooms and focuses, moves a card dragged by its header, with a dot grid under the cards, and the panels that describe a table, a service or a column. A page that embeds it shows a schema the way the playground does. It keeps its own controls and layout; the viewer tells it what was pressed.
 
 It needs a browser. The language (`@jhzlo/resin`) does not, and a page that only compiles or draws to a file never loads the viewer.
 
@@ -23,7 +23,7 @@ const canvas = new Canvas(document.querySelector<HTMLElement>("#diagram")!, {
     else canvas.focus?.clear();
   },
 });
-canvas.setLook("aurora", matchMedia("(prefers-color-scheme: dark)").matches);
+canvas.setLook(matchMedia("(prefers-color-scheme: dark)").matches);
 canvas.setGrid(true);
 
 if (model) canvas.show(await toSvg(model, new ELK(), { ...canvas.drawOptions(), columns: "all" }), true);
@@ -35,10 +35,10 @@ The element given to `Canvas` is the page's to size; the canvas fills it. Lay ou
 
 | Member | What it does |
 |---|---|
-| `new Canvas(viewport, options)` | Takes the element over (it gets the class `rz-viewer`) and puts the drawing in its `.rz-content` child, made when there is none. Options: `onTap(hit, x, y)` for a press that did not move, `onView(animate)` after every pan or zoom, and `live: false` to leave WebGL out |
-| `setLook(stage, dark)` | The background: `aurora`, `silk` or `caustic` (`CANVAS_STAGES`), dark or light. Draw again after changing it |
-| `drawOptions()` | The `look` and `stage` to pass to `toSvg`. Over the live glass the SVG carries only what sits on it; without WebGL2, or with `live: false`, it is the still look |
-| `look()` | The look as a still drawing has it, for exporting what the canvas shows |
+| `new Canvas(viewport, options)` | Takes the element over (it gets the class `rz-viewer`) and puts the drawing in its `.rz-content` child, made when there is none. Options: `onTap(hit, x, y)` for a press that did not move, and `onView(animate)` after every pan or zoom |
+| `setLook(dark)` | Light or dark: the color of the dot grid, and the look `drawOptions()` gives. Draw again after changing it |
+| `drawOptions()` | The `look` and `stage` to pass to `toSvg`: `light` or `dark`, with `stage: false`. The canvas paints the board itself, its color from the drawing's `background` and the dot grid in CSS, so the SVG carries the cards and the connectors |
+| `look()` | `light` or `dark`, the look a still drawing of what the canvas shows has (draw it with the default `stage: true` to export it) |
 | `show(drawing, fit)` | Puts a `toSvg` result on the canvas, or a drawing it returned before, and fits it when `fit` is true. Returns the drawing as shown, which can be shown again later without drawing it anew, cards where they were moved included |
 | `focus` | `table(name)`, `row(table, column)` and `clear()`: keep a table or a relation and fade the rest |
 | `focusTable(name)`, `focusService(name)` | Focus a table, or its row where its service is folded; focus a service where it is one card |
@@ -46,9 +46,11 @@ The element given to `Canvas` is the page's to size; the canvas fills it. Lay ou
 | `revealElement(el, covered, animate)` | The same for any part of the drawing, unless it is already in plain view |
 | `card(name)`, `row(table, column)`, `foldedRow(table)`, `serviceElement(name)` | Where things are drawn |
 | `view` | The pan and zoom: `fit()`, `zoomBy(factor)`, `actualSize()`, `centerOn(x, y, covered)` and `scale` |
-| `setGrid(on)`, `refresh(instant)`, `pause(paused)`, `destroy()` | The dot grid; drawing the glass again after the focus changed outside a press; stopping while out of sight; letting go of the element, its listeners and the GPU context |
+| `setGrid(on)`, `destroy()` | Shows or hides the dot grid (the class `is-grid` on the element); lets go of the element, its listeners and the drawing |
 
-A drag that starts on a card's header moves the card instead of panning: its connectors are drawn again (`moveCard`, on the [library](library.md) page), and so are the service areas and the glass. `boxes` follows the cards. While a card moves, the viewport has the class `is-moving`. A drag anywhere else pans, and a press that does not move reports what it landed on.
+The dot grid follows the view: a dot sits at the drawing's origin and every 24 units after it, where a still drawing's own grid would be, and it glides with an animated pan or zoom. Zoomed far out, every fifth dot stays.
+
+A drag that starts on a card's header moves the card instead of panning: its connectors are drawn again (`moveCard`, on the [library](library.md) page), and so are the service areas. `boxes` follows the cards. While a card moves, the viewport has the class `is-moving`. A drag anywhere else pans, and a press that does not move reports what it landed on.
 
 A press reports `hit`: `table` (the card pressed, a folded service's card being `serviceCardId(service)`), `column` (the row pressed), `rowTable` (in a folded service's card, the table of the row), `service` (a folded service's card, or the label of a service's area) and `header` (the press was on a card's header or on an area's label). What it does is up to the page; the playground opens the table panel from a header, the column popover from a row, and the service panel from a service.
 
@@ -83,6 +85,6 @@ picker.replaceChildren(cardParts(new Set(hide), toggle));
 | `--rz-ink`, `--rz-muted`, `--rz-faint` | Text, from strongest to faintest |
 | `--rz-rule`, `--rz-panel`, `--rz-code` | Rules between rows, the panel's background, chips |
 | `--rz-accent`, `--rz-accent-soft`, `--rz-active-line` | Links and the picked row; rows under the pointer |
-| `--rz-k-pk`, `--rz-k-uk`, `--rz-k-fk`, `--rz-warn` | Key labels, `NULL` in the panel, a warning in the service panel |
-| `--rz-stage` | Under the drawing before the first frame of the live background |
+| `--rz-k-pk`, `--rz-k-uk`, `--rz-k-fk`, `--rz-warn` | Key labels (amber for `PK` and gray for the others by default, as on the cards), `NULL` in the panel, a warning in the service panel |
+| `--rz-stage` | Under the drawing until the first drawing brings its board's color |
 | `--rz-font-body`, `--rz-font-mono` | The two typefaces |

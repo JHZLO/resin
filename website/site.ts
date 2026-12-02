@@ -1,10 +1,8 @@
-// The site's behavior, shared by the landing page and the docs: the live aurora behind the page, the
-// theme (the same choice as the playground's), the header that turns to glass on scroll, and in the
-// docs the example that follows the reading, search, and the menu on small screens.
+// The site's behavior, shared by the landing page and the docs: the theme (the same choice as the
+// playground's), the header that turns to glass on scroll, and in the docs the example that follows
+// the reading, search, and the menu on small screens.
 
-import { LiveGlass } from "../viewer/glass.ts";
 import { showStars } from "../playground/stars.ts";
-import { glassOf, stageOf } from "../src/svg.ts";
 import { demoTheme } from "./demo.ts";
 
 const $ = <T extends Element = HTMLElement>(s: string, root: ParentNode = document): T | null => root.querySelector<T>(s);
@@ -37,7 +35,6 @@ function applyTheme(): void {
     button.setAttribute("aria-label", `Theme: ${theme}`);
     button.title = `Theme: ${theme}`;
   }
-  paintStage();
   syncDemo(isDark());
 }
 
@@ -55,40 +52,7 @@ systemDark.addEventListener("change", () => {
   if (theme === "auto") applyTheme();
 });
 
-// ---- the aurora: the playground's own WebGL stage, with no cards on it ----
-
-const stage = $("#stage")!;
-let glass: LiveGlass | null = null;
-if (LiveGlass.available()) {
-  try {
-    glass = new LiveGlass(stage, $("#stage-content")!);
-    glass.setBoxes([], null);
-    glass.setGrid(false);
-    glass.setView(1, 0, 0);
-  } catch {
-    glass = null;
-  }
-}
-if (!glass) stage.classList.add("still");
-
-function paintStage(): void {
-  const look = isDark() ? "aurora-dark" : "aurora-light";
-  glass?.setLook(stageOf(look), glassOf(look));
-}
-
-// The stage sits behind the page, so it never sees the pointer: hand it over
-document.addEventListener("pointermove", (e) => stage.dispatchEvent(new PointerEvent("pointermove", { clientX: e.clientX, clientY: e.clientY })), {
-  passive: true,
-});
-document.documentElement.addEventListener("pointerleave", () => stage.dispatchEvent(new PointerEvent("pointerleave")));
-// On the landing page, a tap on the open sky sends a ripple through it, as on the playground canvas
-if (document.body.classList.contains("landing"))
-  document.addEventListener("pointerdown", (e) => {
-    if ((e.target as Element).closest("a, button, input, .glass, .site-head")) return;
-    glass?.ripple(e.clientX, e.clientY);
-  });
-
-// ---- the header: clear over the aurora at the top, glass once the page scrolls ----
+// ---- the header: clear over the backdrop at the top, glass once the page scrolls ----
 
 const head = $(".site-head");
 const onScroll = () => head?.classList.toggle("is-scrolled", scrollY > 8);

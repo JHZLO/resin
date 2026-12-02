@@ -6,13 +6,11 @@
 // Every look shares one layout and one card anatomy: a panel with modest corners, key labels (PK, UK,
 // FK) in a gutter, tags in small capitals after a column's name, and orthogonal connectors with square
 // ends.
-//   graphite  paints nothing behind the drawing. Ink is currentColor, so it reads on any page; the
-//             default for files.
-//   glass     frosted liquid glass panels over a stage in one of three themes (aurora, silk,
-//             caustic), each in a dark and a light version. Files get a still life: the stage drawn
-//             into the SVG, blurred once under every card. A live canvas passes `stage: false` and
-//             paints the stage and the glass itself (see the playground), so the SVG then holds only
-//             what sits on the glass.
+//   graphite     paints nothing behind the drawing. Ink is currentColor, so it reads on any page; the
+//                default for files.
+//   light, dark  a whiteboard: solid cards with an even gray edge on a flat stage with a dot grid,
+//                neutral ink, and the primary key in amber. A live canvas passes `stage: false` and
+//                paints the stage itself, so the SVG then holds the cards and the connectors.
 //
 // Output is deterministic. Text is never measured; widths follow fixed rules (monospace = cells ×
 // 0.6em, proportional = 0.57em per Latin letter and 1em per CJK character). The same input gives the
@@ -23,7 +21,7 @@
 import type { ChangeKind } from "./diff.ts";
 import type { Model, ModelColumn, ModelService, ModelTable, Relation } from "./model.ts";
 
-export type SvgLook = "graphite" | "aurora-dark" | "aurora-light" | "silk-dark" | "silk-light" | "caustic-dark" | "caustic-light";
+export type SvgLook = "graphite" | "light" | "dark";
 /** A part of a column's row on a card. The column's name is not one: it always stays */
 export type CardPart = "keys" | "tags" | "descriptions" | "types" | "nulls";
 /** The parts in the order a row draws them. The name, which always stays, comes after the key label */
@@ -35,12 +33,12 @@ export interface SvgOptions {
   columns?: "all" | "keys" | "none";
   /** collapse = fold audit tables into a tag on the audited table, expand = draw revinfo and *_aud */
   audit?: "collapse" | "expand";
-  /** graphite (default) or a glass look */
+  /** graphite (default), light or dark */
   look?: SvgLook;
   /** graphite only, for files: embed a <style> that picks the ink color for light and dark backgrounds */
   standalone?: boolean;
-  /** Glass looks: paint the stage and the glass into the SVG. Default true. A live canvas passes
-   *  false, paints both itself from `stageOf(look)` and `glassOf(look)`, and lays the SVG on top */
+  /** light and dark: paint the stage (base and dot grid) into the SVG. Default true. A live canvas
+   *  passes false, paints the stage itself from `stageOf(look)` and lays the SVG on top */
   stage?: boolean;
   /** Connectors: angular (right-angled, the default) or curved */
   edges?: "angular" | "curved";
@@ -73,7 +71,7 @@ export interface SvgResult {
   height: number;
   /** The stage's base color, or null for graphite */
   background: string | null;
-  /** Every card, for pages that paint the glass themselves */
+  /** Every card, for pages that place things over them */
   boxes: SvgBox[];
   /** What a page needs to move the cards without laying the drawing out again (`moveCard`) */
   scene: SvgScene;
@@ -223,39 +221,16 @@ const maxOf = (xs: number[], floor = 0): number => xs.reduce((m, x) => Math.max(
 /** A color and its opacity (or strength). Color may be "currentColor" */
 export type Ink = readonly [string, number];
 
-/** The slow color behind the glass. Files draw it still; a live canvas animates it */
+/** What a light or dark drawing stands on: a flat color with a dot grid, and the cards on it */
 export interface Stage {
-  /** The theme: ribbons of light under stars, flowing silk, or light through water */
-  style: "aurora" | "silk" | "caustic";
   dark: boolean;
+  /** The stage's color */
   base: string;
-  /** Three colors and how strongly each shows */
-  colors: readonly [Ink, Ink, Ink];
-  /** Where each color sits in a still drawing: [cx, cy, radius], relative to the drawing */
-  spots: readonly (readonly [number, number, number])[];
-  /** The light that follows the pointer on a live canvas: color, strength, radius in pixels */
-  light: readonly [string, number, number];
   /** Dots every GRID_STEP units */
   grid: Ink;
-  /** Stars that twinkle (sparkles on a light stage), or null */
-  stars: Ink | null;
-  grain: number;
-  vignette: number;
-}
-
-/** The glass panel a table sits on */
-export interface Glass {
-  /** Blur behind the panel, in pixels */
-  frost: number;
-  /** Laid over the frosted stage so text stays readable */
-  veil: Ink;
-  /** A brighter wash that fades down the panel */
-  tint: Ink;
-  /** The edge: one even line, no highlights */
+  /** A card's panel and its even edge */
+  panel: string;
   rim: Ink;
-  /** Live canvas: how far the edge bends what is behind it, in pixels */
-  lens: number;
-  shadow: Ink;
 }
 
 interface Inks {
@@ -277,7 +252,6 @@ interface Inks {
 interface Look {
   ink: Inks;
   stage: Stage | null;
-  glass: Glass | null;
 }
 
 export const GRID_STEP = 24;
@@ -303,208 +277,47 @@ const INK: Record<"current" | "dark" | "light", Inks> = {
     tagRim: [C, 0.18],
     tagText: [C, 0.7],
   },
+  // The whiteboard's ink: neutral grays, the primary key in amber, connectors one quiet gray
   dark: {
-    text: ["#F6F7FB", 1],
-    muted: ["#DDE2F0", 0.62],
-    faint: ["#DDE2F0", 0.42],
-    type: ["#DDE2F0", 0.66],
-    sep: [WHITE, 0.09],
+    text: ["#F5F5F7", 1],
+    muted: ["#AEAEB2", 1],
+    faint: ["#8E8E93", 1],
+    type: ["#8E8E93", 1],
+    sep: ["#2C2C2E", 1],
     head: [WHITE, 0.035],
-    pk: ["#F6C76B", 1],
-    uk: ["#C8BBFF", 1],
-    fk: ["#86E1EC", 1],
-    line: ["#E9ECF8", 0.62],
+    pk: ["#E8B45A", 1],
+    uk: ["#AEAEB2", 1],
+    fk: ["#AEAEB2", 1],
+    line: ["#8E8E93", 1],
     tag: [WHITE, 0.07],
-    tagRim: [WHITE, 0.16],
-    tagText: ["#E6EAF6", 0.8],
+    tagRim: [WHITE, 0.1],
+    tagText: ["#AEAEB2", 1],
   },
   light: {
-    text: ["#0B1020", 1],
-    muted: ["#0B1020", 0.56],
-    faint: ["#0B1020", 0.4],
-    type: ["#0B1020", 0.6],
-    sep: ["#0F172A", 0.08],
-    head: [WHITE, 0.3],
-    pk: ["#B26A00", 1],
-    uk: ["#6D4FD8", 1],
-    fk: ["#0B7A90", 1],
-    line: ["#1E293B", 0.52],
-    tag: [WHITE, 0.6],
-    tagRim: ["#0F172A", 0.12],
-    tagText: ["#0B1020", 0.64],
+    text: ["#1D1D1F", 1],
+    muted: ["#6E6E73", 1],
+    faint: ["#8E8E93", 1],
+    type: ["#8E8E93", 1],
+    sep: ["#E5E5EA", 1],
+    head: ["#000000", 0.025],
+    pk: ["#C27A1C", 1],
+    uk: ["#6E6E73", 1],
+    fk: ["#6E6E73", 1],
+    line: ["#8E8E93", 1],
+    tag: ["#000000", 0.05],
+    tagRim: ["#000000", 0.08],
+    tagText: ["#6E6E73", 1],
   },
-};
-
-// Frosted through: the stage only tints the panel, the rim and the bevel do the glass
-const DARK_GLASS: Glass = {
-  frost: 22,
-  veil: ["#0F121C", 0.74],
-  tint: [WHITE, 0.07],
-  rim: [WHITE, 0.16],
-  lens: 7,
-  shadow: ["#000000", 0.55],
-};
-const LIGHT_GLASS: Glass = {
-  frost: 22,
-  veil: ["#FAFBFD", 0.8],
-  tint: [WHITE, 0.4],
-  rim: ["#0F172A", 0.12],
-  lens: 7,
-  shadow: ["#1B2140", 0.18],
 };
 
 const LOOKS: Record<SvgLook, Look> = {
-  graphite: { ink: INK.current, stage: null, glass: null },
-  "aurora-dark": {
-    ink: INK.dark,
-    glass: DARK_GLASS,
-    stage: {
-      style: "aurora",
-      dark: true,
-      base: "#05060C",
-      colors: [
-        ["#5A5FF0", 0.55],
-        ["#22C7A9", 0.62],
-        ["#E8A04A", 0.3],
-      ],
-      spots: [
-        [0.12, 0.12, 0.6],
-        [0.92, 0.2, 0.55],
-        [0.62, 1.0, 0.6],
-      ],
-      light: ["#FFFFFF", 0.1, 420],
-      grid: [WHITE, 0.1],
-      stars: [WHITE, 0.95],
-      grain: 0.025,
-      vignette: 0.35,
-    },
-  },
-  "aurora-light": {
-    ink: INK.light,
-    glass: LIGHT_GLASS,
-    stage: {
-      style: "aurora",
-      dark: false,
-      base: "#E9EBF1",
-      colors: [
-        ["#A9B1F7", 0.75],
-        ["#8FD8CC", 0.7],
-        ["#F7C893", 0.5],
-      ],
-      spots: [
-        [0.08, 0.1, 0.6],
-        [0.95, 0.15, 0.55],
-        [0.7, 1.0, 0.6],
-      ],
-      light: ["#FFFFFF", 0.22, 420],
-      grid: ["#1E2433", 0.1],
-      stars: ["#6E74DA", 0.45],
-      grain: 0.02,
-      vignette: 0.06,
-    },
-  },
-  "silk-dark": {
-    ink: INK.dark,
-    glass: DARK_GLASS,
-    stage: {
-      style: "silk",
-      dark: true,
-      base: "#0A0708",
-      colors: [
-        ["#D9893A", 0.5],
-        ["#5B2C7A", 0.55],
-        ["#F1B6C4", 0.32],
-      ],
-      spots: [
-        [0.85, 0.85, 0.65],
-        [0.15, 0.2, 0.6],
-        [0.55, 0.45, 0.35],
-      ],
-      light: ["#FFE3C2", 0.1, 420],
-      grid: ["#FFF1E6", 0.09],
-      stars: null,
-      grain: 0.025,
-      vignette: 0.4,
-    },
-  },
-  "silk-light": {
-    ink: INK.light,
-    glass: LIGHT_GLASS,
-    stage: {
-      style: "silk",
-      dark: false,
-      base: "#F2ECE6",
-      colors: [
-        ["#F2C28E", 0.62],
-        ["#C9B8EE", 0.58],
-        ["#FFFFFF", 0.55],
-      ],
-      spots: [
-        [0.85, 0.9, 0.65],
-        [0.12, 0.15, 0.6],
-        [0.5, 0.45, 0.35],
-      ],
-      light: ["#FFF8F0", 0.22, 420],
-      grid: ["#3A2A1C", 0.1],
-      stars: null,
-      grain: 0.02,
-      vignette: 0.06,
-    },
-  },
-  "caustic-dark": {
-    ink: INK.dark,
-    glass: DARK_GLASS,
-    stage: {
-      style: "caustic",
-      dark: true,
-      base: "#031018",
-      colors: [
-        ["#0E5E70", 0.6],
-        ["#9FE7F2", 0.3],
-        ["#F3D49A", 0.2],
-      ],
-      spots: [
-        [0.2, 0.25, 0.7],
-        [0.75, 0.4, 0.5],
-        [0.5, 1.05, 0.5],
-      ],
-      light: ["#CFF6FF", 0.1, 420],
-      grid: ["#DFF7FF", 0.09],
-      stars: null,
-      grain: 0.025,
-      vignette: 0.4,
-    },
-  },
-  "caustic-light": {
-    ink: INK.light,
-    glass: LIGHT_GLASS,
-    stage: {
-      style: "caustic",
-      dark: false,
-      base: "#E4F1F4",
-      colors: [
-        ["#9FD6E0", 0.6],
-        ["#FFFFFF", 0.5],
-        ["#F4E2C4", 0.45],
-      ],
-      spots: [
-        [0.2, 0.2, 0.65],
-        [0.7, 0.45, 0.5],
-        [0.55, 1.05, 0.5],
-      ],
-      light: ["#FFFFFF", 0.22, 420],
-      grid: ["#123A44", 0.1],
-      stars: null,
-      grain: 0.02,
-      vignette: 0.06,
-    },
-  },
+  graphite: { ink: INK.current, stage: null },
+  light: { ink: INK.light, stage: { dark: false, base: "#FFFFFF", grid: ["#D1D1D6", 1], panel: "#FFFFFF", rim: ["#D1D1D6", 1] } },
+  dark: { ink: INK.dark, stage: { dark: true, base: "#191919", grid: ["#38383A", 1], panel: "#191919", rim: ["#38383A", 1] } },
 };
 
 /** The stage a look stands on, for a page that paints it itself; null for graphite */
 export const stageOf = (look: SvgLook): Stage | null => LOOKS[look].stage;
-/** The glass a look's cards are made of, for a page that paints it itself; null for graphite */
-export const glassOf = (look: SvgLook): Glass | null => LOOKS[look].glass;
 
 const fill = ([c, a]: Ink): string => (a === 1 ? `fill="${c}"` : `fill="${c}" fill-opacity="${a}"`);
 const stroke = ([c, a]: Ink): string => (a === 1 ? `stroke="${c}"` : `stroke="${c}" stroke-opacity="${a}"`);
@@ -646,40 +459,28 @@ function keyLabel(c: ModelColumn, v: View, I: Inks): [string, Ink] | null {
   return null;
 }
 
-/** The panel itself. Glass in a file: veil, wash and an even edge over the frost. Graphite: ink only.
- *  On a live canvas the page paints the panel, so nothing is drawn here */
-function panel(v: View, L: Look, id: (name: string) => string, painted: boolean): string {
+/** The panel itself: a solid card with an even edge on a stage, a faint wash of ink in graphite */
+function panel(v: View, L: Look, id: (name: string) => string): string {
   const { w, h } = v;
   const dash = v.table.origin === "external" ? ' stroke-dasharray="5 4"' : "";
-  // A folded service keeps the edge of its area, in its hue. On a live canvas the glass is painted
-  // below, so the hue is drawn over it here
-  const hue = v.fold ? serviceHue(L, v.fold.hue) : null;
-  const rim = hue ? `stroke="${hue}" stroke-opacity="${serviceEdge(L)}"` : null;
-  if (!painted) return dash || rim ? `<rect x="0.5" y="0.5" width="${w - 1}" height="${h - 1}" rx="${RX - 0.5}" fill="none" ${rim ?? stroke(L.ink.sep)}${dash}/>` : "";
   const s: string[] = [];
-  if (L.glass) {
-    s.push(`<rect width="${w}" height="${h}" rx="${RX}" ${fill(L.glass.veil)}/>`);
-    s.push(`<rect width="${w}" height="${h}" rx="${RX}" fill="url(#${id("wash")})"/>`);
-  } else {
-    s.push(`<rect width="${w}" height="${h}" rx="${RX}" fill="url(#${id("wash")})"/>`);
-  }
+  s.push(`<rect width="${w}" height="${h}" rx="${RX}" ${L.stage ? `fill="${L.stage.panel}"` : `fill="url(#${id("wash")})"`}/>`);
   s.push(bare(v) ? `<rect width="${w}" height="${h}" rx="${RX}" ${fill(L.ink.head)}/>` : `<path d="${capPath(w)}" ${fill(L.ink.head)}/>`);
-  s.push(`<rect x="0.5" y="0.5" width="${w - 1}" height="${h - 1}" rx="${RX - 0.5}" fill="none" ${rim ?? stroke(L.glass ? L.glass.rim : [C, 0.25])}${dash}/>`);
+  s.push(`<rect x="0.5" y="0.5" width="${w - 1}" height="${h - 1}" rx="${RX - 0.5}" fill="none" ${stroke(L.stage ? L.stage.rim : [C, 0.25])}${dash}/>`);
   return s.join("");
 }
 
-function card(v: View, L: Look, id: (name: string) => string, painted: boolean): string {
+function card(v: View, L: Look, id: (name: string) => string): string {
   const t = v.table;
   const I = L.ink;
   const { w } = v;
-  const s: string[] = [panel(v, L, id, painted)];
+  const s: string[] = [panel(v, L, id)];
 
   // header: one group with its own hit area, so a click anywhere on it (name, description, tag) reaches it
   const hit = bare(v) ? `<rect class="rz-hit" width="${w}" height="${HEAD}" rx="${RX}" fill="currentColor" fill-opacity="0"/>` : `<path class="rz-hit" d="${capPath(w)}" fill="currentColor" fill-opacity="0"/>`;
   s.push(`<g class="rz-head">${hit}`);
-  const hue = v.fold ? serviceHue(L, v.fold.hue) : null;
   s.push(
-    `<text x="${PAD}" y="27" font-size="13.5" font-weight="600" letter-spacing="-0.01em" ${hue ? `fill="${hue}"` : fill(I.text)}>${esc(t.label ?? t.name)}` +
+    `<text x="${PAD}" y="27" font-size="13.5" font-weight="600" letter-spacing="-0.01em" ${fill(I.text)}>${esc(t.label ?? t.name)}` +
       (t.description ? `<tspan dx="10" font-size="12" font-weight="400" letter-spacing="0" ${fill(I.muted)}>${esc(t.description)}</tspan>` : "") +
       "</text>",
   );
@@ -1017,20 +818,13 @@ function views(model: Model, opts: { columns: "all" | "keys" | "none"; audit: "c
 
 const STANDALONE_STYLE = "<style>.rz{color:#1f2328}@media (prefers-color-scheme:dark){.rz{color:#e6edf3}}</style>";
 
-/** "#RRGGBB" → [r, g, b] in 0..1, for feColorMatrix */
-const rgb01 = (hex: string): number[] => [1, 3, 5].map((i) => f3(parseInt(hex.slice(i, i + 2), 16) / 255));
-
+/** Graphite's wash and shadow. A stage look's cards are solid and flat, so it needs neither */
 function cardDefs(L: Look, id: (name: string) => string): string {
+  if (L.stage) return "";
   const s: string[] = [];
-  const g = L.glass;
-  if (g) {
-    s.push(`<linearGradient id="${id("wash")}" x1="0" y1="0" x2="0" y2="1">${stop(0, g.tint)}${stop(1, [g.tint[0], 0])}</linearGradient>`);
-  } else {
-    s.push(`<linearGradient id="${id("wash")}" x1="0" y1="0" x2="0" y2="1">${stop(0, [C, 0.07])}${stop(1, [C, 0.025])}</linearGradient>`);
-  }
-  // Two shadows, a wide ambient one and a tight contact one, then the card's own shape is cut out so
-  // translucent glass never shows its shadow through itself
-  const [sc, sa] = g ? g.shadow : (["#000000", 0.16] as const);
+  s.push(`<linearGradient id="${id("wash")}" x1="0" y1="0" x2="0" y2="1">${stop(0, [C, 0.07])}${stop(1, [C, 0.025])}</linearGradient>`);
+  // Two shadows, a wide ambient one and a tight contact one, then the card's own shape is cut out
+  const [sc, sa] = ["#000000", 0.16] as const;
   s.push(
     `<filter id="${id("shadow")}" x="-30%" y="-30%" width="160%" height="180%">` +
       `<feGaussianBlur in="SourceAlpha" stdDeviation="18"/><feOffset dy="16" result="a"/>` +
@@ -1043,112 +837,14 @@ function cardDefs(L: Look, id: (name: string) => string): string {
   return s.join("");
 }
 
-/** A fixed random sequence (mulberry32), so a still sky comes out the same every time */
-function random(seed: number): () => number {
-  let s = seed;
-  return () => {
-    s = (s + 0x6d2b79f5) | 0;
-    let t = Math.imul(s ^ (s >>> 15), s | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-/** Aurora in a still drawing: two ribbons of light, each a bright wavering edge with light rising
- *  from it, blurred together; then a sky of stars, the brightest with a small cross */
-function auroraSvg(S: Stage, id: (name: string) => string, W: number, H: number): { defs: string; body: string } {
-  const d: string[] = [];
-  const b: string[] = [];
-  // The second color hangs high and faint above the first; the third stays a low glow (a field)
-  const ribbons = [
-    { ink: S.colors[1], y: 0.46, amp: 0.08, freq: 1.2, phase: 0.6, rise: 0.32 },
-    { ink: [S.colors[0][0], S.colors[0][1] * 0.8] as const, y: 0.28, amp: 0.07, freq: 0.8, phase: 2.1, rise: 0.24 },
-  ];
-  d.push(`<filter id="${id("ribbons")}" x="-10%" y="-30%" width="120%" height="160%"><feGaussianBlur stdDeviation="${f(Math.max(W, H) / 110)}"/></filter>`);
-  ribbons.forEach((r, i) => {
-    const [color, k] = r.ink;
-    d.push(
-      `<linearGradient id="${id(`ribbon${i}`)}" x1="0" y1="0" x2="0" y2="1">${stop(0, [color, 0])}${stop(0.75, [color, f3(k * 0.3)])}${stop(1, [color, f3(k * 0.55)])}</linearGradient>`,
-    );
-    const edge: string[] = [];
-    const top: string[] = [];
-    for (let x = -48; x <= W + 48; x += 24) {
-      const u = (x / W) * Math.PI * 2;
-      const y = H * (r.y + r.amp * Math.sin(u * r.freq + r.phase));
-      const rise = H * r.rise * (0.75 + 0.25 * Math.sin(u * r.freq * 2.3 + r.phase * 1.7));
-      edge.push(`${f(x)},${f(y)}`);
-      top.push(`${f(x)},${f(y - rise)}`);
-    }
-    b.push(`<polygon points="${[...top, ...edge.slice().reverse()].join(" ")}" fill="url(#${id(`ribbon${i}`)})"/>`);
-    b.push(`<polyline points="${edge.join(" ")}" fill="none" stroke="${color}" stroke-opacity="${k}" stroke-width="${f(H / 90)}"/>`);
-  });
-  const sky: string[] = [];
-  if (S.stars) {
-    const [sc, sk] = S.stars;
-    const rand = random(7);
-    for (let y = 0; y < H; y += 28)
-      for (let x = 0; x < W; x += 28) {
-        if (rand() > 0.2) continue;
-        const sx = x + 6 + rand() * 16;
-        const sy = y + 6 + rand() * 16;
-        const bright = rand();
-        sky.push(`<circle cx="${f(sx)}" cy="${f(sy)}" r="${f(0.45 + bright * 0.8)}" fill="${sc}" fill-opacity="${f3(sk * (0.3 + 0.7 * bright))}"/>`);
-        if (bright > 0.9)
-          sky.push(`<path d="M${f(sx - 5)},${f(sy)}H${f(sx + 5)}M${f(sx)},${f(sy - 5)}V${f(sy + 5)}" stroke="${sc}" stroke-opacity="${f3(sk * 0.35)}" stroke-width="0.6"/>`);
-      }
-  }
-  return { defs: d.join(""), body: `<g filter="url(#${id("ribbons")})">${b.join("")}</g>${sky.join("")}` };
-}
-
-/** The stage for files: base and still light, a dot grid, grain and a vignette, sized to the drawing.
- *  The glass blurs a copy of it (without grid and grain) through every card */
-function stageSvg(S: Stage, G: Glass, id: (name: string) => string, W: number, H: number, cards: string): { defs: string; under: string; frost: string } {
-  const d: string[] = [];
-  const R = Math.max(W, H);
-  const light: string[] = [`<rect width="${W}" height="${H}" fill="${S.base}"/>`];
-  // Under aurora ribbons the fields of color are only a faint glow
-  const field = S.style === "aurora" ? 0.35 : 1;
-  S.colors.forEach(([color, strength], i) => {
-    const [cx, cy, r] = S.spots[i];
-    d.push(
-      `<radialGradient id="${id(`spot${i}`)}" gradientUnits="userSpaceOnUse" cx="${f(cx * W)}" cy="${f(cy * H)}" r="${f(r * R)}">` +
-        `<stop offset="0" stop-color="${color}" stop-opacity="${f3(strength * field)}"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></radialGradient>`,
-    );
-    light.push(`<rect width="${W}" height="${H}" fill="url(#${id(`spot${i}`)})"/>`);
-  });
-  if (S.style === "aurora") {
-    const a = auroraSvg(S, id, W, H);
-    d.push(a.defs);
-    light.push(a.body);
-  }
-  d.push(`<g id="${id("backdrop")}">${light.join("")}</g>`);
+/** The stage for files: its color and a dot grid, sized to the drawing */
+function stageSvg(S: Stage, id: (name: string) => string, W: number, H: number): { defs: string; under: string } {
   const step = GRID_STEP;
-  d.push(
+  const defs =
     `<pattern id="${id("grid")}" width="${step}" height="${step}" x="${-step / 2}" y="${-step / 2}" patternUnits="userSpaceOnUse">` +
-      `<rect x="${step / 2 - 0.6}" y="${step / 2 - 0.6}" width="1.2" height="1.2" ${fill(S.grid)}/></pattern>`,
-  );
-  const [gr, gg, gb] = rgb01(S.dark ? WHITE : "#000000");
-  d.push(
-    `<filter id="${id("grain")}" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">` +
-      `<feTurbulence type="fractalNoise" baseFrequency="1.1" numOctaves="2" seed="7" stitchTiles="stitch"/>` +
-      `<feColorMatrix type="matrix" values="0 0 0 0 ${gr} 0 0 0 0 ${gg} 0 0 0 0 ${gb} ${f3(S.grain * 4)} 0 0 0 ${f3(-S.grain * 1.6)}"/></filter>`,
-  );
-  d.push(
-    `<radialGradient id="${id("vignette")}" cx="0.5" cy="0.45" r="0.75"><stop offset="0.55" stop-color="#000000" stop-opacity="0"/>` +
-      `<stop offset="1" stop-color="#000000" stop-opacity="${S.vignette}"/></radialGradient>`,
-  );
-  d.push(
-    `<filter id="${id("frost")}" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">` +
-      `<feGaussianBlur stdDeviation="${G.frost}" edgeMode="duplicate"/><feColorMatrix type="saturate" values="1.35"/></filter>`,
-  );
-  d.push(`<mask id="${id("cards")}" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="black"/>${cards}</mask>`);
-  const under =
-    `<g class="rz-stage"><use href="#${id("backdrop")}"/>` +
-    `<rect class="rz-grid" width="${W}" height="${H}" fill="url(#${id("grid")})"/>` +
-    `<rect width="${W}" height="${H}" fill="#000000" filter="url(#${id("grain")})"/>` +
-    `<rect width="${W}" height="${H}" fill="url(#${id("vignette")})"/></g>`;
-  const frost = `<g mask="url(#${id("cards")})"><use href="#${id("backdrop")}" filter="url(#${id("frost")})"/></g>`;
-  return { defs: d.join(""), under, frost };
+    `<circle cx="${step / 2}" cy="${step / 2}" r="1" ${fill(S.grid)}/></pattern>`;
+  const under = `<g class="rz-stage"><rect width="${W}" height="${H}" fill="${S.base}"/><rect class="rz-grid" width="${W}" height="${H}" fill="url(#${id("grid")})"/></g>`;
+  return { defs, under };
 }
 
 // ---- services ----
@@ -1159,20 +855,7 @@ const SERVICE = "\u0000service:";
 const SERVICE_PAD = 24;
 const SERVICE_HEAD = 52;
 const SERVICE_RX = 12;
-/** Service hues, in the order services are declared: the key colors first (teal, violet, amber), then
- *  rose, sky and lime. Graphite draws services in ink alone */
-const SERVICE_HUES = {
-  dark: ["#5EEAD4", "#C4B5FD", "#FCD34D", "#FDA4AF", "#7DD3FC", "#BEF264"],
-  light: ["#0F766E", "#6D28D9", "#B45309", "#BE123C", "#0369A1", "#4D7C0F"],
-};
-/** The hue of the service at `index` among the model's services, or null in graphite */
-function serviceHue(L: Look, index: number): string | null {
-  const hues = L.stage ? (L.stage.dark ? SERVICE_HUES.dark : SERVICE_HUES.light) : null;
-  return hues ? hues[index % hues.length] : null;
-}
-/** The opacity of a service's edge in its hue */
-const serviceEdge = (L: Look): number => (L.stage?.dark ? 0.42 : 0.38);
-
+/** Services are drawn in ink alone: an even edge, a faint wash and the name */
 /** Diff marks (a model from `diff`): added, removed, changed. Graphite takes middle tones that read on
  *  light and dark pages alike */
 const DIFF_HUES: Record<"dark" | "light" | "ink", Record<ChangeKind, string>> = {
@@ -1189,8 +872,8 @@ type Area = SvgArea;
 
 const serviceLabelW = (sv: ModelService): number => sansW(sv.name, 13) * 1.04 + (sv.description ? 10 + sansW(sv.description, 12) : 0);
 
-/** Areas under the cards: a faint tint, an even edge and the name at the top left. The tint is masked
- *  out where the cards are, because on a live canvas the glass is painted below this SVG */
+/** Areas under the cards: a faint wash, an even edge and the name at the top left. The wash is masked
+ *  out where the cards are, so a card's panel is the same color inside an area as outside it */
 function serviceAreas(areas: Area[], boxes: SvgBox[], L: Look, id: (name: string) => string, down: boolean): string {
   const s: string[] = [];
   const holes = boxes.map((b) => `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="${RX}" fill="black"/>`).join("");
@@ -1202,16 +885,17 @@ function serviceAreas(areas: Area[], boxes: SvgBox[], L: Look, id: (name: string
     s.push(`<mask id="${id("names")}" maskUnits="userSpaceOnUse"><rect x="-1e5" y="-1e5" width="2e5" height="2e5" fill="white"/>${names}</mask>`);
   }
   s.push('<g class="rz-services">');
+  // On a stage the wash is the text color, faint; the edge is the cards' edge
+  const wash: Ink = L.stage ? [L.ink.text[0], L.stage.dark ? 0.04 : 0.03] : [C, 0.035];
+  const edge: Ink = L.stage ? L.stage.rim : [C, 0.22];
   for (const a of areas) {
-    const hue = serviceHue(L, a.hue);
-    const [fillA, lineA] = hue ? [0.07, serviceEdge(L)] : [0.035, 0.22];
     s.push(`<g class="rz-svc" data-svc="${esc(a.service.name)}">`);
-    s.push(`<rect x="${a.x}" y="${a.y}" width="${a.w}" height="${a.h}" rx="${SERVICE_RX}" fill="${hue ?? C}" fill-opacity="${fillA}" mask="url(#${id("areas")})"/>`);
-    s.push(`<rect x="${f(a.x + 0.5)}" y="${f(a.y + 0.5)}" width="${f(a.w - 1)}" height="${f(a.h - 1)}" rx="${SERVICE_RX - 0.5}" fill="none" stroke="${hue ?? C}" stroke-opacity="${lineA}"/>`);
+    s.push(`<rect x="${a.x}" y="${a.y}" width="${a.w}" height="${a.h}" rx="${SERVICE_RX}" ${fill(wash)} mask="url(#${id("areas")})"/>`);
+    s.push(`<rect x="${f(a.x + 0.5)}" y="${f(a.y + 0.5)}" width="${f(a.w - 1)}" height="${f(a.h - 1)}" rx="${SERVICE_RX - 0.5}" fill="none" ${stroke(edge)}/>`);
     // The label has a hit area of its own, as a card's header does, so a viewer can open the service
     s.push(`<g class="rz-svc-head"><rect class="rz-hit" x="${f(a.x + SERVICE_PAD - 8)}" y="${f(a.y + 13)}" width="${f(serviceLabelW(a.service) + 16)}" height="26" rx="4" fill="currentColor" fill-opacity="0"/>`);
     s.push(
-      `<text x="${f(a.x + SERVICE_PAD)}" y="${f(a.y + 31)}" font-size="13" font-weight="600" letter-spacing="-0.01em" ${hue ? `fill="${hue}"` : fill(L.ink.text)}>${esc(a.service.name)}` +
+      `<text x="${f(a.x + SERVICE_PAD)}" y="${f(a.y + 31)}" font-size="13" font-weight="600" letter-spacing="-0.01em" ${fill(L.ink.text)}>${esc(a.service.name)}` +
         (a.service.description ? `<tspan dx="10" font-size="12" font-weight="400" letter-spacing="0" ${fill(L.ink.muted)}>${esc(a.service.description)}</tspan>` : "") +
         "</text>",
     );
@@ -1358,10 +1042,8 @@ export async function toSvg(model: Model, elk: ElkLike, options: SvgOptions = {}
     const p = pos.get(v.table.name)!;
     return { table: v.table.name, x: f(p.x), y: f(p.y), w: v.w, h: v.h };
   });
-  // A live canvas paints the stage and the panels itself; the SVG then carries only what sits on them
-  const painted = !(L.stage && options.stage === false);
-  const cardRects = boxes.map((b) => `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="${RX}" fill="white"/>`).join("");
-  const stage = L.stage && L.glass && painted ? stageSvg(L.stage, L.glass, id, W, H, cardRects) : null;
+  // A live canvas paints the stage itself; the SVG then carries the cards and the connectors
+  const stage = L.stage && options.stage !== false ? stageSvg(L.stage, id, W, H) : null;
 
   const s: string[] = [];
   const label = `ERD: ${vs.map((v) => v.table.name).join(", ")}`;
@@ -1372,15 +1054,14 @@ export async function toSvg(model: Model, elk: ElkLike, options: SvgOptions = {}
   s.push(`<title>${esc(label)}</title>`);
   s.push(`<defs>${cardDefs(L, id)}${stage?.defs ?? ""}</defs>`);
   if (stage) s.push(stage.under);
-  if (painted) {
-    // Shadows first, under the glass. The shadow filter only uses the shape's alpha, so the fill color
-    // is irrelevant. Each carries its table's data-t, so a viewer can fade it with the card
+  if (!L.stage) {
+    // Graphite's shadows, under the cards. The shadow filter only uses the shape's alpha, so the fill
+    // color is irrelevant. Each carries its table's data-t, so a viewer can fade it with the card
     s.push('<g class="rz-shadows">');
     for (const b of boxes)
       s.push(`<rect class="rz-s" data-t="${esc(b.table)}" x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="${RX}" fill="currentColor" filter="url(#${id("shadow")})"/>`);
     s.push("</g>");
   }
-  if (stage) s.push(stage.frost);
   if (areas.length) s.push(serviceAreas(areas, boxes, L, id, down));
 
   s.push(down && areas.length ? `<g class="rz-rels" mask="url(#${id("names")})">` : '<g class="rz-rels">');
@@ -1438,7 +1119,7 @@ export async function toSvg(model: Model, elk: ElkLike, options: SvgOptions = {}
     const fade = change?.kind === "removed" ? ' opacity="0.6"' : "";
     const edge = change ? `<rect x="0.75" y="0.75" width="${f(b.w - 1.5)}" height="${f(b.h - 1.5)}" rx="${RX - 0.75}" fill="none" stroke="${diffHue(L, change.kind)}" stroke-width="1.5"/>` : "";
     const service = v.fold ? ` data-svc="${esc(v.fold.service)}"` : "";
-    s.push(`<g class="rz-t" data-t="${esc(v.table.name)}"${service} transform="translate(${b.x},${b.y})"${fade}>${card(v, L, id, painted)}${edge}</g>`);
+    s.push(`<g class="rz-t" data-t="${esc(v.table.name)}"${service} transform="translate(${b.x},${b.y})"${fade}>${card(v, L, id)}${edge}</g>`);
   });
   s.push("</g></svg>");
   const scene: SvgScene = { look, edges, direction: down ? "down" : "right", idPrefix: prefix, width: W, height: H, boxes: boxes.map((b) => ({ ...b })), links, areas };

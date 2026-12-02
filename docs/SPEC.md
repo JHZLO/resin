@@ -219,15 +219,13 @@ runs from a foreign key row to the primary key row it points at; top to bottom, 
   service, cards in neighboring layers are at least 48 units apart, room for both ends, and a
   reference to its own table turns 36 units from its card, as it does outside. An area has a faint
   tint, an even edge with corners of 12 units, and its name and description at the top left. The
-  tint stops at the cards, so glass painted below the SVG is never tinted. In a glass look the
-  services take hues in the order they are declared: teal, violet, amber, rose, sky, lime, then
-  again; the hue is the service's place among all the services of the model, so a part of a model
-  keeps the colors of the whole. `graphite` draws services in ink alone. A service is
-  `g.rz-svc[data-svc]`, its label `g.rz-svc-head`.
+  tint stops at the cards, so a card is the same color inside an area as outside it. Every look
+  draws services in ink alone, with the cards' edge. A service is `g.rz-svc[data-svc]`, its label
+  `g.rz-svc-head`.
 - **Folded services** (`fold: [names]`, `--services` for every service) are one card each instead
-  of an area: the service's name and description in the header and its edge, both in its hue, and a
-  row per table with its number of columns and its `EXTERNAL` or `ENVERS` tag. A service whose
-  tables are all external is dashed and tagged `EXTERNAL`. References inside a folded service are
+  of an area: the service's name and description in the header, and a row per table with its
+  number of columns and its `EXTERNAL` or `ENVERS` tag. A service whose tables are all external is
+  dashed and tagged `EXTERNAL`. References inside a folded service are
   counted under its rows (`3 references inside`); a reference that leaves it joins the row of its
   table (top to bottom, its card), once per pair of rows and kind of reference, with no mark or
   number at a row's end because the connector may stand for several references; its primary key end
@@ -243,20 +241,20 @@ runs from a foreign key row to the primary key row it points at; top to bottom, 
   - `graphite` (the default) paints no background. Ink is `currentColor` with a fixed ramp of
     opacities, so the drawing reads on any page. `standalone: true` adds a `<style>` that picks the
     ink color from `prefers-color-scheme`, for SVG files embedded with `<img>`.
-  - Glass, in three themes with a dark and a light version each: `aurora-dark`, `aurora-light`
-    (ribbons of light under a sky of stars), `silk-dark`, `silk-light` (folds of color) and
-    `caustic-dark`, `caustic-light` (light through water). Cards are frosted liquid glass: the stage
-    behind them is blurred and mostly veiled, with an even edge and a soft shadow. The SVG draws the
-    stage itself (base color, light, dot grid, grain and vignette) as a still picture. `toSvg`
-    returns the stage's base color as `background` (`null` for graphite).
-- **Live canvases**: `stage: false` leaves the stage and the glass panels out, so a page can paint
-  them itself (the playground does, with WebGL, so the stage moves and the glass follows the
-  pointer); the SVG then holds only what sits on the glass. `toSvg` returns every card's position
-  as `boxes`. `idPrefix` (default `rz-`) prefixes every id, so several drawings can share a page.
+  - `light` and `dark`, a whiteboard: a flat stage (`#FFFFFF` with dots `#D1D1D6`, or `#191919`
+    with dots `#38383A`, a dot every 24 units from the drawing's origin), solid cards in the stage's
+    color with a 1 unit even edge in the dots' color and no shadow, neutral gray ink, the `PK` label
+    in amber, `UK` and `FK` in gray, and gray connectors. `toSvg` returns the stage's color as
+    `background` (`null` for graphite).
+- **Live canvases**: `stage: false` leaves the stage (its color and dot grid) out and keeps the
+  cards, so a page can paint the stage itself (the playground does, with CSS, so the dots follow
+  every pan and zoom). `toSvg` returns every card's position as `boxes`. `idPrefix` (default
+  `rz-`) prefixes every id, so several drawings can share a page.
 - **Hooks for viewers**: a table is `g.rz-t[data-t]`, its header `g.rz-head`, a column row `g.rz-c[data-c]`, a connector
-  `g.rz-r` with `data-a`/`data-ac` (primary key side) and `data-b`/`data-bc` (foreign key side). In a
-  still glass drawing a table's shadow (`.rz-s`) carries the same `data-t`, and the dot grid is
-  `.rz-grid`, so a viewer can fade a table or hide the grid with CSS alone.
+  `g.rz-r` with `data-a`/`data-ac` (primary key side) and `data-b`/`data-bc` (foreign key side). In
+  `graphite` a table's shadow (`.rz-s`) carries the same `data-t`, and in a light or dark drawing
+  with its stage the dot grid is `.rz-grid`, so a viewer can fade a table or hide the grid with CSS
+  alone.
 - **Deterministic**: text is never measured. Widths follow fixed rules (monospace: 0.6em per
   cell; proportional: 0.57em per Latin letter, 1em per CJK character), so the same input yields the
   same SVG in a browser and on the command line.
@@ -416,8 +414,8 @@ says in words what changed (`now NOT NULL`, `type int → bigint`, `values A, B 
 ### 10.3 Drawing
 
 `toSvg` marks the changes it finds in a model. Colors: added green, removed red, changed amber, the
-same values as the playground's status colors in the glass looks, and middle tones that read on
-light and dark pages in `graphite`.
+same values as the playground's status colors in the light and dark looks, and middle tones that
+read on light and dark pages in `graphite`.
 
 - A changed table has a 1.5 unit border in its color and a tag in the header: `NEW`, `REMOVED` or
   `CHANGED`. A removed table is drawn at 60% opacity.

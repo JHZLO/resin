@@ -36,7 +36,7 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test("keeps mounted content for comment edits and live background changes", async ({ page, browserName }) => {
+test("keeps mounted content for comment edits", async ({ page, browserName }) => {
   test.skip(browserName !== "chromium", "Full-column load budgets run on Chromium; workflow tests cover every engine");
   test.setTimeout(45_000);
   await page.goto(`/playground/${await encode(shared(schema(500)))}`);
@@ -45,13 +45,6 @@ test("keeps mounted content for comment edits and live background changes", asyn
   const layouts = await page.locator("html").getAttribute("data-layouts");
   await append(page, "\n%% A comment changes source positions only");
   await expect(page.locator("#content svg")).toHaveAttribute("data-preserved", "true");
-  // Static fallback embeds the stage in SVG and must redraw it when the theme changes.
-  if (await page.locator("canvas.stage-glass").count()) {
-    await page.locator('[data-stage="silk"]').click();
-    await expect(page.locator('[data-stage="silk"]')).toHaveAttribute("aria-pressed", "true");
-    await expect(page.locator("#layout-status")).toBeHidden();
-    await expect(page.locator("#content svg")).toHaveAttribute("data-preserved", "true");
-  }
   await expect(page.locator("html")).toHaveAttribute("data-layouts", layouts!);
   await append(page, "\ntable newly_added { id int pk }\n");
   await ready(page, 501);

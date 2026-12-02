@@ -1,16 +1,12 @@
 // The canvas a page puts a resin drawing on: pan and zoom, focus by dimming, moving a card by its
-// header, and, where the browser has WebGL2, the live glass painted under the cards. A moved card keeps
-// its place until the page shows another drawing. It is the playground's own canvas, so a page
-// that embeds it shows a schema the way the playground does. The page keeps its own controls and
-// panels; it learns what was pressed from `onTap` and answers with the methods below.
+// header, and the whiteboard under the cards: the stage's color and a dot grid, painted with CSS so
+// they follow every pan and zoom without drawing the SVG again. A moved card keeps its place until
+// the page shows another drawing. It is the playground's own canvas, so a page that embeds it shows
+// a schema the way the playground does. The page keeps its own controls and panels; it learns what
+// was pressed from `onTap` and answers with the methods below.
 
-import { type SvgBox, type SvgLook, type SvgOptions, type SvgResult, type SvgScene, glassOf, moveCard, serviceCardId, stageOf } from "../src/svg.ts";
-import { LiveGlass } from "./glass.ts";
-import { type Focus, PanZoom, createFocus } from "./view.ts";
-
-/** The canvas's backgrounds. Each has a dark and a light version */
-export type CanvasStage = "aurora" | "silk" | "caustic";
-export const CANVAS_STAGES: readonly CanvasStage[] = ["aurora", "silk", "caustic"];
+import { GRID_STEP, type SvgBox, type SvgOptions, type SvgResult, type SvgScene, moveCard, serviceCardId, stageOf } from "../src/svg.ts";
+import { type Focus, MOVE_MS, PanZoom, createFocus } from "./view.ts";
 
 /** What a press on the canvas landed on */
 export interface CanvasHit {
@@ -31,9 +27,6 @@ export interface CanvasOptions {
   onTap?: (hit: CanvasHit, x: number, y: number) => void;
   /** After every move of the view; `animate` is true for an animated one */
   onView?: (animate: boolean) => void;
-  /** Paint the background and the glass live with WebGL2 where the browser can (the default). Without
-   *  it the drawing carries a still picture of both */
-  live?: boolean;
 }
 
 /** A drawing that was on the canvas, kept so the page can put it back without drawing it again */
@@ -62,7 +55,6 @@ export class Canvas {
   readonly viewport: HTMLElement;
   readonly content: HTMLElement;
   readonly view: PanZoom;
-  readonly glass: LiveGlass | null = null;
   /** Focus on the drawing now shown */
   focus: Focus | null = null;
   /** Where the cards of the drawing now shown are */
@@ -73,7 +65,6 @@ export class Canvas {
   private links: SVGGElement[] = [];
   /** The card being moved, and where it was when the drag began */
   private moving: { table: string; x: number; y: number } | null = null;
-  private stage: CanvasStage = "aurora";
   private dark = false;
 
   /** Takes over `viewport`: an element the page sizes, which gets `.rz-viewer`. The drawing goes in
@@ -88,47 +79,48 @@ export class Canvas {
       viewport.prepend(content);
     }
     this.content = content;
-    if (options.live !== false && LiveGlass.available()) {
-      try {
-        this.glass = new LiveGlass(viewport, content);
-      } catch (e) {
-        console.warn("resin: the live canvas is off, showing the still drawing", e);
-        viewport.querySelector(":scope > .stage-glass")?.remove();
-      }
-    }
     this.view = new PanZoom(
       viewport,
       content,
       (animate) => {
-        this.glass?.setView(this.view.scale, this.view.x, this.view.y, animate);
+        this.placeGrid(animate);
         options.onView?.(animate);
       },
-      (target, x, y) => {
-        options.onTap?.(hitOf(target), x, y);
-        this.glass?.refresh();
-        this.glass?.ripple(x, y);
-      },
+      (target, x, y) => options.onTap?.(hitOf(target), x, y),
       { start: (target) => this.grab(target), move: (dx, dy) => this.drag(dx, dy), end: () => (this.moving = null) },
     );
+    this.setLook(false);
+    this.placeGrid(false);
   }
 
-  /** The background: a stage, dark or light. Draw with `drawOptions()` after changing it */
-  setLook(stage: CanvasStage, dark: boolean): void {
-    this.stage = stage;
+  /** Light or dark. Draw with `drawOptions()` after changing it */
+  setLook(dark: boolean): void {
     this.dark = dark;
-    const look = this.look();
-    this.glass?.setLook(stageOf(look), glassOf(look));
+    const [color, alpha] = stageOf(this.look())!.grid;
+    this.viewport.style.setProperty("--rz-grid-dot", alpha === 1 ? color : `color-mix(in srgb, ${color} ${alpha * 100}%, transparent)`);
   }
 
   /** The look as a still drawing has it, for exporting what the canvas shows */
-  look(): SvgLook {
-    return `${this.stage}-${this.dark ? "dark" : "light"}`;
+  look(): "light" | "dark" {
+    return this.dark ? "dark" : "light";
   }
 
-  /** What `toSvg` needs to draw for this canvas. Over the live glass the SVG carries only what sits
-   *  on it, in the same ink for every background of a given darkness */
+  /** What `toSvg` needs to draw for this canvas: its look without the stage, which the canvas paints */
   drawOptions(): Pick<SvgOptions, "look" | "stage"> {
-    return this.glass ? { look: this.dark ? "aurora-dark" : "aurora-light", stage: false } : { look: this.look(), stage: true };
+    return { look: this.look(), stage: false };
+  }
+
+  /** The dot grid under the drawing, where the SVG's own pattern would put it: a dot at the drawing's
+   *  origin and every GRID_STEP units after it. A view zoomed far out keeps every fifth dot, so the
+   *  grid stays a grid instead of a haze. An animated move runs the same curve as the drawing */
+  private placeGrid(animate: boolean): void {
+    const step = GRID_STEP * this.view.scale;
+    const size = step < 10 ? step * 5 : step;
+    const style = this.viewport.style;
+    style.setProperty("--rz-grid-ms", animate ? `${MOVE_MS}ms` : "0ms");
+    style.setProperty("--rz-grid-size", `${size}px`);
+    style.setProperty("--rz-grid-x", `${this.view.x - size / 2}px`);
+    style.setProperty("--rz-grid-y", `${this.view.y - size / 2}px`);
   }
 
   /** Put a drawing on the canvas: a `toSvg` result drawn with `drawOptions()`, or one shown before */
@@ -150,7 +142,6 @@ export class Canvas {
     this.focus = element ? createFocus(element) : null;
     // Moving a card changes its box here and in the drawing the page keeps, never in the page's result
     this.boxes = element ? boxes.map((b) => ({ ...b })) : [];
-    this.glass?.setBoxes(this.boxes, element);
     this.mounted = { element, width, height, background, boxes: this.boxes, scene, nodes: "nodes" in drawing ? drawing.nodes : this.content.querySelectorAll("*").length };
     return this.mounted;
   }
@@ -173,13 +164,10 @@ export class Canvas {
     if (!moved) return;
     const { box } = moved;
     this.tables.get(m.table)?.setAttribute("transform", `translate(${box.x},${box.y})`);
-    // The still drawing's shadow and frosted glass under the card
+    // A graphite drawing's shadow under the card
     const shadow = svg.querySelector(`.rz-s[data-t="${CSS.escape(m.table)}"]`);
     shadow?.setAttribute("x", String(box.x));
     shadow?.setAttribute("y", String(box.y));
-    const frost = svg.querySelector(`mask[id="${CSS.escape(drawing.scene.idPrefix)}cards"]`)?.children[this.boxes.indexOf(box) + 1];
-    frost?.setAttribute("x", String(box.x));
-    frost?.setAttribute("y", String(box.y));
     for (const [n, inner] of moved.links) this.links[n].innerHTML = inner;
     if (moved.areas !== null) redrawAreas(svg, drawing.scene, moved.areas);
     if (moved.width !== drawing.width || moved.height !== drawing.height) {
@@ -190,7 +178,6 @@ export class Canvas {
       svg.setAttribute("viewBox", `0 0 ${moved.width} ${moved.height}`);
       this.view.setSize(moved.width, moved.height);
     }
-    this.glass?.moved();
   }
 
   /** A card on the drawing: a table's, or a folded service's (`serviceCardId`) */
@@ -254,23 +241,11 @@ export class Canvas {
   /** The dot grid under the drawing */
   setGrid(on: boolean): void {
     this.viewport.classList.toggle("is-grid", on);
-    this.glass?.setGrid(on);
   }
 
-  /** Draw the glass again after the focus changed outside a press; `instant` for keyboard changes */
-  refresh(instant = false): void {
-    this.glass?.refresh(instant);
-  }
-
-  /** Stop drawing while the canvas is out of sight */
-  pause(paused: boolean): void {
-    this.glass?.pause(paused);
-  }
-
-  /** Let go of the viewport: its listeners, the GPU context and the drawing */
+  /** Let go of the viewport: its listeners and the drawing */
   destroy(): void {
     this.view.destroy();
-    this.glass?.destroy();
     this.content.replaceChildren();
     this.focus = null;
   }

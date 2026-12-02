@@ -24,8 +24,8 @@ versions, and export a diagram or an editable `.erd` file.
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="examples/order.aurora-dark.svg">
-    <img src="examples/order.aurora-light.svg" alt="An ERD drawn by resin as frosted glass cards over an aurora: orders, order items and payments, with an external users table" width="820">
+    <source media="(prefers-color-scheme: dark)" srcset="examples/order.dark.svg">
+    <img src="examples/order.light.svg" alt="An ERD drawn by resin as cards on a dotted whiteboard: orders, order items and payments, with an external users table" width="820">
   </picture>
 </p>
 
@@ -78,11 +78,10 @@ a table owned by another service, so references to it are checked too, and the d
 the boundary is. `audit envers(...)` generates the Hibernate Envers `*_aud` and `revinfo` tables.
 
 resin draws the SVG itself, with each connector running from a foreign key row to the primary key
-row it points at. Its default look is plain ink that reads on light and dark pages; the glass looks set
-the tables on frosted glass over a background of their own, in three themes (aurora, silk and
-caustic), each dark or light. The same input always gives byte-identical output, and the renderer
-has no runtime dependencies: it takes an [ELK](https://github.com/kieler/elkjs) instance that you
-pass in.
+row it points at. Its default look is plain ink that reads on light and dark pages; the `light` and
+`dark` looks draw a whiteboard, solid cards on a dotted board with the primary key in amber. The
+same input always gives byte-identical output, and the renderer has no runtime dependencies: it
+takes an [ELK](https://github.com/kieler/elkjs) instance that you pass in.
 
 For a schema split across services, `npx resin schema.erd --services` draws each service as one card
 that lists its tables, with references inside a service counted and the ones between services
@@ -110,10 +109,10 @@ playground, or run `npx resin schema.sql --from-sql`, and it comes back as resin
 foreign keys, enum values and comments carry over, from MySQL, PostgreSQL, SQLite, SQL Server or
 Oracle DDL, dumps included. What resin cannot write yet stays as a comment in its table.
 
-In the [playground](https://jhzlo.github.io/resin/playground/) the glass is live: the background drifts, the
-stars twinkle and the glass catches the light under your pointer. Click a table name to see its
-columns, indexes and relations as tables, or a column to see its details. Click a service's name to
-see what it owns, what it depends on and what uses it. Connectors can be angular or curved.
+In the [playground](https://jhzlo.github.io/resin/playground/) the diagram sits on a dotted
+whiteboard that follows the page's light or dark theme. Click a table name to see its columns,
+indexes and relations as tables, or a column to see its details. Click a service's name to see what
+it owns, what it depends on and what uses it. Connectors can be angular or curved.
 
 ## Getting started
 
@@ -128,7 +127,7 @@ Draw a file as SVG:
 
 ```bash
 npx resin schema.erd > schema.svg
-npx resin schema.erd --look aurora-dark > schema.aurora-dark.svg
+npx resin schema.erd --look dark > schema.dark.svg
 npx resin schema.erd --keys --curved > schema.keys.svg
 ```
 
@@ -168,7 +167,7 @@ if (result.model) {
 
 `compile` returns the syntax tree, the diagnostics, and, when there are no errors, the resolved
 model. `toSvg` draws a model; options choose the look (`graphite`, the
-default, or a glass theme such as `aurora-dark`), all columns or key columns only, and folded or
+default, `light` or `dark`), all columns or key columns only, and folded or
 expanded audit tables. `fromSchema` writes a schema held as data, such as what a live database
 reports, as resin. `@jhzlo/resin/viewer` is the playground's canvas and table panel for a page of your own;
 see [Embedding the viewer](https://jhzlo.github.io/resin/docs/embedding/).

@@ -6,7 +6,7 @@ resin is a library first: the playground and the command line are both small pro
 npm install @jhzlo/resin elkjs
 ```
 
-It is published as JavaScript with type declarations. A page that shows diagrams the way the playground does (pan, zoom, focus, the live glass and the table panel) uses `@jhzlo/resin/viewer`; see [Embedding the viewer](embedding.md).
+It is published as JavaScript with type declarations. A page that shows diagrams the way the playground does (pan, zoom, focus, the dot grid and the table panel) uses `@jhzlo/resin/viewer`; see [Embedding the viewer](embedding.md).
 
 ```ts
 import { readFile } from "node:fs/promises";
@@ -18,7 +18,7 @@ const result = compile(source);
 for (const d of result.diagnostics) console.error(formatDiagnostic(d, source, "schema.erd"));
 
 if (result.model) {
-  const { svg } = await toSvg(result.model, new ELK(), { look: "aurora-dark" });
+  const { svg } = await toSvg(result.model, new ELK(), { look: "dark" });
   console.log(svg);
 }
 ```

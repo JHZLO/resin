@@ -33,7 +33,7 @@ Then draw it. resin prints the SVG to standard output:
 
 ```bash
 npx resin shop.erd > shop.svg
-npx resin shop.erd --look aurora-dark > shop.dark.svg
+npx resin shop.erd --look dark > shop.dark.svg
 ```
 
 By default the SVG has no background, so it reads on light and dark pages alike. [Command line](cli.md) lists every option.

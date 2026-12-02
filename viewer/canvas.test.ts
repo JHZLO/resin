@@ -47,7 +47,8 @@ describe("hitOf", () => {
 class Surface extends EventTarget {
   clientWidth = 1000;
   clientHeight = 800;
-  style = { transition: "", transform: "", backgroundColor: "" };
+  props = new Map<string, string>();
+  style = { transition: "", transform: "", backgroundColor: "", setProperty: (name: string, value: string) => this.props.set(name, value) };
   classes = new Set<string>();
   classList = {
     add: (name: string) => this.classes.add(name),
@@ -67,19 +68,40 @@ afterEach(() => vi.unstubAllGlobals());
 
 function setup() {
   const viewport = new Surface();
-  const canvas = new Canvas(viewport as unknown as HTMLElement, { live: false });
+  const canvas = new Canvas(viewport as unknown as HTMLElement);
   return { viewport, canvas };
 }
 
 describe("Canvas", () => {
-  it("takes the viewport over and draws the still look of its background without the live glass", () => {
+  it("takes the viewport over and leaves the stage out of the drawing, light or dark", () => {
     const { viewport, canvas } = setup();
     expect(viewport.classes.has("rz-viewer")).toBe(true);
-    expect(canvas.glass).toBeNull();
-    expect(canvas.drawOptions()).toEqual({ look: "aurora-light", stage: true });
-    canvas.setLook("silk", true);
-    expect(canvas.look()).toBe("silk-dark");
-    expect(canvas.drawOptions()).toEqual({ look: "silk-dark", stage: true });
+    expect(canvas.look()).toBe("light");
+    expect(canvas.drawOptions()).toEqual({ look: "light", stage: false });
+    expect(viewport.props.get("--rz-grid-dot")).toBe("#D1D1D6");
+    canvas.setLook(true);
+    expect(canvas.look()).toBe("dark");
+    expect(canvas.drawOptions()).toEqual({ look: "dark", stage: false });
+    expect(viewport.props.get("--rz-grid-dot")).toBe("#38383A");
+  });
+
+  it("keeps a dot of the grid at the drawing's origin as the view pans and zooms", () => {
+    const { viewport, canvas } = setup();
+    expect([...["size", "x", "y"].map((k) => viewport.props.get(`--rz-grid-${k}`))]).toEqual(["24px", "-12px", "-12px"]);
+    canvas.view.zoomBy(2, 100, 50);
+    // Twice the size: a 48px tile whose dot, in its middle, lands where the drawing's origin now is
+    const { x, y, scale } = canvas.view;
+    expect(scale).toBe(2);
+    expect(viewport.props.get("--rz-grid-size")).toBe("48px");
+    expect(viewport.props.get("--rz-grid-x")).toBe(`${x - 24}px`);
+    expect(viewport.props.get("--rz-grid-y")).toBe(`${y - 24}px`);
+    expect(viewport.props.get("--rz-grid-ms")).toBe("0ms");
+    canvas.view.zoomBy(0.75, undefined, undefined, true);
+    expect(viewport.props.get("--rz-grid-ms")).toBe("200ms");
+    // Far out, every fifth dot stays
+    canvas.view.zoomBy(0.1);
+    expect(canvas.view.scale).toBeCloseTo(0.15);
+    expect(viewport.props.get("--rz-grid-size")).toBe(`${24 * canvas.view.scale * 5}px`);
   });
 
   it("brings a table clear of a panel over the right edge, and leaves one already clear where it is", () => {

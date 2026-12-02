@@ -130,7 +130,7 @@ export class PanZoom {
 
   private apply(animate = false): void {
     const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    // The page's --ease-out. The live glass under the drawing runs the same curve (glass.ts)
+    // The page's --ease-out. The dot grid under the drawing runs the same curve (canvas.ts)
     this.content.style.transition = animate && !reduce ? `transform ${MOVE_MS}ms cubic-bezier(0.23, 1, 0.32, 1)` : "none";
     this.content.style.transform = `translate(${this.x}px, ${this.y}px) scale(${this.scale})`;
     this.onChange(animate && !reduce);

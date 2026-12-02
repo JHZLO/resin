@@ -292,14 +292,7 @@ test("downloads the current document even before the canvas catches up", async (
   expect(text).not.toContain('data-t="users"');
 });
 
-test("renders a static diagram without WebGL and does not execute descriptions", async ({ page }) => {
-  await page.addInitScript(() => {
-    const original = HTMLCanvasElement.prototype.getContext;
-    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...args: unknown[]) {
-      if (type === "webgl" || type === "webgl2") return null;
-      return Reflect.apply(original, this, [type, ...args]);
-    } as typeof original;
-  });
+test("renders a diagram and does not execute descriptions", async ({ page }) => {
   const code = 'table safe "<img src=x onerror=alert(1)>" { id int pk }';
   await page.goto(`/playground/${await encode(shared(code))}`, { waitUntil: "domcontentloaded" });
   await expect(page.locator("#content .rz-t")).toHaveCount(1);
@@ -309,13 +302,6 @@ test("renders a static diagram without WebGL and does not execute descriptions",
 });
 
 test("keeps a narrow layout usable with the panel open", async ({ page }) => {
-  await page.addInitScript(() => {
-    const original = HTMLCanvasElement.prototype.getContext;
-    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...args: unknown[]) {
-      if (type === "webgl" || type === "webgl2") return null;
-      return Reflect.apply(original, this, [type, ...args]);
-    } as typeof original;
-  });
   await page.setViewportSize({ width: 375, height: 812 });
   await open(page);
   await page.locator("#find").click();
