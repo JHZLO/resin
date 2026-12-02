@@ -4,7 +4,36 @@ All notable changes to resin are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Before 1.0, a minor version may change
 the grammar; the parser then points old syntax at its new form.
 
-## [Unreleased]
+## [0.3.0] - 2026-12-02
+
+The liquid glass is gone: resin's drawings and the canvas are a whiteboard now. This breaks the
+`look` values and the viewer's canvas API; [Migrating](https://jhzlo.github.io/resin/docs/migrating/)
+lists the replacements.
+
+### Changed
+
+- The `light` and `dark` looks replace the glass themes: a flat white or near-black board with a
+  dot every 24 units, solid cards in the board's color with an even gray edge and no shadow, neutral
+  gray ink, the `PK` label in amber and `UK` and `FK` in gray, and gray connectors. Services are drawn
+  in ink in every look, without hues. `graphite`, the default, is unchanged.
+- `stage: false` now leaves out only the board (its color and dot grid); the cards are always drawn
+  in the SVG.
+- `Canvas.setLook(dark)` takes only light or dark, `look()` returns `light` or `dark`, and
+  `drawOptions()` returns that look with `stage: false`. The canvas paints the board itself: the
+  drawing's `background` and a CSS dot grid that follows every pan and zoom.
+- `@jhzlo/resin/viewer.css` has new light defaults to match the cards: gray ink, an amber accent,
+  `--rz-k-pk` amber, `--rz-k-uk` and `--rz-k-fk` gray, and `--rz-stage` white.
+- The playground's canvas follows the page theme, light or dark, and the Export menu offers the
+  light and dark boards as files.
+
+### Removed
+
+- The `aurora-dark`, `aurora-light`, `silk-dark`, `silk-light`, `caustic-dark` and `caustic-light`
+  looks, on the command line (`--look`), in `toSvg` and in the GitHub Action's `look` input.
+- From `@jhzlo/resin/viewer`: `LiveGlass`, `CANVAS_STAGES`, the `CanvasStage` type, the `live`
+  option of `Canvas`, and `Canvas.glass`, `Canvas.refresh()` and `Canvas.pause()`. The renderer's
+  `glassOf` helper and `Glass` type, which the `@jhzlo/resin` entry never exported, are gone too.
+- The playground's background picker (Aurora, Silk, Caustic) and the WebGL canvas behind it.
 
 ### Added
 
