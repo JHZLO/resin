@@ -4,6 +4,15 @@ All notable changes to resin are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Before 1.0, a minor version may change
 the grammar; the parser then points old syntax at its new form.
 
+## [0.3.1] - 2026-12-02
+
+### Changed
+
+- Cards in the `light` and `dark` looks stand one step above the board, so tables no longer sink
+  into it when a large schema is zoomed out. Dark cards are `#2C2C2E` with a `#48484A` edge on the
+  `#191919` board; light cards stay white on a `#F2F2F7` board with `#C7C7CC` dots. The viewer's
+  `--rz-stage` default follows.
+
 ## [0.3.0] - 2026-12-02
 
 The liquid glass is gone: resin's drawings and the canvas are a whiteboard now. This breaks the
