@@ -968,7 +968,9 @@ body { display: block; overflow: hidden; }
 .workspace-list > .workspace-actions, .workspace-body > .workspace-actions:has(> .workspace-grow) { padding: 8px 12px; margin: 4px 0; border: 0; border-radius: 10px; background: var(--g-hair); }
 .workspace-hint, .workspace-message { color: var(--g-t3); }
 .workspace-message { padding: 10px 22px 14px; border-top: 1px solid var(--g-hair); color: var(--g-t2); }
-@media (prefers-reduced-motion: no-preference) { .workspace[open] { transition: opacity .2s ease, transform .5s var(--g-spring); } @starting-style { .workspace[open] { opacity: 0; transform: translateY(12px) scale(.97); } } }
+/* A keyframe, not @starting-style: WebKit leaves a reopened dialog stuck at its starting style */
+@keyframes workspace-in { from { opacity: 0; transform: translateY(12px) scale(.97); } }
+@media (prefers-reduced-motion: no-preference) { .workspace[open] { animation: workspace-in .5s var(--g-spring); } }
 /* Every select on the page: one glass list with an amber check, the same in every panel.
    Browsers without customizable select keep their native list and only get the field style. */
 :is(.workspace, .inspector, .picker) select { cursor: pointer; }
