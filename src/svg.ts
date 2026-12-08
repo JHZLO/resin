@@ -42,6 +42,8 @@ export interface SvgOptions {
   stage?: boolean;
   /** Connectors: angular (right-angled, the default) or curved */
   edges?: "angular" | "curved";
+  /** Room between cards: comfy (the default), snug or tight */
+  room?: "comfy" | "snug" | "tight";
   /** Which way the drawing runs. right (the default): a referenced table to the left of the tables that
    *  reference it, each connector joining the two rows. down: a referenced table above them, each
    *  connector joining the two cards, since a row has ends only at the sides of its card */
@@ -662,11 +664,26 @@ function linkSvg(k: SvgLink, path: Point[], out: Point, back: Point, edges: "ang
 /** Room between two cards for a connector's end marks, before it runs between the sides that face each other */
 const ROOM = 36;
 
+/** Left to right, two cards one above the other (their columns overlap, with room between them) are
+ *  joined straight through the edges that face each other, as a row's ends at the sides would have to
+ *  loop around. The connector runs down the middle of the overlap */
+function stacked(a: SvgBox, b: SvgBox): { path: Point[]; out: Point; back: Point } | null {
+  const x0 = Math.max(a.x, b.x), x1 = Math.min(a.x + a.w, b.x + b.w);
+  if (x1 - x0 < 48) return null;
+  const below = b.y >= a.y + a.h + ROOM;
+  if (!below && b.y + b.h > a.y - ROOM) return null;
+  const x = f((x0 + x1) / 2);
+  const s = { x, y: below ? a.y + a.h : a.y };
+  const e = { x, y: below ? b.y : b.y + b.h };
+  return { path: [s, e], out: below ? DOWN : UP, back: below ? UP : DOWN };
+}
+
 /** A connector of a moved card, drawn plainly: between the sides of its cards that face each other, with
  *  one turn halfway, or out of the same side and back when the cards are side by side. Left to right its
  *  ends stay on their rows; top to bottom they keep their place along the edge, or meet a card beside
  *  the other at its header */
 function reroute(k: SvgLink, a: SvgBox, b: SvgBox, down: boolean): { path: Point[]; out: Point; back: Point } {
+  if (!down) { const v = stacked(a, b); if (v) return v; }
   if (down && (b.y >= a.y + a.h + ROOM || b.y + b.h <= a.y - ROOM)) {
     const below = b.y > a.y;
     const s = { x: a.x + k.from.x, y: below ? a.y + a.h : a.y };
@@ -704,7 +721,7 @@ export function moveCard(scene: SvgScene, boxes: SvgBox[], table: string, x: num
     const db = shift(k.child);
     const r =
       da.x === db.x && da.y === db.y
-        ? { path: k.route.map((p) => ({ x: p.x + da.x, y: p.y + da.y })), out: down ? DOWN : RIGHT, back: down ? UP : LEFT }
+        ? { ...(down ? { out: DOWN, back: UP } : stacked(now.get(k.parent)!, now.get(k.child)!) ?? { out: RIGHT, back: LEFT }), path: k.route.map((p) => ({ x: p.x + da.x, y: p.y + da.y })) }
         : reroute(k, now.get(k.parent)!, now.get(k.child)!, down);
     links.push([n, linkSvg(k, r.path, r.out, r.back, scene.edges, () => boxes.filter((b) => b.table !== k.parent && b.table !== k.child))]);
   });
@@ -914,6 +931,8 @@ export async function toSvg(model: Model, elk: ElkLike, options: SvgOptions = {}
   const opts = { columns: options.columns ?? "all", audit: options.audit ?? "collapse", fold: new Set(options.fold ?? []), hide: new Set(options.hide ?? []) } as const;
   const look = options.look ?? "graphite";
   const edges = options.edges ?? "angular";
+  // Tighter room shrinks the gaps between cards, never the room a connector needs for its end marks
+  const room = { comfy: { layers: 88, node: 40, part: 56 }, snug: { layers: 66, node: 26, part: 40 }, tight: { layers: 50, node: 16, part: 26 } }[options.room ?? "comfy"];
   const down = options.direction === "down";
   const L = LOOKS[look];
   const prefix = options.idPrefix ?? "rz-";
@@ -1002,14 +1021,14 @@ export async function toSvg(model: Model, elk: ElkLike, options: SvgOptions = {}
       "elk.algorithm": "layered",
       "elk.direction": down ? "DOWN" : "RIGHT",
       "elk.edgeRouting": "ORTHOGONAL",
-      "elk.layered.spacing.nodeNodeBetweenLayers": "88",
+      "elk.layered.spacing.nodeNodeBetweenLayers": String(room.layers),
       "elk.layered.spacing.edgeNodeBetweenLayers": "36",
       // A reference to its own table keeps its ends clear of its turns, as other connectors do
       "elk.spacing.nodeSelfLoop": "36",
-      "elk.spacing.nodeNode": "40",
+      "elk.spacing.nodeNode": String(room.node),
       "elk.spacing.edgeEdge": "14",
       "elk.spacing.edgeNode": "24",
-      "elk.spacing.componentComponent": "56",
+      "elk.spacing.componentComponent": String(room.part),
       "elk.layered.considerModelOrder.strategy": "NODES_AND_EDGES",
       "elk.layered.nodePlacement.strategy": "BRANDES_KOEPF",
       "elk.padding": "[top=40,left=40,bottom=40,right=40]",
@@ -1090,21 +1109,24 @@ export async function toSvg(model: Model, elk: ElkLike, options: SvgOptions = {}
     const end = down
       ? sec ? at(sec.endPoint) : { x: cp.x + cv.w / 2, y: cp.y }
       : { x: cp.x, y: cp.y + anchorY(cv, r.childColumn) };
-    const path = clean([start, ...bends, end]);
-    // A first stretch drawn apart stays level: the corner it reaches moves with it, or, on a straight
-    // connector, a step brings it back to the row it joins
-    if (dy && path.length > 2) path[1] = { x: path[1].x, y: path[1].y + dy };
-    else if (dy) path.splice(1, 0, { x: start.x + 24, y: start.y }, { x: start.x + 24, y: start.y - dy });
-    const ink: Ink = r.change ? [diffHue(L, r.change.kind), r.change.kind === "removed" ? 0.6 : 1] : L.ink.line;
     const pb = boxOf.get(r.parent)!;
     const cb = boxOf.get(r.child)!;
+    const upright = down ? null : stacked(pb, cb);
+    let path = clean([start, ...bends, end]);
+    // A first stretch drawn apart stays level: the corner it reaches moves with it, or, on a straight
+    // connector, a step brings it back to the row it joins
+    if (upright) path = upright.path;
+    else if (dy && path.length > 2) path[1] = { x: path[1].x, y: path[1].y + dy };
+    else if (dy) path.splice(1, 0, { x: start.x + 24, y: start.y }, { x: start.x + 24, y: start.y - dy });
+    const [first, last] = [path[0], path[path.length - 1]];
+    const ink: Ink = r.change ? [diffHue(L, r.change.kind), r.change.kind === "removed" ? 0.6 : 1] : L.ink.line;
     const link: SvgLink = {
       parent: r.parent,
       child: r.child,
-      from: { x: start.x - pb.x, y: start.y - pb.y },
-      to: { x: end.x - cb.x, y: end.y - cb.y },
+      from: { x: first.x - pb.x, y: first.y - pb.y },
+      to: { x: last.x - cb.x, y: last.y - cb.y },
       route: path,
-      apart: dy,
+      apart: upright ? 0 : dy,
       optional: r.optional,
       one: r.one,
       logical: r.kind === "logical",
@@ -1114,7 +1136,7 @@ export async function toSvg(model: Model, elk: ElkLike, options: SvgOptions = {}
     links.push(link);
     const composite = r.childColumns ? ` data-acs="${esc(JSON.stringify(r.parentColumns))}" data-bcs="${esc(JSON.stringify(r.childColumns))}"` : "";
     s.push(`<g class="rz-r" data-a="${esc(r.parent)}" data-ac="${esc(r.parentColumn)}" data-b="${esc(r.child)}" data-bc="${esc(r.childColumn)}"${composite}>`);
-    s.push(linkSvg(link, path, down ? DOWN : RIGHT, down ? UP : LEFT, edges, () => boxes.filter((b) => b.table !== r.parent && b.table !== r.child)));
+    s.push(linkSvg(link, path, upright?.out ?? (down ? DOWN : RIGHT), upright?.back ?? (down ? UP : LEFT), edges, () => boxes.filter((b) => b.table !== r.parent && b.table !== r.child)));
     s.push("</g>");
   });
   s.push("</g>", '<g class="rz-tables">');

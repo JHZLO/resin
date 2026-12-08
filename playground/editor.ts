@@ -157,6 +157,7 @@ export function createEditor(
         resin,
         syntaxHighlighting(highlight),
         theme,
+        EditorView.lineWrapping,
         EditorState.tabSize.of(2),
         keymap.of([indentWithTab, ...defaultKeymap, ...historyKeymap]),
         EditorView.contentAttributes.of({ "aria-label": "resin source" }),

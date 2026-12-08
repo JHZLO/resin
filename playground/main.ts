@@ -11,7 +11,6 @@ import { RenderClient } from "./render-client.ts";
 import { createWorkspace, saveFile, fileName } from "./workspace.ts";
 import { relatedModel, relationPath, serviceModel, subset } from "./schema-tools.ts";
 import { columnDetails, serviceDetails, sqlDetails, tableDetails } from "../viewer/details.ts";
-import { cardParts } from "../viewer/parts.ts";
 import { type PasteConverter, createEditor } from "./editor.ts";
 import { type SharedState, decode, encode } from "./share.ts";
 import { showStars } from "./stars.ts";
@@ -86,7 +85,7 @@ async function writeHash(): Promise<boolean> {
   const generation = ++hashGeneration;
   clearTimeout(hashTimer);
   try {
-    const hash = await encode({ code: state.code, columns: state.columns, audit: state.audit, edges: state.edges, ...(state.hide?.length ? { hide: state.hide } : {}), related: state.related, service: state.service ?? null, base: state.base ?? null, view: state.view, reading: state.reading });
+    const hash = await encode({ code: state.code, columns: state.columns, audit: state.audit, edges: state.edges, ...(state.room ? { room: state.room } : {}), ...(state.hide?.length ? { hide: state.hide } : {}), related: state.related, service: state.service ?? null, base: state.base ?? null, view: state.view, reading: state.reading });
     if (generation !== hashGeneration) return false;
     if (location.hash !== hash) history.replaceState({ resinDocument: documents.activeInfo.id }, "", hash);
     return true;
@@ -98,9 +97,22 @@ async function writeHash(): Promise<boolean> {
 // ---- toast ----
 
 let toastTimer = 0;
+// Below any pill floating under the header, so the message never covers it. A view change shows its
+// pill after the toast went up, so the pills are watched while it is visible
+function placeToast(): void {
+  const el = byId("toast");
+  const pills = [...document.querySelectorAll<HTMLElement>("#view-summary:not([hidden]), .float.related:not([hidden])")];
+  el.style.top = pills.length ? `${Math.max(...pills.map((p) => p.getBoundingClientRect().bottom)) + 8}px` : "";
+}
+const pillWatch = new MutationObserver(() => { if (!byId("toast").hidden) placeToast(); });
+queueMicrotask(() => { for (const p of document.querySelectorAll("#view-summary, .float.related")) pillWatch.observe(p, { attributes: true, attributeFilter: ["hidden"] }); });
 function toast(message: string): void {
   const el = byId("toast");
   el.textContent = message;
+  // Centered over the board, so an open editor does not sit under it
+  const board = document.querySelector(".viewport")?.getBoundingClientRect();
+  el.style.left = board && board.width ? `${board.left + board.width / 2}px` : "";
+  placeToast();
   el.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => {
@@ -153,6 +165,10 @@ function showProblems(ds: Diagnostic[], findings: Diagnostic[] = []): void {
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
   count.textContent = ds.length === 0 ? "No problems" : [errors && plural(errors, "error"), warnings && plural(warnings, "warning")].filter(Boolean).join(", ");
   count.dataset.state = errors ? "error" : warnings ? "warning" : "ok";
+  // The island at the top of the canvas says the same, so problems show while the editor is folded
+  const isle = byId("isle-problems");
+  isle.textContent = count.textContent;
+  isle.dataset.state = count.dataset.state;
   const lintCount = byId("lint-count");
   lintCount.textContent = plural(findings.length, "lint finding");
   lintCount.hidden = findings.length === 0;
@@ -215,6 +231,7 @@ const zoomLevel = byId("zoom-level");
 const canvas = new Canvas(viewport, {
   onView: (animate) => {
     zoomLevel.textContent = `${Math.round(canvas.view.scale * 100)}%`;
+    queueMicrotask(() => placeMinimapView());
     // The popover rides along with its row; after an animated move, place it again once settled
     if (!popFrame) popFrame = requestAnimationFrame(() => { popFrame = 0; placePop(); });
     if (animate) window.setTimeout(placePop, MOVE_MS + 20);
@@ -346,6 +363,17 @@ async function pickColumn(table: string, column: string, animate = true): Promis
   if (!pop.hidden) revealRow(table, column, animate);
 }
 
+/** A column picked in the table panel: the panel opens its page, the diagram shows its row */
+async function focusColumn(table: string, column: string, animate = true): Promise<void> {
+  closePop();
+  if (!rowEl(table, column) && lastModel?.tables.find((t) => t.name === table)?.columns.some((c) => c.name === column)) {
+    if (state.service && canvas.foldedRow(table)) state.service = null;
+    await setView({ columns: "all" });
+  }
+  canvas.focus?.row(table, column);
+  revealRow(table, column, animate);
+}
+
 /** Where focus goes back to when the panel closes: what opened it */
 function rememberReturn(): void {
   if (!inspector.hidden) return;
@@ -354,7 +382,12 @@ function rememberReturn(): void {
 }
 
 function showInspector(name: string): void {
-  const view = lastModel ? tableDetails(lastModel, name, openTable, pickColumn, openService) : null;
+  const view = lastModel
+    ? tableDetails(lastModel, name, openTable, focusColumn, openService, {
+        related: (table) => void setRelated(state.related?.table === table ? null : { table, steps: state.related?.steps ?? 1 }),
+        dialect: sqlDialect,
+      })
+    : null;
   if (!view) return closeInspector();
   rememberReturn();
   const activeColumn = inspectorBody.contains(document.activeElement) ? (document.activeElement as HTMLElement).closest<HTMLElement>("tr[data-c]")?.dataset.c : null;
@@ -404,16 +437,20 @@ function closeInspector(): void {
 }
 
 /** The panel shows a table, a service or the SQL: its label, its name and its buttons follow */
+const sqlCopyHome = byId("sql-copy").parentElement!;
 function setInspectorMode(mode: "table" | "service" | "sql"): void {
   byId("inspector-label").textContent = { table: "Table", service: "Service", sql: "SQL" }[mode];
   inspector.setAttribute("aria-label", { table: "Table details", service: "Service details", sql: "SQL" }[mode]);
   const related = byId("inspector-related");
-  related.hidden = mode === "sql";
+  // A table says "show only these" on its relation map
+  related.hidden = mode !== "service";
   byId("inspector-related-label").textContent = mode === "service" ? "Service only" : "Related only";
   related.title = mode === "service" ? "Show this service's tables, with the services they link to folded" : "Show this table and the tables it is joined to";
   byId("service-sql").hidden = mode !== "service";
   byId("sql-copy").hidden = mode !== "sql";
-  byId("sql-download").hidden = mode !== "sql";
+  // Back to the bar before the body is rebuilt, so the button outlives each SQL view
+  sqlCopyHome.append(byId("sql-copy"));
+  inspector.classList.toggle("is-sql", mode === "sql");
 }
 
 // ---- SQL in the side panel ----
@@ -459,6 +496,11 @@ function showSql(): void {
     sqlService = s;
     showSql();
   }));
+  // Copy sits in the code block's top right corner
+  const pre = inspectorBody.querySelector("pre");
+  if (pre) pre.before(Object.assign(document.createElement("div"), { className: "sql-box" }));
+  const box = inspectorBody.querySelector(".sql-box");
+  if (box && pre) box.append(pre, byId("sql-copy"));
   byId("inspector-title").textContent = sqlFileName();
   inspector.hidden = false;
   diagramPanel.classList.add("has-inspector");
@@ -470,11 +512,6 @@ function showSql(): void {
 byId("sql-copy").addEventListener("click", () => {
   const { ddl } = currentSql();
   if (ddl) copy(ddl.sql, "SQL copied");
-  else toast("Fix the errors first: SQL is written from a document without errors");
-});
-byId("sql-download").addEventListener("click", () => {
-  const { ddl } = currentSql();
-  if (ddl) saveFile(ddl.sql, sqlFileName(), "application/sql");
   else toast("Fix the errors first: SQL is written from a document without errors");
 });
 
@@ -556,12 +593,6 @@ function fitFloats(): void {
   const room = free < 350 ? "tight" : free < 520 ? "snug" : "";
   if ((diagramPanel.dataset.room ?? "") !== room) diagramPanel.dataset.room = room;
   // Names and loaded fonts change control widths even when the canvas stays the same size.
-  const centeredLeft = (viewport.clientWidth - relatedFloat.offsetWidth) / 2;
-  const viewRight = viewFloat.offsetLeft + viewFloat.offsetWidth;
-  const pill = !inspector.hidden || centeredLeft < viewRight + 8 ? "below" : "";
-  if ((diagramPanel.dataset.pill ?? "") !== pill) diagramPanel.dataset.pill = pill;
-  // Below the view controls, which take two lines on a phone
-  relatedFloat.style.top = pill ? `${viewFloat.offsetTop + viewFloat.offsetHeight + 4}px` : "";
 }
 
 // The panel's left edge: drag it, or use the arrow keys when it has focus
@@ -718,7 +749,7 @@ async function render(): Promise<void> {
       save();
       scheduleHash();
     }
-    const key = JSON.stringify([result.modelKey, state.columns, state.audit, state.edges, state.hide, state.related, state.service, state.view, ink.look, ink.stage]);
+    const key = JSON.stringify([result.modelKey, state.columns, state.audit, state.edges, state.room, state.hide, state.related, state.service, state.view, ink.look, ink.stage]);
     if (key === mountedKey) {
       layoutStatus(""); setStale(false);
       if (fitNext) { canvas.view.fit(); fitNext = false; }
@@ -733,6 +764,7 @@ async function render(): Promise<void> {
       audit: state.audit,
       ...ink,
       edges: state.edges,
+      room: state.room,
       hide: state.hide,
       idPrefix: "pg-",
     });
@@ -793,16 +825,17 @@ function syncControls(): void {
   for (const b of document.querySelectorAll<HTMLButtonElement>("[data-columns]")) b.setAttribute("aria-pressed", String(b.dataset.columns === state.columns));
   for (const b of document.querySelectorAll<HTMLButtonElement>("[data-steps]")) b.setAttribute("aria-pressed", String(Number(b.dataset.steps) === state.related?.steps));
   byId("inspector-related").setAttribute("aria-pressed", String(inspectedService ? state.service === inspectedService : state.related !== null && state.related.table === inspected));
-  byId("toggle-audit").setAttribute("aria-pressed", String(state.audit === "expand"));
   byId("grid-toggle").setAttribute("aria-pressed", String(state.grid));
   for (const b of document.querySelectorAll<HTMLButtonElement>("[data-edges]")) b.setAttribute("aria-pressed", String(b.dataset.edges === state.edges));
+  for (const b of document.querySelectorAll<HTMLButtonElement>("[data-room]")) b.setAttribute("aria-pressed", String(b.dataset.room === (state.room ?? "comfy")));
   const hidden = new Set(state.hide ?? []);
-  byId("parts-picker").replaceChildren(cardParts(hidden, togglePart));
-  byId("parts-count").textContent = hidden.size ? `${CARD_PARTS.length - hidden.size}/${CARD_PARTS.length}` : "";
+  for (const b of document.querySelectorAll<HTMLButtonElement>("[data-part]")) b.setAttribute("aria-pressed", String(!hidden.has(b.dataset.part as CardPart)));
   canvas.setGrid(state.grid);
   const select = byId<HTMLSelectElement>("example");
   const match = Object.entries(EXAMPLES).find(([, text]) => text === state.code);
   select.value = match ? match[0] : "";
+  // A document that is not an example shows its own name
+  select.querySelector<HTMLOptionElement>('option[value=""]')!.textContent = `${fileName(documents.activeInfo.title)}.erd`;
 }
 
 function setView(change: Partial<Pick<typeof state, "columns" | "audit">>): Promise<void> {
@@ -829,9 +862,11 @@ function showCompare(changes: ReturnType<typeof diff>["changes"] | null): void {
   if (!changes) return;
   const tables = changes.filter((c) => c.column === null);
   const count = (kind: string) => tables.filter((c) => c.kind === kind).length;
-  const n = (k: number, word: string) => `${k} ${k === 1 ? "table" : "tables"} ${word}`;
-  const parts = [n(count("added"), "added"), n(count("removed"), "removed"), n(count("changed"), "changed")];
-  byId("compare-text").textContent = tables.length ? `Compared with the base version: ${parts.join(", ")}` : "No changes since the base version";
+  // Short enough for the editor's width: only the kinds that happened, the noun once
+  const parts = (["added", "changed", "removed"] as const).filter((k) => count(k)).map((k, i) => `${count(k)}${i ? "" : ` ${count(k) === 1 ? "table" : "tables"}`} ${k}`);
+  const text = byId("compare-text");
+  text.textContent = tables.length ? parts.join(", ") : "No changes since the base version";
+  text.title = tables.length ? `Compared with the base version: ${parts.join(", ")}` : "";
 }
 
 byId("compare-stop").addEventListener("click", () => {
@@ -919,7 +954,6 @@ const paletteInput = byId<HTMLInputElement>("palette-input");
 const paletteList = byId("palette-list");
 const findButton = byId("find");
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
-byId("find-key").textContent = MAC ? "Cmd K" : "Ctrl K";
 
 interface Hit {
   table: string;
@@ -1059,7 +1093,6 @@ document.addEventListener("keydown", (e) => {
   e.preventDefault();
   openPalette(false);
 });
-byId("toggle-audit").addEventListener("click", () => setView({ audit: state.audit === "expand" ? "collapse" : "expand" }));
 for (const b of document.querySelectorAll<HTMLButtonElement>("[data-edges]"))
   b.addEventListener("click", () => {
     // The layout stays the same, so the view does not move
@@ -1069,6 +1102,17 @@ for (const b of document.querySelectorAll<HTMLButtonElement>("[data-edges]"))
     scheduleHash();
     render();
   });
+for (const b of document.querySelectorAll<HTMLButtonElement>("[data-room]"))
+  b.addEventListener("click", () => {
+    const room = b.dataset.room;
+    state.room = room === "snug" || room === "tight" ? room : undefined;
+    syncControls();
+    save();
+    scheduleHash();
+    render();
+  });
+for (const b of document.querySelectorAll<HTMLButtonElement>("#view-pop [data-part]"))
+  b.addEventListener("click", () => togglePart(b.dataset.part as CardPart));
 
 // ---- the parts of a row ----
 
@@ -1079,38 +1123,10 @@ function togglePart(part: CardPart): void {
   // In the order of a row, so the link and the saved document do not depend on the order of the clicks
   state.hide = CARD_PARTS.filter((p) => hidden.has(p));
   syncControls();
-  byId("parts-picker").querySelector<HTMLElement>(`[data-part="${part}"]`)?.focus();
   save();
   scheduleHash();
   render();
 }
-const partsButton = byId("parts");
-const partsMenu = byId("parts-menu");
-function setParts(open: boolean, returnFocus = false): void {
-  // Under the view controls, which take two lines on a phone
-  const controls = partsButton.closest<HTMLElement>(".float")!;
-  if (open) partsMenu.style.top = `${controls.offsetTop + controls.offsetHeight + 6}px`;
-  partsMenu.hidden = !open;
-  partsButton.setAttribute("aria-expanded", String(open));
-  if (open) partsMenu.querySelector<HTMLElement>("button")?.focus();
-  else if (returnFocus) partsButton.focus();
-}
-partsButton.addEventListener("click", () => setParts(Boolean(partsMenu.hidden)));
-partsMenu.addEventListener("keydown", (e) => {
-  if (e.key !== "Escape") return;
-  e.stopPropagation();
-  setParts(false, true);
-});
-// Tab moves between the parts; leaving the menu closes it
-partsMenu.addEventListener("focusout", (e) => {
-  const next = e.relatedTarget as Node | null;
-  if (next && !partsMenu.contains(next) && next !== partsButton) setParts(false);
-});
-// Like the download menu, a press anywhere else closes it
-document.addEventListener("pointerdown", (e) => {
-  if (!partsMenu.hidden && !partsMenu.contains(e.target as Node) && !partsButton.contains(e.target as Node)) setParts(false);
-});
-
 byId<HTMLSelectElement>("example").addEventListener("change", (e) => {
   const key = (e.target as HTMLSelectElement).value;
   if (!EXAMPLES[key]) return;
@@ -1127,6 +1143,74 @@ byId("zoom-in").addEventListener("click", (e) => canvas.view.zoomBy(1.25, undefi
 byId("zoom-out").addEventListener("click", (e) => canvas.view.zoomBy(0.8, undefined, undefined, e.detail !== 0));
 byId("zoom-level").addEventListener("click", (e) => canvas.view.actualSize(e.detail !== 0));
 byId("zoom-fit").addEventListener("click", (e) => canvas.view.fit(e.detail !== 0));
+
+// ---- minimap: the cards in small, the visible part in amber; press or drag in it to move there ----
+const minimap = byId("minimap");
+const minimapCanvas = byId<HTMLCanvasElement>("minimap-canvas");
+const minimapView = byId("minimap-view");
+let minimapFit = { k: 1, ox: 0, oy: 0, x0: 0, y0: 0 };
+// The cards in drawing coordinates, measured once per drawing; each move only redraws them
+let minimapDragging = false;
+let minimapCards: { x: number; y: number; w: number; h: number }[] = [];
+function measureMinimap(): void {
+  if (minimap.hidden) return;
+  // The same drawing coordinates as the view's own x and y, so centering lands where the map points
+  const vp = viewport.getBoundingClientRect();
+  const { scale: s, x: vx, y: vy } = canvas.view;
+  minimapCards = [...viewport.querySelectorAll<SVGGElement>("#content .rz-t, #content .rz-svc-head")].map((card) => {
+    const r = card.getBoundingClientRect();
+    return { x: (r.left - vp.left - vx) / s, y: (r.top - vp.top - vy) / s, w: r.width / s, h: r.height / s };
+  });
+  drawMinimap();
+}
+// The map frames the cards and the visible part together, so the amber frame stays inside it when
+// the board is zoomed far out or panned away
+function drawMinimap(): void {
+  if (minimap.hidden) return;
+  const dpr = devicePixelRatio || 1;
+  const W = minimap.clientWidth, H = minimap.clientHeight;
+  if (minimapCanvas.width !== W * dpr) { minimapCanvas.width = W * dpr; minimapCanvas.height = H * dpr; }
+  const g = minimapCanvas.getContext("2d");
+  if (!g) return;
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, W, H);
+  const s = canvas.view.scale;
+  const view = { x: -canvas.view.x / s, y: -canvas.view.y / s, w: viewport.clientWidth / s, h: viewport.clientHeight / s };
+  // While dragging the frame holds still, or the map would chase the view it moves
+  if (!minimapDragging) {
+    const all = [...minimapCards, view];
+    const x0 = Math.min(...all.map((b) => b.x)), y0 = Math.min(...all.map((b) => b.y));
+    const x1 = Math.max(...all.map((b) => b.x + b.w)), y1 = Math.max(...all.map((b) => b.y + b.h));
+    const pad = 10;
+    const k = Math.min((W - pad * 2) / (x1 - x0 || 1), (H - pad * 2) / (y1 - y0 || 1));
+    minimapFit = { k, ox: (W - (x1 - x0) * k) / 2, oy: (H - (y1 - y0) * k) / 2, x0, y0 };
+  }
+  const { k, x0, y0 } = minimapFit;
+  g.fillStyle = getComputedStyle(minimap).getPropertyValue("--g-hair2").trim() || "rgba(128,128,128,.3)";
+  for (const b of minimapCards) g.fillRect(minimapFit.ox + (b.x - x0) * k, minimapFit.oy + (b.y - y0) * k, Math.max(2, b.w * k), Math.max(2, b.h * k));
+  Object.assign(minimapView.style, { left: `${minimapFit.ox + (view.x - x0) * k}px`, top: `${minimapFit.oy + (view.y - y0) * k}px`, width: `${view.w * k}px`, height: `${view.h * k}px` });
+}
+const placeMinimapView = drawMinimap;
+function minimapGo(e: PointerEvent): void {
+  const r = minimap.getBoundingClientRect();
+  const { k, ox, oy } = minimapFit;
+  canvas.view.centerOn(minimapFit.x0 + (e.clientX - r.left - ox) / k, minimapFit.y0 + (e.clientY - r.top - oy) / k, 0, false);
+}
+minimap.addEventListener("pointerdown", (e) => { e.stopPropagation(); minimapDragging = true; minimap.setPointerCapture(e.pointerId); minimapGo(e); });
+minimap.addEventListener("lostpointercapture", () => { minimapDragging = false; drawMinimap(); });
+minimap.addEventListener("pointermove", (e) => { if (minimapDragging) { e.stopPropagation(); minimapGo(e); } });
+minimap.addEventListener("pointerup", () => { minimapDragging = false; drawMinimap(); });
+byId("minimap-toggle").addEventListener("click", () => {
+  minimap.hidden = !minimap.hidden;
+  byId("minimap-toggle").setAttribute("aria-pressed", String(!minimap.hidden));
+  measureMinimap();
+});
+new MutationObserver(() => requestAnimationFrame(measureMinimap)).observe(viewport, { childList: true, subtree: true });
+byId("full-toggle").addEventListener("click", () => {
+  if (document.fullscreenElement) void document.exitFullscreen();
+  else void document.documentElement.requestFullscreen?.();
+});
+document.addEventListener("fullscreenchange", () => byId("full-toggle").setAttribute("aria-pressed", String(Boolean(document.fullscreenElement))));
 /** Keyboard actions never animate: the change lands at once */
 function instantly(change: () => void): void {
   diagramPanel.classList.add("is-instant");
@@ -1166,7 +1250,7 @@ async function exportSvg(look: SvgLook): Promise<string | null> {
   const full = base ? diff(base, model).model : model;
   const shown = modelForView(full, snapshot);
   try {
-    const { svg } = await exporter.render(shown, { ...drawing(full, snapshot), audit: snapshot.audit, edges: snapshot.edges, hide: snapshot.hide, look, standalone: true });
+    const { svg } = await exporter.render(shown, { ...drawing(full, snapshot), audit: snapshot.audit, edges: snapshot.edges, room: snapshot.room, hide: snapshot.hide, look, standalone: true });
     return svg + "\n";
   } catch {
     toast("Could not export the diagram. Please try again");
@@ -1297,7 +1381,7 @@ function fold(hide: boolean, animate = true): void {
   if (state.reading && !hide) return;
   if (animate && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
     work.classList.add("is-moving");
-    window.setTimeout(() => work.classList.remove("is-moving"), 300);
+    window.setTimeout(() => work.classList.remove("is-moving"), 650);
   }
   // Focus inside the pane would be lost when it goes inert: hand it to the button that brings it back
   const hadFocus = byId("source").contains(document.activeElement);
@@ -1359,6 +1443,60 @@ document.addEventListener("keydown", (e) => {
   formatSource();
 });
 // The status names the problems; clicking it goes to the first one
+byId("isle-problems").addEventListener("click", () => {
+  if (folded()) fold(false);
+  byId("problem-count").click();
+});
+// The view options open from the dock, above it
+const viewOpen = byId("view-open");
+function setViewPop(open: boolean): void {
+  viewFloat.hidden = !open;
+  viewOpen.setAttribute("aria-expanded", String(open));
+  if (open) {
+    // Centered on the View button, kept inside the window
+    const panel = viewFloat.offsetParent?.getBoundingClientRect(), b = viewOpen.getBoundingClientRect();
+    if (panel) {
+      const w = viewFloat.offsetWidth;
+      const left = Math.max(12, Math.min(b.left + b.width / 2 - w / 2, innerWidth - w - 12)) - panel.left;
+      // Fixed, so the diagram pane's clipping does not cut it where it overhangs the editor
+      Object.assign(viewFloat.style, { position: "fixed", left: `${left + panel.left}px`, translate: "none", bottom: `${innerHeight - b.top + 10}px` });
+    }
+  }
+}
+viewOpen.addEventListener("click", () => setViewPop(Boolean(viewFloat.hidden)));
+// Each segment in the View popover slides one pill under its pressed button
+for (const seg of viewFloat.querySelectorAll<HTMLElement>(".seg")) {
+  const ind = document.createElement("span");
+  ind.className = "seg-ind";
+  seg.prepend(ind);
+  const place = () => {
+    const on = seg.querySelector<HTMLElement>('button[aria-pressed="true"]:not([hidden])');
+    if (ind.hidden !== !on) ind.hidden = !on;
+    if (on) { ind.style.left = `${on.offsetLeft}px`; ind.style.width = `${on.offsetWidth}px`; }
+  };
+  for (const b of seg.querySelectorAll("button")) new MutationObserver(place).observe(b, { attributes: true, attributeFilter: ["aria-pressed", "hidden"] });
+  new ResizeObserver(place).observe(seg);
+}
+document.addEventListener("pointerdown", (e) => {
+  const t = e.target as Element;
+  if (!viewFloat.hidden && !t.closest("#view-pop, #view-open")) setViewPop(false);
+});
+byId("dock-sql").addEventListener("click", () => byId("download-sql").click());
+// The details panel sits at the right, or in the middle of the window. Remembered between visits
+const PLACE_STORE = "resin.panel-place";
+const placeButton = byId("inspector-place");
+function place(centered: boolean): void {
+  inspector.classList.toggle("is-centered", centered);
+  placeButton.setAttribute("aria-pressed", String(centered));
+  placeButton.title = centered ? "Dock the panel at the right" : "Center the panel";
+  placeButton.setAttribute("aria-label", placeButton.title);
+}
+try { place(localStorage.getItem(PLACE_STORE) === "center"); } catch { /* the default place */ }
+placeButton.addEventListener("click", () => {
+  const centered = !inspector.classList.contains("is-centered");
+  place(centered);
+  try { localStorage.setItem(PLACE_STORE, centered ? "center" : "right"); } catch { /* lasts for this visit */ }
+});
 byId("problem-count").addEventListener("click", () => {
   if (problems.length) editor.focusAt(problems[0].span.line, problems[0].span.col);
 });

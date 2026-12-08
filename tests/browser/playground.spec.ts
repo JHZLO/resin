@@ -210,13 +210,13 @@ table shipments {
   await expect(page.locator("#inspector-title")).toHaveText("accounts.users");
   await page.locator('#inspector-body tr[data-c="id"]').click();
   await expect(page.locator("#related-pill")).toBeHidden();
-  await expect(page.locator("#pop")).toBeVisible();
+  await expect(page.locator("#inspector-body .c-facts")).toBeVisible();
 });
 
 test("follows key references and switches the related neighborhood", async ({ page }) => {
   await open(page);
   await page.locator('.rz-t[data-t="users"] .rz-head').click();
-  await page.locator("#inspector-related").click();
+  await page.locator("#inspector-body .m-only").click();
   await expect(page.locator("#content .rz-t")).toHaveCount(2);
   await page.locator('[data-steps="2"]').click();
   await expect(page.locator("#content .rz-t")).toHaveCount(3);
@@ -240,10 +240,13 @@ for (const table of ["users", "customer_accounts_with_a_very_long_service_qualif
     for (const width of [1000, 1440, 375]) {
       await page.setViewportSize({ width, height: 850 });
       await expect.poll(() => page.evaluate(() => {
-        const view = document.querySelector(".float.view")!.getBoundingClientRect();
         const related = document.querySelector("#related-pill")!.getBoundingClientRect();
         const viewport = document.querySelector("#viewport")!.getBoundingClientRect();
-        const separate = related.top >= view.bottom + 4 || related.left >= view.right + 8;
+        // The pill sits clear of the corners at the top
+        const separate = [...document.querySelectorAll(".corner")].every(c => {
+          const box = c.getBoundingClientRect();
+          return related.top >= box.bottom + 4 || related.left >= box.right + 8 || related.right <= box.left - 8;
+        });
         const contained = related.left >= viewport.left + 12 && related.right <= viewport.right - 12;
         const reachable = [...document.querySelectorAll("#related-pill button")].every(button => {
           const box = button.getBoundingClientRect();
@@ -266,10 +269,11 @@ for (const table of ["users", "customer_accounts_with_a_very_long_service_qualif
 test("reveals a folded column selected from the table panel", async ({ page }) => {
   await open(page);
   await page.locator('.rz-t[data-t="users"] .rz-head').click();
+  await page.locator("#view-open").click();
   await page.locator('[data-columns="none"]').click();
   await page.locator('#inspector-body tr[data-c="name"] .d-col-name').click();
   await expect(page.locator('[data-columns="all"]')).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator("#pop")).toBeVisible();
+  await expect(page.locator("#inspector-body .c-facts")).toBeVisible();
 });
 
 test("retains a document after reload and ignores a damaged share link", async ({ page }) => {
@@ -318,13 +322,11 @@ test("keeps a narrow layout usable with the panel open", async ({ page }) => {
   }
   await page.locator("#inspector-close").click();
   await expect(page.locator("#find")).toBeVisible();
-  // The view controls take a second line rather than push Parts off the screen
-  const parts = await page.locator("#parts").boundingBox();
-  expect(parts!.x + parts!.width).toBeLessThanOrEqual(bounds.viewport);
-  await page.locator("#parts").click();
-  const menu = await page.locator("#parts-menu").boundingBox();
-  expect(menu!.y).toBeGreaterThan(parts!.y + parts!.height);
-  expect(menu!.x + menu!.width).toBeLessThanOrEqual(bounds.viewport);
+  // The view popover stays on the screen, its last row included
+  await page.locator("#view-open").click();
+  const grid = await page.locator('#view-pop [data-part="descriptions"]').boundingBox();
+  expect(grid!.x + grid!.width).toBeLessThanOrEqual(bounds.viewport);
+  expect(grid!.y).toBeGreaterThanOrEqual(0);
 });
 
 for (const size of [10, 100, 500]) {

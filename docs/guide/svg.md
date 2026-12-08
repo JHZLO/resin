@@ -76,7 +76,7 @@ table avatars "At most one per user, or none" {
 
 Left to right, connectors from one primary key row share their first stretch. When both NOT NULL and nullable columns reference a row, the two kinds leave it 12 units apart, the NOT NULL ones above, so each stretch carries one mark. Connectors are right-angled by default, or S-bends with `edges: "curved"`, which run straight out of each card before they bend and keep the routed path wherever an S-bend would cross another card.
 
-The drawing runs left to right: a referenced table sits to the left of the tables that reference it, and a connector joins the two rows. With `direction: "down"` it runs top to bottom: a referenced table sits above them, and a connector joins the two cards, from the bottom of one to the top of the other, since a row has ends only at the sides of its card. A connector still names the columns it joins in `data-ac` and `data-bc`, a composite reference is one connector, and a connector that crosses the top of a service's area breaks behind the service's name.
+The drawing runs left to right: a referenced table sits to the left of the tables that reference it, and a connector joins the two rows. With `direction: "down"` it runs top to bottom: a referenced table sits above them, and a connector joins the two cards, from the bottom of one to the top of the other, since a row has ends only at the sides of its card. Left to right, two cards placed one above the other, with room between them, are joined the same way, from the facing edges. A connector still names the columns it joins in `data-ac` and `data-bc`, a composite reference is one connector, and a connector that crosses the top of a service's area breaks behind the service's name.
 
 ## Looks
 
@@ -98,6 +98,7 @@ The drawing runs left to right: a referenced table sits to the left of the table
 | `fold` | Names of services to draw as one card each, a row per table | none |
 | `edges` | `angular` or `curved` | `angular` |
 | `direction` | `right`, or `down` to stack the tables top to bottom, connectors joining the cards | `right` |
+| `room` | `comfy`, `snug` or `tight`: the space between cards | `comfy` |
 | `hide` | Parts of the rows to leave out: `keys`, `tags`, `descriptions`, `types`, `nulls` (`CARD_PARTS` lists them) | none |
 | `standalone` | Adds a style that picks the ink color from the reader's theme, for files embedded with `<img>` | `false` |
 | `stage` | `light` and `dark`: `false` leaves out the board (its color and dots) and keeps the cards, for a page that paints the board itself | `true` |

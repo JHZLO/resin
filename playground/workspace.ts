@@ -25,6 +25,8 @@ export const fileName = (title: string) => (title.replace(/[^a-zA-Z0-9._-]+/g, "
 
 /** The existing palette surface, with the same controls and table styling as the inspector. */
 export function createWorkspace(host: Host): { show(tab?: string): void; refresh(): void } {
+  // The one action each section exists for wears the amber fill
+  const PRIMARY = new Set(["Show related", "Show path", "Apply service filter", "Save current view", "Apply import", "Add selected relations", "Save logical relation", "Compare versions"]);
   const dialog = el("dialog", "", "palette workspace");
   dialog.id = "workspace";
   dialog.setAttribute("aria-label", "Schema workspace");
@@ -32,7 +34,7 @@ export function createWorkspace(host: Host): { show(tab?: string): void; refresh
   const title = el("strong", "Workspace", "ins-title");
   const close = button("Close", () => dialog.close(), "btn ghost");
   header.append(title, close);
-  const nav = el("div", "", "workspace-actions");
+  const nav = el("div", "", "workspace-actions workspace-tabs");
   nav.setAttribute("role", "tablist"); nav.setAttribute("aria-label", "Workspace tools");
   const body = el("div", "", "ins-body workspace-body");
   body.id = "workspace-body"; body.setAttribute("role", "tabpanel");
@@ -41,7 +43,8 @@ export function createWorkspace(host: Host): { show(tab?: string): void; refresh
   let tab = "Documents";
   let returned: HTMLElement | null = null;
   let generation = 0;
-  const tabs = ["Documents", "Import", "Explore", "Compare"];
+  // Documents opens from the document name in the header, so it is not a tab of its own
+  const tabs = ["Import", "Explore", "Compare"];
   for (const name of tabs) {
     const b = button(name, () => showTab(name));
     b.setAttribute("role", "tab"); b.setAttribute("aria-controls", body.id); b.id = `workspace-tab-${name.toLowerCase()}`;
@@ -59,12 +62,12 @@ export function createWorkspace(host: Host): { show(tab?: string): void; refresh
   dialog.addEventListener("close", () => { generation++; returned?.focus(); });
   function message(text: string): void { status.textContent = text; }
   function button(label: string, action: () => void | Promise<void>, cls = "btn"): HTMLButtonElement {
-    const b = el("button", label, cls); b.type = "button";
+    const b = el("button", label, PRIMARY.has(label) ? `${cls} primary` : cls); b.type = "button";
     b.addEventListener("click", () => { Promise.resolve().then(action).catch(e => message(e instanceof Error ? e.message : String(e))); });
     return b;
   }
   function field(label: string, input: HTMLElement): HTMLLabelElement {
-    input.setAttribute("aria-label", label);
+    (input.querySelector("input") ?? input).setAttribute("aria-label", label);
     const wrapper = el("label", "", "workspace-field"); wrapper.append(el("span", label), input); return wrapper;
   }
   function input(value = "", placeholder = ""): HTMLInputElement { const i = el("input"); i.type = "text"; i.value = value; i.placeholder = placeholder; return i; }
@@ -73,22 +76,33 @@ export function createWorkspace(host: Host): { show(tab?: string): void; refresh
   }
   function actions(...items: HTMLElement[]): HTMLDivElement { const row = el("div", "", "workspace-actions"); row.append(...items); return row; }
   function section(label: string): void { body.append(el("h3", label)); }
-  function file(accept: string, action: (name: string, source: string) => void): HTMLInputElement {
+  function file(accept: string, action: (name: string, source: string) => void): HTMLElement {
     const picker = el("input"); picker.type = "file"; picker.accept = accept;
-    picker.addEventListener("change", async () => {
-      const picked = picker.files?.[0]; if (!picked) return;
+    const label = el("span", "No file chosen", "ws-drop-name");
+    const read = async (picked: File | undefined) => {
+      if (!picked) return;
       const current = generation;
       if (picked.size > 10 * 1024 * 1024) { message("Choose a file smaller than 10 MB."); return; }
+      label.textContent = picked.name;
       try { const source = await picked.text(); if (current === generation && dialog.open) action(picked.name, source); }
       catch { message("The file could not be read. Try opening it again."); }
-    }); return picker;
+    };
+    picker.addEventListener("change", () => read(picker.files?.[0]));
+    const zone = el("label", "", "ws-drop");
+    const text = el("span", "", "ws-drop-text"); text.append(el("b", "Choose a file"), " or drop it here");
+    zone.append(picker, text, el("span", accept.split(",").filter(a => a.startsWith(".")).join("  "), "ws-drop-kind"), label);
+    zone.addEventListener("dragover", (e) => { e.preventDefault(); zone.classList.add("is-over"); });
+    zone.addEventListener("dragleave", () => zone.classList.remove("is-over"));
+    zone.addEventListener("drop", (e) => { e.preventDefault(); zone.classList.remove("is-over"); void read(e.dataTransfer?.files[0]); });
+    return zone;
   }
   function showTab(name: string): void {
     if (host.state().reading && (name === "Documents" || name === "Import")) name = "Explore";
     tab = name; generation++;
     body.replaceChildren(); message(host.documents.error ?? "");
     for (const b of nav.querySelectorAll<HTMLButtonElement>("button")) { b.hidden = host.state().reading === true && (b.textContent === "Documents" || b.textContent === "Import"); const on = b.textContent === name; b.setAttribute("aria-selected", String(on)); b.tabIndex = on ? 0 : -1; }
-    body.setAttribute("aria-labelledby", `workspace-tab-${name.toLowerCase()}`);
+    if (name === "Documents") body.removeAttribute("aria-labelledby");
+    else body.setAttribute("aria-labelledby", `workspace-tab-${name.toLowerCase()}`);
     if (name === "Documents") documents();
     else if (name === "Import") imports();
     else if (name === "Explore") explore();
@@ -178,6 +192,9 @@ export function createWorkspace(host: Host): { show(tab?: string): void; refresh
       resultArea.append(el("p", `${result.tables} imported tables, ${notes.length} ${notes.length === 1 ? "note" : "notes"}${mode.value === "new" ? "" : `, ${changes} changes`}`));
       for (const note of notes) resultArea.append(el("p", note, "workspace-hint"));
       message("Review the notes and source before applying. Existing comments are kept above merged source.");
+      // The result sits below the form; bring it up where the eye is
+      resultArea.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+      preview.focus({ preventScroll: true });
     }), apply));
     body.append(resultArea, field("Resin preview (editable)", preview));
     if (previous) {
@@ -187,7 +204,21 @@ export function createWorkspace(host: Host): { show(tab?: string): void; refresh
     }
   }
 
+  // Each part of Explore becomes its own card; related and path sit side by side as the two ways to focus
   function explore(): void {
+    exploreParts();
+    const cards: HTMLElement[] = [];
+    for (const node of [...body.children]) {
+      if (node.tagName === "H3") { const card = el("section", "", "ws-card"); node.before(card); cards.push(card); }
+      cards.at(-1)?.append(node);
+    }
+    const [related, path] = cards;
+    if (related && path) { const pair = el("div", "", "ws-pair"); related.before(pair); pair.append(related, path); }
+    const logical = cards.filter(c => c.querySelector("h3")?.textContent?.toLowerCase().includes("logical"));
+    for (const extra of logical.slice(1)) { extra.querySelector("h3")!.className = "ws-sub"; logical[0].append(...extra.childNodes); extra.remove(); }
+    if (logical[0]) logical[0].querySelector("h3")!.textContent = "Logical relations";
+  }
+  function exploreParts(): void {
     const state = host.state();
     const model = compile(state.code).model;
     if (!model) { body.append(el("p", "Fix the source errors before exploring relations.")); return; }
@@ -200,7 +231,8 @@ export function createWorkspace(host: Host): { show(tab?: string): void; refresh
     body.append(field("Table", start), actions(direction, steps, button("Show related", () => { host.view({ related: { table: start.value, steps: steps.value === "2" ? 2 : 1 }, view: { ...state.view, direction: direction.value as "both", path: undefined } }); dialog.close(); }), button("Show all", () => { host.view({ related: null, view: {} }); dialog.close(); })));
     section("Find a relationship path");
     const from = select(tables, state.view?.path?.[0]); const to = select(tables, state.view?.path?.[1] ?? tables[1]?.[0]);
-    body.append(field("From table", from), field("To table", to), actions(button("Show path", () => {
+    const ends = el("div", "", "ws-row"); ends.append(field("From table", from), field("To table", to));
+    body.append(ends, actions(button("Show path", () => {
       const path = relationPath(model, from.value, to.value); if (!path) { message("No relationship path connects these tables."); return; }
       host.view({ related: null, view: { path: [from.value, to.value] } }); dialog.close(); host.notify(path.join(" → "));
     })));
@@ -233,7 +265,7 @@ export function createWorkspace(host: Host): { show(tab?: string): void; refresh
       });
       const label = el("label", "", "workspace-choice"); label.append(check, `${c.child}.${c.column} → ${c.parent}.${c.target}`, el("small", c.reason)); body.append(label);
     }
-    body.append(actions(button("Add selected relations", () => { if (!selected.size) { message("Select at least one candidate."); return; } host.documents.checkpoint("Before adding logical references"); host.edit(addLogicalReferences(state.code, [...selected.values()])); showTab(tab); })));
+    if (candidates.length) body.append(actions(button("Add selected relations", () => { if (!selected.size) { message("Select at least one candidate."); return; } host.documents.checkpoint("Before adding logical references"); host.edit(addLogicalReferences(state.code, [...selected.values()])); showTab(tab); })));
     section("Existing logical relations");
     for (const r of model.relations.filter(r => r.kind === "logical" && !r.childColumns && r.origin !== "audit")) body.append(actions(
       el("span", `${r.child}.${r.childColumn} → ${r.parent}.${r.parentColumn}`, "workspace-grow"),
@@ -246,7 +278,9 @@ export function createWorkspace(host: Host): { show(tab?: string): void; refresh
       column.replaceChildren(...(model.tables.find(t => t.name === table.value)?.columns ?? []).map(c => { const o = el("option", c.name); o.value = c.name; return o; }));
     };
     child.addEventListener("change", () => columns(child, childCol)); parent.addEventListener("change", () => columns(parent, parentCol)); columns(child, childCol); columns(parent, parentCol);
-    body.append(field("Source table", child), field("Source column", childCol), field("Target table", parent), field("Target column", parentCol), actions(button("Save logical relation", () => {
+    const sourceRow = el("div", "", "ws-row"); sourceRow.append(field("Source table", child), field("Source column", childCol));
+    const targetRow = el("div", "", "ws-row"); targetRow.append(field("Target table", parent), field("Target column", parentCol));
+    body.append(sourceRow, targetRow, actions(button("Save logical relation", () => {
       host.documents.checkpoint("Before adding a logical reference");
       host.edit(addLogicalReferences(state.code, [{ child: child.value, column: childCol.value, parent: parent.value, target: parentCol.value, reason: "Manual" }], true)); showTab(tab);
     })));
@@ -254,6 +288,19 @@ export function createWorkspace(host: Host): { show(tab?: string): void; refresh
 
   function compare(): void {
     const base = el("textarea"); base.rows = 10; base.spellcheck = false; base.value = host.state().base ?? "";
+    const running = host.state().base;
+    const now = running ? compile(running).model : null, current = running ? host.model() : null;
+    if (now && current) {
+      const changes = diff(now, current).changes;
+      const card = el("div", "", "ws-diff");
+      card.append(el("p", changes.length ? `${changes.length} changes from the older version` : "No changes from the older version", "ws-diff-head"));
+      for (const c of changes) {
+        const row = el("p", "", "ws-diff-row");
+        row.append(el("span", c.kind, `ws-diff-kind is-${c.kind}`), el("code", `${c.table}${c.column ? `.${c.column}` : ""}`), el("small", c.details.join(", ")));
+        card.append(row);
+      }
+      body.append(card);
+    }
     body.append(el("p", "Compare an older .erd or .sql file with the current document. The current source remains editable.", "workspace-hint"));
     body.append(field("Older version", base), field("Open baseline file", file(".erd,.sql,text/plain", (_name, source) => {
       const converted = looksLikeSql(source) ? fromSql(source) : null; base.value = converted?.source ?? source;
@@ -261,16 +308,15 @@ export function createWorkspace(host: Host): { show(tab?: string): void; refresh
     })));
     const changed = el("input"); changed.type = "checkbox"; changed.checked = host.state().view?.changesOnly ?? false;
     const label = el("label", "", "workspace-choice"); label.append(changed, "Show changed tables and their neighbors only"); body.append(label);
-    const summary = el("div");
     body.append(actions(button("Compare versions", () => {
       const before = compile(base.value); const after = compile(host.state().code);
       if (!before.model || !after.model) throw new Error("Both versions must compile. Check the baseline and current source.");
-      const comparison = diff(before.model, after.model);
-      summary.replaceChildren(...comparison.changes.map(c => el("p", `${c.kind}: ${c.table}${c.column ? `.${c.column}` : ""}${c.details.length ? ` - ${c.details.join(", ")}` : ""}`, "workspace-hint")));
+      const count = diff(before.model, after.model).changes.length;
       host.view({ base: base.value, related: null, view: { changesOnly: changed.checked } });
-      message(`${comparison.changes.length} changes. Close this panel to inspect the diagram.`);
-    }), button("Stop comparing", () => { host.view({ base: null, view: {} }); dialog.close(); }), button("Copy reading link", host.shareReading)));
-    body.append(summary);
+      // The board is where the changes show, so the panel gets out of the way
+      dialog.close();
+      host.notify(count ? `${count} changes marked on the board` : "No changes from the older version");
+    }), ...(host.state().base ? [button("Stop comparing", () => { host.view({ base: null, view: {} }); dialog.close(); })] : [])));
   }
   return {
     show(name = tab) { returned = document.activeElement as HTMLElement; showTab(name); if (!dialog.open) dialog.showModal(); close.focus(); },

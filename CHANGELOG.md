@@ -4,6 +4,34 @@ All notable changes to resin are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Before 1.0, a minor version may change
 the grammar; the parser then points old syntax at its new form.
 
+## [1.0.0] - 2026-12-09
+
+resin is stable: the grammar, the model and the viewer's API follow semantic versioning from here.
+
+### Changed
+
+- The table panel (`tableDetails`) is rebuilt around tabs. A map at the top shows the tables it refers
+  to and is used by; under it, **Columns** (one row height, long descriptions end in an ellipsis),
+  **Indexes**, **Relations** (one card per relation, with its marks, `1 : 1` or `1 : N` and the
+  constraint name) and **DDL** (the table's statements in a code block with line numbers and a copy
+  button). Pressing a column opens its own page in the panel with its full description, key, values,
+  references and the indexes it belongs to, and the position it holds in a composite index.
+- Keys in the details are colored by kind: primary keys amber, references blue (`--rz-fk`), unique
+  keys green (`--rz-uk`).
+- The playground fills the window with the canvas. The brand, documents and the editor toggle sit in
+  the top left; compare, export, share, theme and the star in the top right. Find, the view options
+  and SQL are in a dock at the bottom, zoom, fit and the grid in a second dock beside it. Problems
+  show in an island at the top center, even with the editor folded. The editor is a floating panel
+  on the left; the details are a floating panel on the right, or centered.
+
+### Added
+
+- `room` option for `toSvg`: `comfy` (the default), `snug` or `tight` sets the space between cards.
+- Left to right, two cards placed one above the other are joined by a straight connector between
+  their facing edges, both when drawn and when a card is moved there.
+- `tableDetails(..., options)`: `related(table)` adds "Show only these on the board" under the map,
+  and `dialect` picks the database the DDL tab is written for.
+
 ## [0.3.2] - 2026-12-02
 
 ### Changed

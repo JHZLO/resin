@@ -9,7 +9,7 @@ async function open(page: Page) {
 }
 async function workspace(page: Page, tab: string) {
   await page.getByRole("button", { name: "Documents", exact: true }).click();
-  await page.getByRole("tab", { name: tab, exact: true }).click();
+  if (tab !== "Documents") await page.getByRole("tab", { name: tab, exact: true }).click();
 }
 test.beforeEach(async ({ page }) => {
   await page.route(/https:\/\/fonts\.(googleapis|gstatic)\.com\//, route => route.abort());
@@ -63,7 +63,8 @@ test("reports storage failure and keeps source export available", async ({ page 
   await open(page);
   await expect(page.locator("#save-error")).toContainText("Download the .erd file");
   const downloaded = page.waitForEvent("download");
-  await page.getByRole("button", { name: ".erd", exact: true }).click();
+  await page.locator("#download").click();
+  await page.getByRole("menuitem", { name: /resin source/ }).click();
   expect((await downloaded).suggestedFilename()).toMatch(/\.erd$/);
 });
 

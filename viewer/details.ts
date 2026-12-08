@@ -6,7 +6,7 @@
 // cells (key, name, type, NULL or NOT NULL, description), so the eye runs straight down them; facts
 // that belong to one column only (its enum values, that it is encrypted) sit under its description.
 
-import { type Model, type ModelColumn, type ModelTable, type Relation, type SqlDdl, type SqlDialect, SQL_DIALECTS } from "../src/index.ts";
+import { type Model, type ModelColumn, type ModelTable, type Relation, type SqlDdl, type SqlDialect, SQL_DIALECTS, toSql } from "../src/index.ts";
 
 /** ", Order service": a service's description after its name, when it has one */
 const serviceDescription = (model: Model, name: string): string => {
@@ -124,69 +124,170 @@ function indexesOf(t: ModelTable): { kind: Key; name: string | null; columns: st
   return out;
 }
 
-/** The side panel: everything about one table */
-export function tableDetails(model: Model, name: string, open: OpenTable, pick: PickColumn, openService: OpenService): HTMLElement | null {
+/** What a page may add to the table panel: following "Show only these" on the relation map, and the
+ *  database the DDL tab is written for */
+export interface TableDetailsOptions {
+  related?: (name: string) => void;
+  dialect?: SqlDialect;
+}
+
+type Tab = "columns" | "indexes" | "relations" | "ddl";
+/** The tab and the column page stay while the same table is shown again (the page redraws the panel
+ *  on every edit), and start over for another table */
+const memory: { table: string | null; tab: Tab; column: string | null } = { table: null, tab: "columns", column: null };
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+function svgEl<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>, text?: string): SVGElementTagNameMap[K] {
+  const el = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
+  if (text !== undefined) el.append(text);
+  return el;
+}
+
+/** The table in the middle with its neighbors around it. Each neighbor opens its own panel */
+function relationMap(name: string, left: string[], right: string[], open: OpenTable, related?: (name: string) => void): HTMLElement | null {
+  if (!left.length && !right.length) return null;
+  // Neighbors sit on an ellipse around the table; the arrow points at the referenced side
+  const all = [...left.map((n) => ({ n, out: true })), ...right.map((n) => ({ n, out: false }))];
+  const label = (n: string) => (n.length > 18 ? `${n.slice(0, 17)}…` : n);
+  const width = (n: string) => Math.max(64, label(n).length * 7.2 + 26);
+  const H_NODE = 28, W = 520;
+  const rx = 170, ry = all.length === 1 ? 40 : 78;
+  const H = ry * 2 + H_NODE + 16;
+  const cx = W / 2, cy = H / 2;
+  const self = { w: width(name) + 16, h: 34 };
+  const svg = svgEl("svg", { class: "m-svg", viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `${name} and the tables it is joined to` });
+  const defs = svgEl("defs", {});
+  const arrow = svgEl("marker", { id: "rz-m-arrow", viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse" });
+  arrow.append(svgEl("path", { class: "m-arrow", d: "M1 1 9 5 1 9" }));
+  defs.append(arrow);
+  svg.append(defs);
+  const edge = (x: number, y: number, hw: number, hh: number, dx: number, dy: number) => {
+    const t = Math.min(dx ? hw / Math.abs(dx) : Infinity, dy ? hh / Math.abs(dy) : Infinity);
+    return [x + dx * t, y + dy * t];
+  };
+  const step = (Math.PI * 2) / all.length;
+  const start = all.length === 1 ? 0 : -Math.PI / 2;
+  const lines = svgEl("g", {});
+  const nodes = svgEl("g", {});
+  all.forEach(({ n, out }, k) => {
+    const a = start + k * step;
+    const x = cx + Math.cos(a) * rx, y = cy + Math.sin(a) * ry;
+    const w = width(n);
+    const dx = x - cx, dy = y - cy, len = Math.hypot(dx, dy) || 1;
+    const [x1, y1] = edge(cx, cy, self.w / 2 + 3, self.h / 2 + 3, dx / len, dy / len);
+    const [x2, y2] = edge(x, y, w / 2 + 3, H_NODE / 2 + 3, -dx / len, -dy / len);
+    lines.append(svgEl("path", { class: "m-line", d: `M${x1} ${y1}L${x2} ${y2}`, [out ? "marker-end" : "marker-start"]: "url(#rz-m-arrow)" }));
+    const g = svgEl("g", { class: "m-node", tabindex: 0, role: "button", "aria-label": `Show ${n}` });
+    g.append(svgEl("rect", { x: x - w / 2, y: y - H_NODE / 2, width: w, height: H_NODE, rx: 8 }), svgEl("text", { x, y: y + 4.5 }, label(n)));
+    const go = (animate: boolean) => open(n, animate);
+    g.addEventListener("click", (e) => go(e.detail !== 0));
+    g.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(false); } });
+    nodes.append(g);
+  });
+  svg.append(lines, nodes, svgEl("rect", { class: "m-self", x: cx - self.w / 2, y: cy - self.h / 2, width: self.w, height: self.h, rx: 10 }), svgEl("text", { class: "m-self-name", x: cx, y: cy + 5 }, label(name)));
+  let only: HTMLButtonElement | null = null;
+  if (related) {
+    only = h("button", "d-link m-only", "Show only these on the board");
+    only.type = "button";
+    only.addEventListener("click", () => related(name));
+  }
+  return h("div", "d-map", svg, h("div", "m-labels", h("span", null, "Arrows point to the referenced table"), only));
+}
+
+/** One relation as a card: the two tables and their columns, the line between them with its marks,
+ *  and the constraint under it */
+function relationCard(r: Relation, open: OpenTable): HTMLElement {
+  const side = (table: string, columns: string[]) => {
+    const b = h("button", "r-table", h("b", null, table), h("span", null, columns.join(", ")));
+    b.type = "button";
+    b.title = `Show ${table}`;
+    b.addEventListener("click", (e) => open(table, e.detail !== 0));
+    return b;
+  };
+  const mark = (many: boolean) => {
+    const s = svgEl("svg", { viewBox: "0 0 16 24", "aria-hidden": "true" });
+    s.append(many ? svgEl("path", { d: "M0 12H16M2 12 16 4M2 12 16 20" }) : svgEl("path", { d: "M0 12H16M8 5V19" }));
+    return s;
+  };
+  const line = h("span", r.kind === "physical" ? "r-line" : "r-line is-logical");
+  line.append(mark(false), h("i", null), mark(!r.one));
+  return h(
+    "div",
+    "r-card",
+    h("div", "r-row", side(r.parent, columnsOf(r, "parent")), line, side(r.child, columnsOf(r, "child"))),
+    h(
+      "div",
+      "r-foot",
+      h("span", "r-card-kind", r.one ? "1 : 1" : "1 : N"),
+      h("span", null, `${kindOf(r)}${r.optional ? ", optional" : ""}`),
+      r.constraint ? h("span", "r-name", r.constraint) : null,
+    ),
+  );
+}
+
+/** The statements of one table out of the document's DDL */
+function tableDdl(model: Model, name: string, dialect: SqlDialect): string | null {
+  let sql: string;
+  try {
+    sql = toSql(model, { dialect }).sql;
+  } catch {
+    return null;
+  }
+  const quoted = `["\`\\[]?${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}["\`\\]]?`;
+  const mine = new RegExp(`^(CREATE TABLE|ALTER TABLE|COMMENT ON TABLE|CREATE TYPE)\\s+(\\S+\\.)?${quoted}(\\s|\\(|$)|^CREATE (UNIQUE )?INDEX .* ON (\\S+\\.)?${quoted}(\\s|\\(|$)|^COMMENT ON COLUMN (\\S+\\.)?${quoted}\\.`, "i");
+  const statements = sql.split(/\n\s*\n/).map((s) => s.trim()).filter((s) => s && !s.startsWith("--") && mine.test(s));
+  return statements.length ? statements.join("\n\n") : null;
+}
+
+/** DDL in a code block: a header with its language and a copy button, numbered lines */
+function codeBlock(sql: string, label: string): HTMLElement {
+  const copy = h("button", "c-copy");
+  copy.type = "button";
+  copy.innerHTML = `${COPY_ICON}<span>Copy</span>`;
+  let reset: ReturnType<typeof setTimeout> | undefined;
+  copy.addEventListener("click", () => {
+    navigator.clipboard?.writeText(sql).then(
+      () => { copy.classList.add("is-done"); copy.innerHTML = `${DONE_ICON}<span>Copied</span>`; },
+      () => { copy.innerHTML = `${COPY_ICON}<span>Blocked</span>`; },
+    ).finally(() => {
+      clearTimeout(reset);
+      reset = setTimeout(() => { copy.classList.remove("is-done"); copy.innerHTML = `${COPY_ICON}<span>Copy</span>`; }, 1400);
+    });
+  });
+  const pre = h("pre", "c-code");
+  sql.split("\n").forEach((line, i) => {
+    const row = h("span", "c-line");
+    row.append(sqlCode(line).firstChild!);
+    pre.append(row, i < sql.split("\n").length - 1 ? "\n" : "");
+  });
+  return h("div", "d-code", h("div", "c-head", h("span", "c-lang", label), copy), pre);
+}
+
+/** The side panel: everything about one table. A map of its neighbors, then tabs: its columns (each
+ *  opens a page of its own), its indexes, its relations, and its DDL */
+export function tableDetails(model: Model, name: string, open: OpenTable, pick: PickColumn, openService: OpenService, options: TableDetailsOptions = {}): HTMLElement | null {
   const t = model.tables.find((x) => x.name === name);
   if (!t) return null;
+  if (memory.table !== name) Object.assign(memory, { table: name, tab: "columns", column: null });
   const outgoing = model.relations.filter((r) => r.child === name);
   const incoming = model.relations.filter((r) => r.parent === name);
   const changed = { added: "NEW", removed: "REMOVED", changed: "CHANGED" } as const;
   const tags = [t.change && changed[t.change.kind], t.origin === "external" && "EXTERNAL", t.origin === "audit" && "GENERATED", t.audit && t.audit.method.toUpperCase()].filter(
     (x): x is string => typeof x === "string",
   );
-  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
-
-  const columns = t.columns.map((c) => {
-    const nameButton = h("button", "d-col-name", c.name);
-    nameButton.type = "button";
-    nameButton.title = "Show this column on the diagram";
-    const notes: Child[] = [];
-    if (c.enumValues) notes.push(h("span", "t-note", h("span", "t-lab", "values"), " ", ...slashed(c.enumValues)));
-    if (c.enc) notes.push(h("span", "t-note", h("span", "t-lab", "stored"), " encrypted"));
-    // Comparing with an older version: what happened to the column
-    if (c.change) notes.push(h("span", "t-note", h("span", "t-lab", c.change.kind), c.change.details.length ? ` ${c.change.details.join("; ")}` : ""));
-    const row = h(
-      "tr",
-      null,
-      h("td", "t-key", key(keyOf(c, outgoing.filter((r) => columnsOf(r, "child").includes(c.name)), t))),
-      h("td", "t-name", nameButton, copyButton(c.name)),
-      h("td", "t-type", c.type),
-      h("td", null, nullity(c)),
-      h("td", "t-desc", c.description ? h("span", "t-desc-text", c.description) : null, ...notes),
-    );
-    row.dataset.c = c.name;
-    // The whole row picks the column
-    return pressable(row, (animate) => pick(t.name, c.name, animate));
-  });
-
-  const indexes = indexesOf(t).map((ix) =>
-    h(
-      "tr",
-      null,
-      h("td", "t-key", key(ix.kind)),
-      h("td", ix.name ? "t-name" : "t-name t-none", ix.name ?? (ix.kind === "PK" ? "primary key" : "unnamed")),
-      h("td", "t-type", ix.columns.join(", ")),
-    ),
-  );
-
-  const references = outgoing.map((r) =>
-    h(
-      "tr",
-      null,
-      h("td", "t-name", columnsOf(r, "child").join(", ")),
-      h("td", "t-name", link(r.parent, open), columnSuffix(columnsOf(r, "parent"))),
-      h("td", "t-rel", `${kindOf(r)}, ${r.one ? "one-to-one" : "many-to-one"}${r.optional ? ", optional" : ""}`),
-    ),
-  );
-  const referencedBy = incoming.map((r) =>
-    h(
-      "tr",
-      null,
-      h("td", "t-name", link(r.child, open), columnSuffix(columnsOf(r, "child"))),
-      h("td", "t-name", columnsOf(r, "parent").join(", ")),
-      h("td", "t-rel", `${kindOf(r)}, ${r.one ? "one-to-one" : "one-to-many"}`),
-    ),
-  );
+  const indexes = indexesOf(t);
+  const keyFor = (c: ModelColumn) => keyOf(c, outgoing.filter((r) => columnsOf(r, "child").includes(c.name)), t);
+  const unique = (c: ModelColumn) => indexes.some((ix) => ix.kind === "UK" && ix.columns.includes(c.name));
+  const keys = (c: ModelColumn): Child[] => {
+    const k = keyFor(c);
+    if (k === "PK") return [key("PK")];
+    const out: Child[] = [];
+    if (k === "FK") out.push(key("FK"));
+    if (unique(c)) out.push(key("UK"));
+    if (!out.length && k === "IX") out.push(key("IX"));
+    return out;
+  };
 
   const audit: Child[] = [];
   if (t.audit) {
@@ -204,6 +305,118 @@ export function tableDetails(model: Model, name: string, open: OpenTable, pick: 
     );
   }
 
+  const body = h("div", "d-page");
+  const tabs: [Tab, string, number | null][] = [
+    ["columns", "Columns", t.columns.length],
+    ["indexes", "Indexes", indexes.length],
+    ["relations", "Relations", outgoing.length + incoming.length],
+    ["ddl", "DDL", null],
+  ];
+  const ink = h("span", "d-ink");
+  const tabButtons = tabs.map(([id, label, n]) => {
+    const b = h("button", null, label, n === null ? null : h("em", null, String(n)));
+    b.type = "button";
+    b.dataset.tab = id;
+    b.setAttribute("role", "tab");
+    b.addEventListener("click", () => { memory.tab = id; memory.column = null; show(0); });
+    return b;
+  });
+  const bar = h("div", "d-tabs", ...tabButtons, ink);
+  bar.setAttribute("role", "tablist");
+
+  const columnsPage = () => {
+    const rows = t.columns.map((c) => {
+      const ref = outgoing.find((r) => columnsOf(r, "child").includes(c.name));
+      const nameButton = h("button", "d-col-name", c.name);
+      nameButton.type = "button";
+      nameButton.title = "Open this column";
+      const row = h(
+        "tr",
+        null,
+        h("td", "t-key", ...keys(c)),
+        h("td", "t-name", nameButton, c.nullable ? h("span", "t-q", "?") : null),
+        h("td", "t-type", c.type),
+        h("td", "t-desc", c.description ? c.description : ref ? h("span", "t-ref", `→ ${ref.parent}${columnSuffix(columnsOf(ref, "parent"))}`) : h("span", "t-none", "no description")),
+        h("td", "t-go", "›"),
+      );
+      row.dataset.c = c.name;
+      return pressable(row, (animate) => {
+        pick(t.name, c.name, animate);
+        memory.column = c.name;
+        show(1);
+      });
+    });
+    const head = h("tr", null, ...([["Key", "t-key"], ["Name", null], ["Type", null], ["Description", null], ["", "t-go"]] as const).map(([l, c]) => h("th", c, l)));
+    return [
+      h("table", "t-table t-cols t-fixed", h("thead", null, head), h("tbody", null, ...rows)),
+      t.columns.some((c) => c.nullable) ? h("p", "t-hint", "? = nullable") : null,
+    ];
+  };
+
+  const columnPage = (c: ModelColumn) => {
+    const back = h("button", "d-back", "‹ Columns");
+    back.type = "button";
+    back.addEventListener("click", () => { memory.column = null; show(-1); });
+    const out = outgoing.filter((r) => columnsOf(r, "child").includes(c.name));
+    const inc = incoming.filter((r) => columnsOf(r, "parent").includes(c.name));
+    const mine = indexes.filter((ix) => ix.columns.includes(c.name));
+    const k = keyFor(c);
+    const facts: [string, Child[]][] = [["Null", [c.nullable ? "NULL" : "NOT NULL"]]];
+    facts.push(["Key", k === "PK" ? [h("span", "d-key k-pk", "PRIMARY")] : k === "FK" ? [h("span", "d-key k-fk", "FOREIGN")] : [h("span", "t-none", "none")]]);
+    if (c.enumValues) facts.push(["Values", slashed(c.enumValues)]);
+    if (c.enc) facts.push(["Stored", ["encrypted"]]);
+    if (c.change) facts.push(["Change", [c.change.kind, c.change.details.length ? `: ${c.change.details.join("; ")}` : ""]]);
+    for (const r of out) facts.push(["References", [link(r.parent, open), `${columnSuffix(columnsOf(r, "parent"))}`, h("span", "f-sub", kindOf(r))]]);
+    if (inc.length) facts.push(["Referenced by", inc.flatMap((r, i) => [i ? ", " : "", link(r.child, open), columnSuffix(columnsOf(r, "child"))])]);
+    facts.push(["Indexes", mine.length ? mine.map((ix) => h("span", "f-ix", ix.name ?? (ix.kind === "PK" ? "primary key" : "unnamed"), ix.columns.length > 1 ? h("span", "f-sub", `${ix.columns.indexOf(c.name) + 1} of ${ix.columns.length}${ix.kind === "UK" ? ", unique" : ""}`) : ix.kind === "UK" ? h("span", "f-sub", "unique") : null)) : [h("span", "t-none", "none")]]);
+    return [
+      back,
+      h("div", "c-title", h("span", "c-name", c.name), h("span", "d-type", c.type), copyButton(c.name)),
+      h("p", c.description ? "c-desc" : "c-desc t-none", c.description ?? "no description"),
+      h("dl", "c-facts", ...facts.flatMap(([label, v]) => [h("dt", null, label), h("dd", v.length > 1 && label === "Indexes" ? "is-list" : null, ...v)])),
+    ];
+  };
+
+  const indexesPage = () => indexes.length
+    ? [h("table", "t-table t-fixed t-ix", h("thead", null, h("tr", null, h("th", null, "Name"), h("th", null, "Columns"), h("th", "t-kind", ""))), h("tbody", null, ...indexes.map((ix) =>
+        h("tr", null,
+          h("td", ix.name ? "t-name" : "t-name t-none", ix.name ?? (ix.kind === "PK" ? "primary key" : "unnamed")),
+          h("td", "t-type", ix.columns.join(", ")),
+          h("td", "t-kind", ix.kind === "IX" ? null : h("span", `d-key k-${ix.kind.toLowerCase()}`, ix.kind === "PK" ? "PRIMARY" : "UNIQUE"))))))]
+    : [h("p", "d-note t-none", "No indexes")];
+
+  const relationsPage = () => [
+    outgoing.length ? h("section", "d-section", h("h3", null, "Refers to ", h("em", null, String(outgoing.length))), ...outgoing.map((r) => relationCard(r, open))) : null,
+    incoming.length ? h("section", "d-section", h("h3", null, "Used by ", h("em", null, String(incoming.length))), ...incoming.map((r) => relationCard(r, open))) : null,
+    !outgoing.length && !incoming.length ? h("p", "d-note t-none", "Joined to no other table") : null,
+    audit.length ? list("Audit", ...audit) : null,
+  ];
+
+  const ddlPage = () => {
+    const dialect = options.dialect ?? "mysql";
+    const sql = tableDdl(model, name, dialect);
+    return [sql ? codeBlock(sql, DIALECT_NAMES[dialect]) : h("p", "d-note t-none", t.origin === "external" ? "An external table: the DDL leaves it out" : "No DDL for this table")];
+  };
+
+  function show(dir: number): void {
+    for (const b of tabButtons) {
+      const on = b.dataset.tab === memory.tab;
+      b.classList.toggle("is-on", on);
+      b.setAttribute("aria-selected", String(on));
+    }
+    const c = memory.tab === "columns" && memory.column ? t!.columns.find((x) => x.name === memory.column) : undefined;
+    const parts = c ? columnPage(c) : memory.tab === "columns" ? columnsPage() : memory.tab === "indexes" ? indexesPage() : memory.tab === "relations" ? relationsPage() : ddlPage();
+    body.className = `d-page${dir > 0 ? " is-forward" : dir < 0 ? " is-back" : ""}`;
+    body.replaceChildren(...parts.filter((p): p is HTMLElement => p !== null));
+    // The underline slides to the tab once the panel is laid out
+    if (typeof requestAnimationFrame === "function")
+      requestAnimationFrame(() => {
+        const on = tabButtons.find((b) => b.dataset.tab === memory.tab);
+        if (on) { ink.style.left = `${on.offsetLeft}px`; ink.style.width = `${on.offsetWidth}px`; }
+      });
+  }
+  show(0);
+
   return h(
     "div",
     "d-table",
@@ -213,58 +426,11 @@ export function tableDetails(model: Model, name: string, open: OpenTable, pick: 
       h("h2", "d-name", t.name),
       tags.length ? h("span", "d-tags", ...tags.map((x) => h("span", "d-chip", x))) : null,
       t.description ? h("p", "d-desc", t.description) : null,
-      h("p", "d-meta", `${plural(t.columns.length, "column")}, ${plural(outgoing.length, "reference")}, referenced by ${incoming.length}`),
       t.service ? h("p", "d-meta", "In service ", link(t.service, openService), serviceDescription(model, t.service)) : null,
     ),
-    table(
-      "Columns",
-      "t-cols",
-      [
-        ["Key", "t-key"],
-        ["Column", null],
-        ["Type", null],
-        ["Null", null],
-        ["Description", null],
-      ],
-      columns,
-    ),
-    indexes.length
-      ? table(
-          "Indexes",
-          "t-ix",
-          [
-            ["Key", "t-key"],
-            ["Name", null],
-            ["Columns", null],
-          ],
-          indexes,
-        )
-      : null,
-    references.length
-      ? table(
-          "References",
-          "t-refs",
-          [
-            ["Column", null],
-            ["References", null],
-            ["Relation", null],
-          ],
-          references,
-        )
-      : null,
-    referencedBy.length
-      ? table(
-          "Referenced by",
-          "t-refs",
-          [
-            ["From", null],
-            ["Column", null],
-            ["Relation", null],
-          ],
-          referencedBy,
-        )
-      : null,
-    audit.length ? list("Audit", ...audit) : null,
+    relationMap(name, [...new Set(outgoing.map((r) => r.parent))].filter((n) => n !== name), [...new Set(incoming.map((r) => r.child))].filter((n) => n !== name), open, options.related),
+    bar,
+    body,
   );
 }
 

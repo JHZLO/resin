@@ -55,6 +55,7 @@ test("reuses earlier All and related layouts after switching views", async ({ pa
   await page.goto(`/playground/${await encode(shared(schema(40)))}`);
   await ready(page, 40);
   await page.locator("#content svg").evaluate(svg => svg.setAttribute("data-restored", "true"));
+  await page.locator("#view-open").click();
   await page.locator('[data-columns="none"]').click();
   await expect(page.locator("#content .rz-c")).toHaveCount(0);
   const layouts = await page.locator("html").getAttribute("data-layouts");
@@ -91,7 +92,7 @@ test("keeps animated pan, zoom, and composite focus aligned", async ({ page, bro
   await expect(page.locator('#content .rz-t[data-t="accounts"] .rz-c.is-on')).toHaveCount(2);
   await expect(page.locator('#content .rz-t[data-t="orders"] .rz-c.is-on')).toHaveCount(2);
   await page.locator("#zoom-in").click();
-  await expect(page.locator("#pop")).toBeVisible();
+  await expect(page.locator("#inspector-body .c-facts")).toBeVisible();
   await page.locator("#zoom-fit").click();
   await expect(page.locator("#content .rz-r.is-on")).toHaveCount(2);
 });

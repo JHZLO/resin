@@ -11,6 +11,9 @@ class ElementStub extends EventTarget {
   scope = "";
   constructor(tag: string) { super(); this.tag = tag; }
   append(...children: (ElementStub | string)[]) { this.children.push(...children); }
+  replaceChildren(...children: (ElementStub | string)[]) { this.children = children; }
+  style: Record<string, string> = {};
+  get firstChild(): ElementStub | string | null { return this.children[0] ?? null; }
   title = "";
   innerHTML = "";
   attributes: Record<string, string> = {};
@@ -22,7 +25,7 @@ class ElementStub extends EventTarget {
 let selected: ElementStub | null;
 beforeEach(() => {
   selected = null;
-  vi.stubGlobal("document", { createElement: (tag: string) => new ElementStub(tag) });
+  vi.stubGlobal("document", { createElement: (tag: string) => new ElementStub(tag), createElementNS: (_: string, tag: string) => new ElementStub(tag) });
   vi.stubGlobal("getSelection", () => ({
     isCollapsed: selected === null,
     containsNode: (node: ElementStub) => node === selected,
@@ -55,6 +58,8 @@ function model(): Model {
 const element = (el: HTMLElement | null) => el as unknown as ElementStub;
 const descendants = (el: ElementStub): ElementStub[] => [el, ...el.children.flatMap((c) => typeof c === "string" ? [] : descendants(c))];
 const click = (el: ElementStub, detail = 1) => el.dispatchEvent(Object.assign(new Event("click"), { detail }));
+const tab = (panel: ElementStub, id: string) => click(descendants(panel).find((el) => el.dataset.tab === id)!);
+const row = (panel: ElementStub, name: string) => descendants(panel).find((el) => el.tag === "tr" && el.dataset.c === name)!;
 
 describe("table and column details", () => {
   it("lists complete composite references and gives every member an FK key", () => {
@@ -63,7 +68,9 @@ describe("table and column details", () => {
     const rows = descendants(panel).filter((el) => el.tag === "tr" && ["tenant", "parent_id"].includes(el.dataset.c));
     expect(rows).toHaveLength(2);
     expect(rows.every((row) => row.textContent.startsWith("FK"))).toBe(true);
-    expect(panel.textContent).toContain("tenant, parent_idparents (tenant, id)");
+    tab(panel, "relations");
+    expect(panel.textContent).toContain("parentstenant, idchildrentenant, parent_id");
+    expect(panel.textContent).toContain("1 : N");
     const pop = element(columnDetails(m, "children", "parent_id", vi.fn()));
     expect(pop.textContent).toContain("Referencesparents (tenant, id), foreign key");
     const parent = element(columnDetails(m, "parents", "id", vi.fn()));
@@ -74,37 +81,48 @@ describe("table and column details", () => {
 
   it("keeps enum, nullity, encryption, index columns, and literal descriptions in the panel", () => {
     const panel = element(tableDetails(model(), "children", vi.fn(), vi.fn(), vi.fn()));
-    const status = descendants(panel).find((el) => el.dataset.c === "status")!;
-    expect(status.textContent).toContain("NULL");
+    tab(panel, "columns"); // the panel keeps the tab the same table was last shown on
+    const status = row(panel, "status");
+    expect(status.textContent).toContain("status?");
     expect(status.textContent).toContain("<b>literal</b>");
-    expect(status.textContent).toContain("values ready/done");
-    expect(status.textContent).toContain("stored encrypted");
+    click(status);
+    expect(panel.textContent).toContain("NullNULL");
+    expect(panel.textContent).toContain("Valuesready/done");
+    expect(panel.textContent).toContain("Storedencrypted");
+    tab(panel, "indexes");
     expect(panel.textContent).toContain("ix_parenttenant, parent_id");
-    expect(descendants(panel).filter((el) => el.tag === "th").every((el) => el.scope === "col")).toBe(true);
+    tab(panel, "columns");
+    click(row(panel, "parent_id"));
+    expect(panel.textContent).toContain("ix_parent2 of 2");
   });
 
   it("ignores selected text only in the clicked row and lets keyboard picks proceed", () => {
     const pick = vi.fn();
-    const panel = element(tableDetails(model(), "children", vi.fn(), pick, vi.fn()));
-    const row = descendants(panel).find((el) => el.dataset.c === "parent_id")!;
-    selected = descendants(panel).find((el) => el.dataset.c === "status")!;
-    click(row);
+    const panel = element(tableDetails(model(), "parents", vi.fn(), vi.fn(), vi.fn()));
+    const picked = element(tableDetails(model(), "children", vi.fn(), pick, vi.fn()));
+    void panel;
+    const target = row(picked, "parent_id");
+    selected = row(picked, "status");
+    click(target);
     expect(pick).toHaveBeenLastCalledWith("children", "parent_id", true);
-    selected = row;
+    const again = element(tableDetails(model(), "parents", vi.fn(), pick, vi.fn()));
+    const other = row(again, "id");
+    selected = other;
     pick.mockClear();
-    click(row);
+    click(other);
     expect(pick).not.toHaveBeenCalled();
-    click(row, 0);
-    expect(pick).toHaveBeenLastCalledWith("children", "parent_id", false);
+    click(other, 0);
+    expect(pick).toHaveBeenLastCalledWith("parents", "id", false);
+    return;
   });
 
   it("copies a column's name from its row in the panel and from its popover", async () => {
     const writeText = vi.fn(() => Promise.resolve());
     vi.stubGlobal("navigator", { clipboard: { writeText } });
     const copyIn = (el: ElementStub) => descendants(el).find((x) => x.className === "d-copy")!;
-    const panel = element(tableDetails(model(), "children", vi.fn(), vi.fn(), vi.fn()));
-    const row = descendants(panel).find((el) => el.dataset.c === "parent_id")!;
-    const button = copyIn(row);
+    const panel = element(tableDetails(model(), "orphans", vi.fn(), vi.fn(), vi.fn()) ?? tableDetails(model(), "children", vi.fn(), vi.fn(), vi.fn()));
+    click(row(panel, "parent_id"));
+    const button = copyIn(panel);
     expect(button.title).toBe("Copy column name");
     click(button);
     expect(writeText).toHaveBeenLastCalledWith("parent_id");

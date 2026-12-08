@@ -621,7 +621,7 @@ body.is-resizing { cursor: col-resize; user-select: none; }
 .toast {
   position: fixed;
   left: 50%;
-  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  top: calc(66px + env(safe-area-inset-top, 0px));
   transform: translate(-50%, 0);
   margin: 0;
   background: var(--ink);
@@ -633,7 +633,7 @@ body.is-resizing { cursor: col-resize; user-select: none; }
   transition: opacity 200ms var(--ease-out), transform 200ms var(--ease-out);
 }
 @starting-style {
-  .toast { opacity: 0; transform: translate(-50%, 6px); }
+  .toast { opacity: 0; transform: translate(-50%, -6px); }
 }
 /* a keyboard action lands at once (see instantly() in main.ts) */
 .panel.is-instant, .panel.is-instant * { transition: none !important; }
@@ -659,8 +659,7 @@ body.is-resizing { cursor: col-resize; user-select: none; }
 .panel:is([data-room="snug"], [data-room="tight"]) .float .label-long { display: none; }
 /* reduced motion: fewer and gentler, not none. Things still fade; nothing slides, grows or presses */
 @media (prefers-reduced-motion: reduce) {
-  .switch, .switch::after, .work.is-moving { transition: none; }
-  .btn:active, .float button:active, .menu button:active, .find-btn:active { transform: none; }
+  .switch, .switch::after,   .btn:active, .float button:active, .menu button:active, .find-btn:active { transform: none; }
   .star-count { animation: none; }
   .menu, .inspector, .toast, .pop, .palette { transition: opacity 150ms ease; }
   @starting-style {
@@ -697,6 +696,10 @@ body.is-resizing { cursor: col-resize; user-select: none; }
 .layout-status { top: auto; bottom: 66px; left: 12px; right: 12px; max-width: 620px; font-size: 12px; gap: 10px; }
 .layout-status span { flex: 1; }
 #view-summary { flex-shrink: 0; font-size: 12px; }
+/* The view filter floats under the header like the related tables pill, never under the header itself */
+#view-summary:not([hidden]) { position: absolute; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 64px); translate: -50% 0; z-index: 7; display: flex; align-items: center; gap: 10px; width: max-content; max-width: calc(100% - 24px); height: 36px; padding: 3px 3px 3px 14px; border: 1px solid var(--g-hair); border-radius: 999px; background: var(--g-glass); backdrop-filter: blur(20px) saturate(1.4); -webkit-backdrop-filter: blur(20px) saturate(1.4); box-shadow: 0 10px 30px rgba(0,0,0,.28); color: var(--g-t2); }
+#view-summary #view-reset { height: 28px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--g-hair); color: var(--g-text); }
+.panel:has(.float.related:not([hidden])) #view-summary { top: calc(env(safe-area-inset-top, 0px) + 108px); }
 @media (max-width: 600px) {
   .workspace-body { padding: 12px; }
   .workspace > .workspace-actions { padding: 8px 12px; }
@@ -706,32 +709,362 @@ body.is-resizing { cursor: col-resize; user-select: none; }
   .bar { flex-wrap: wrap; row-gap: 4px; }
   #workspace-open, #edit-copy { font-size: 12px; padding: 0 8px; }
 }
+
+/* ---- 1.0 layout: the canvas fills the window; controls float over it in the corners and in two docks
+   at the bottom; problems and "related only" sit in an island at the top; the editor is a floating panel
+   on the left and the details a floating panel on the right (or centered) ---- */
+body { display: block; overflow: hidden; }
+.bar { position: fixed; inset: 0 0 auto 0; z-index: 8; min-height: 0; padding: calc(env(safe-area-inset-top, 0px) + 12px) 12px 0; border: 0; background: none; pointer-events: none; align-items: flex-start; }
+.corner { pointer-events: auto; display: inline-flex; align-items: center; gap: 4px; padding: 5px; border: 1px solid var(--rule); border-radius: 14px; background: color-mix(in srgb, var(--panel) 86%, transparent); backdrop-filter: blur(14px) saturate(1.3); -webkit-backdrop-filter: blur(14px) saturate(1.3); box-shadow: var(--shadow); }
+.corner-left { padding-left: 12px; gap: 10px; }
+.bar-left { display: inline-flex; align-items: center; gap: 6px; }
+.bar-left .stats { white-space: nowrap; }
+.corner .btn { border-color: transparent; background: transparent; height: 30px; border-radius: 9px; }
+@media (hover: hover) and (pointer: fine) { .corner .btn:hover { background: var(--control-on); } }
+.corner #download { background: var(--control-on); }
+.work { position: fixed; inset: 0; display: block; }
+.pane-diagram { position: absolute; inset: 0; background: var(--canvas); }
+.pane-diagram > .panel { height: 100%; }
+/* the canvas starts right of the open editor, so fitting and clicking never land under it */
+.work { background: var(--stage); }
+.work:not(.is-folded) > .pane-diagram { left: calc(min(var(--split-px, 460px), 100% - 24px) + 12px); }
+.work.is-moving > .pane-diagram { transition: left 280ms var(--ease-drawer); }
+.splitter { display: none; }
+.pane-source { position: absolute; z-index: 6; top: calc(env(safe-area-inset-top, 0px) + 64px); left: 12px; bottom: 12px; width: min(var(--split-px, 460px), calc(100% - 24px)); border: 1px solid var(--rule); border-radius: 16px; box-shadow: var(--shadow), 0 18px 40px rgba(0,0,0,.18); transition: transform 280ms var(--ease-drawer), opacity 200ms var(--ease-out), visibility 0s linear 0s; }
+.work.is-folded > .pane-source { transform: translateX(calc(-100% - 24px)); opacity: 0; visibility: hidden; transition-delay: 0s, 0s, 0.28s; }
+.work.is-moving { transition: none; }
+/* the island at the top center: the problem count, and the related-only pill under it */
+.isle-problems { left: 50%; top: calc(env(safe-area-inset-top, 0px) + 64px); translate: -50% 0; z-index: 7; height: 34px; padding: 0 14px; gap: 8px; border-radius: 999px; font-size: 12.5px; color: var(--muted); }
+.isle-problems::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+.isle-problems[data-state="error"] { color: var(--danger); } .isle-problems[data-state="error"]::before { background: var(--danger); }
+.isle-problems[data-state="warning"] { color: var(--warn); } .isle-problems[data-state="warning"]::before { background: var(--warn); }
+.isle-problems[data-state="ok"] { opacity: 0; pointer-events: none; }
+.float.related, .panel[data-pill="below"] .float.related { left: 50%; top: calc(env(safe-area-inset-top, 0px) + 64px); translate: -50% 0; z-index: 7; border-radius: 999px; max-width: calc(100% - 24px); }
+.panel:has(.float.related:not([hidden])) .isle-problems { top: calc(env(safe-area-inset-top, 0px) + 106px); }
+@media (min-width: 701px) { .panel.has-inspector:not(:has(.inspector.is-centered)) :is(.isle-problems, .float.related) { left: calc((100% - min(var(--ins-w, 640px), 100% - 24px) - 12px) / 2); max-width: calc(100% - min(var(--ins-w, 640px), 100% - 24px) - 36px); } }
+/* the two docks */
+.docks { position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 14px); translate: -50% 0; z-index: 6; display: flex; gap: 10px; align-items: center; }
+.docks .float { position: static; translate: none; }
+/* with the details docked at the right, the docks and the view options center in the canvas left of it */
+@media (min-width: 701px) { .panel.has-inspector:not(:has(.inspector.is-centered)) :is(.docks, .float.view.view-pop) { left: calc((100% - min(var(--ins-w, 640px), 100% - 24px) - 12px) / 2); } }
+.float.dock { height: 46px; padding: 0 6px; gap: 2px; border-radius: 16px; background: color-mix(in srgb, var(--panel) 86%, transparent); backdrop-filter: blur(14px) saturate(1.3); -webkit-backdrop-filter: blur(14px) saturate(1.3); }
+.float.dock button { height: 34px; border-radius: 10px; padding: 0 10px; gap: 7px; }
+.dock .find-btn { min-width: 0; border: 0; background: transparent; color: var(--muted); height: 34px; padding: 0 10px; }
+.dock .find-btn .find-label { display: none; }
+.panel.has-inspector .float.zoom { right: auto; }
+.float.view.view-pop { position: absolute; right: auto; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 72px); top: auto; translate: -50% 0; z-index: 7; flex-wrap: wrap; justify-content: center; max-width: min(560px, calc(100% - 24px)); padding: 8px; gap: 6px; border-radius: 14px; transform-origin: bottom left; transition: opacity 180ms var(--ease-out), transform 260ms var(--ease-out); }
+@starting-style { .float.view.view-pop { opacity: 0; transform: scale(0.96) translateY(6px); } }
+#view-open[aria-expanded="true"] { background: var(--control-on); color: var(--ink); }
+.parts-menu { bottom: calc(env(safe-area-inset-bottom, 0px) + 140px); top: auto !important; }
+/* the details: a floating card on the right, or centered */
+.inspector { z-index: 7; top: calc(env(safe-area-inset-top, 0px) + 64px); right: 12px; bottom: 12px; width: min(var(--ins-w, 640px), calc(100% - 24px)); border: 1px solid var(--rule); border-radius: 18px; box-shadow: var(--shadow), 0 24px 60px rgba(0,0,0,.28); overflow: hidden; }
+.inspector.is-centered { top: 50%; left: 50%; right: auto; bottom: auto; translate: -50% -50%; width: min(820px, calc(100% - 80px)); height: min(78vh, 720px); }
+.inspector.is-centered .ins-resize { display: none; }
+.ins-bar { height: 48px; border-bottom: 0; }
+#inspector-place[aria-pressed="true"] { background: var(--control-on); color: var(--ink); }
+.stale { top: calc(env(safe-area-inset-top, 0px) + 100px); }
+@media (max-width: 700px) {
+  .pane-source { width: calc(100% - 24px); }
+  .work:not(.is-folded) > .pane-diagram { left: 0; }
+  .bar-left .stats, .brand-sub { display: none; }
+  .corner-right :is(#copy-svg, .link-docs, .star-label, #explore-open, .star-count) { display: none; }
+  .corner-right #share { font-size: 0; gap: 0; width: 30px; justify-content: center; padding: 0; }
+  .corner-right #download { padding: 0 8px; }
+  .docks { gap: 6px; max-width: calc(100% - 16px); }
+  .float.dock { padding: 0 4px; }
+  .float.dock button { padding: 0 8px; }
+  .dock :is(#view-open, #dock-sql) span, .dock .find-btn .kbd, .float.zoom #grid-toggle { display: none; }
+  .corner-left { padding-left: 8px; }
+  .brand-name { display: none; }
+}
+
+
+:root { --rz-fk: #2F6FC9; --rz-uk: #23885A; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --rz-fk: #7FB0F5; --rz-uk: #5CC98A; } }
+:root[data-theme="dark"] { --rz-fk: #7FB0F5; --rz-uk: #5CC98A; }
+.ins-body { padding: 4px 24px 28px; }
+/* ---- overhaul-v3 chrome: glass pills, a tabbed editor and the mockup's code colors */
+:root { --g-glass: rgba(255,255,255,.8); --g-hair: rgba(0,0,0,.07); --g-hair2: rgba(0,0,0,.12); --g-text: #18191b; --g-t2: #5d6167; --g-t3: #9a9ea4; --g-amber: #f2b33d; --g-ok: #46c37b; --g-warn: #e5a23a;
+  --g-spring: linear(0,.009,.035 2.1%,.141 4.4%,.723 12.9%,.938 16.7%,1.017,1.077,1.121 24.4%,1.13,1.127 28.5%,1.093 33.3%,1.004 43.1%,.983 47.5%,.985 55.6%,1 66.7%,1.003 75%,1);
+  --syn-kw: #8a3fc4; --syn-type: #2b6fd6; --syn-str: #4f8a3f; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --g-glass: rgba(24,26,29,.78); --g-hair: rgba(255,255,255,.07); --g-hair2: rgba(255,255,255,.12); --g-text: #ececee; --g-t2: #9a9fa6; --g-t3: #61666d; --syn-kw: #c48df0; --syn-type: #6aa5ff; --syn-str: #8fbf7f; } }
+:root[data-theme="dark"] { --g-glass: rgba(24,26,29,.78); --g-hair: rgba(255,255,255,.07); --g-hair2: rgba(255,255,255,.12); --g-text: #ececee; --g-t2: #9a9fa6; --g-t3: #61666d; --syn-kw: #c48df0; --syn-type: #6aa5ff; --syn-str: #8fbf7f; }
+:is(.corner, .pane-source, .float.dock, .isle-problems, .float.related, .float.view.view-pop) { background: var(--g-glass); backdrop-filter: blur(20px) saturate(1.4); -webkit-backdrop-filter: blur(20px) saturate(1.4); border: 1px solid var(--g-hair); box-shadow: 0 1px 0 rgba(255,255,255,.04) inset, 0 10px 30px rgba(0,0,0,.28); }
+.bar { padding: calc(env(safe-area-inset-top, 0px) + 14px) 14px 0; justify-content: space-between; }
+.corner-group { display: flex; gap: 8px; pointer-events: none; }
+.corner { height: 38px; border-radius: 12px; gap: 2px; padding: 0 4px; }
+.corner-left .corner:first-child { padding-left: 4px; }
+.corner .btn, .float.dock button { height: 30px; min-width: 30px; padding: 0 8px; border-radius: 8px; color: var(--g-t2); font-size: 13px; gap: 6px; transition: background .15s, color .15s, transform .35s var(--g-spring); }
+@media (hover: hover) and (pointer: fine) { .corner .btn:hover, .float.dock button:hover { background: var(--g-hair); color: var(--g-text); } }
+.corner .btn:active, .float.dock button:active { transform: scale(.94); }
+.corner #download, .corner .ib-strong { background: transparent; color: var(--g-text); }
+.corner .brand { padding: 0 10px 0 8px; gap: 8px; font-weight: 650; font-size: 14px; letter-spacing: -.01em; color: var(--g-text); }
+.corner-sep { width: 1px; height: 16px; background: var(--g-hair2); margin: 0 4px; }
+.doc-pick { color: var(--g-text) !important; font-weight: 500; }
+.doc-pick small { display: inline-flex; align-items: center; gap: 5px; color: var(--g-t3); font-weight: 400; font-size: 12px; }
+.doc-pick small i { width: 6px; height: 6px; border-radius: 50%; background: var(--g-ok); }
+.doc-pick .chev { width: 14px; height: 14px; }
+.corner-edit:has(#editor-show[hidden]) { display: none; }
+.link-source .star-label { display: inline-flex; align-items: center; gap: 4px; }
+.link-source > svg:first-child { display: none; }
+/* docks */
+.float.dock { height: 52px; border-radius: 18px; padding: 0 7px; gap: 2px; }
+.float.dock button { height: 38px; min-width: 38px; padding: 0 10px; border-radius: 11px; gap: 7px; }
+@media (hover: hover) and (pointer: fine) { .float.dock button:hover { transform: translateY(-2px); } }
+.float.dock .find-label { display: none; }
+.float.dock .kbd { background: none; border: 0; color: var(--g-t3); font: 10.5px var(--font-mono); padding: 0; }
+.float.dock .sep { width: 1px; height: 16px; background: var(--g-hair2); margin: 0 4px; }
+.float.dock #zoom-level { font: 500 12px var(--font-mono); min-width: 42px; }
+.float.dock [aria-pressed="true"] { color: var(--g-text); }
+/* editor */
+.pane-source { border-radius: 16px; }
+@media (min-width: 701px) {
+.pane-source { top: calc(env(safe-area-inset-top, 0px) + 64px); left: 14px; bottom: 14px; width: min(var(--split-px, min(500px, 36vw)), calc(100% - 28px)); border-radius: 16px; }
+.work:not(.is-folded) > .pane-diagram { left: calc(min(var(--split-px, min(500px, 36vw)), 100% - 28px) + 14px); }
+}
+.pane-source, .pane-source .editor, .pane-source .cm-editor, .pane-source .cm-gutters { background: transparent !important; }
+.pane-source .pane-head { position: relative; height: auto; padding: 8px 8px 0; border-bottom: 1px solid var(--g-hair); background: transparent; }
+.pane-source .picker { height: auto; padding: 7px 10px 9px; border: 0; background: none; color: var(--g-text); font-size: 12.5px; border-radius: 0; box-shadow: inset 0 -2px 0 var(--g-amber); }
+.pane-source .picker > svg:not(.chev) { display: none; }
+.pane-source .head-actions .btn { height: 30px; min-width: 30px; border: 0; background: none; color: var(--g-t2); border-radius: 8px; }
+@media (hover: hover) and (pointer: fine) { .pane-source .head-actions .btn:hover { background: var(--g-hair); color: var(--g-text); } }
+.pane-source .cm-scroller { font: 12.5px/1.8 ui-monospace, "SF Mono", monospace !important; }
+.pane-source .cm-content { padding: 14px 0 32px !important; }
+.pane-source .cm-line { padding: 0 16px 0 8px !important; }
+.pane-source .cm-gutters { color: var(--g-t3) !important; }
+.pane-source .sql-bar[data-state="hint"] { display: none; }
+.pane-source .status { padding: 8px 14px; gap: 12px; border-top: 1px solid var(--g-hair); background: transparent; font-size: 11.5px; color: var(--g-t3); }
+.pane-source .status .stats { margin-left: auto; color: var(--g-t3); }
+.pane-source .status-pos { order: -1; margin: 0; color: var(--g-t3); }
+@media (max-width: 700px) {
+  .doc-pick small, .link-source, .link-docs, .float.dock .kbd, .float.dock button > span { display: none !important; }
+  .doc-pick #document-name { max-width: 72px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .corner-right #share, .corner-right #download { font-size: 0; gap: 0; padding: 0 7px; }
+  .corner-right #download .chev { display: none; }
+  .corner .brand-name { display: none; }
+  .bar { padding-left: 10px; padding-right: 10px; }
+  .corner-group { gap: 6px; }
+}
+.toast { height: 38px; display: flex; align-items: center; padding: 0 16px; border-radius: 14px; background: var(--g-glass); color: var(--g-text); font-weight: 500; backdrop-filter: blur(20px) saturate(1.4); -webkit-backdrop-filter: blur(20px) saturate(1.4); border: 1px solid var(--g-hair); box-shadow: 0 10px 30px rgba(0,0,0,.28); z-index: 12; white-space: nowrap; }
+/* editor and docked panel both open: the docks stack and drop their labels to fit the gap between them */
+@media (min-width: 701px) { .work:not(.is-folded) .panel.has-inspector:not(:has(.inspector.is-centered)) .docks { flex-direction: column-reverse; gap: 8px; }
+  .work:not(.is-folded) .panel.has-inspector:not(:has(.inspector.is-centered)) .docks :is(.find-label, .kbd, button > span) { display: none; } }
+/* overhaul-v3 motion: panels arrive on a spring that overshoots a little and settles */
+@media (prefers-reduced-motion: no-preference) {
+  .pane-source { transition: transform .6s var(--g-spring), opacity .25s ease, visibility 0s linear 0s; }
+  .work.is-folded > .pane-source { transform: translateX(calc(-100% - 30px)); transition: transform .6s var(--g-spring), opacity .25s ease, visibility 0s linear .6s; }
+  .work.is-moving > .pane-diagram { transition: left .6s var(--g-spring); }
+  .inspector { transition: opacity .2s ease, transform .6s var(--g-spring); }
+  @starting-style { .inspector { opacity: 1; transform: translateX(calc(100% + 30px)); } }
+  @starting-style { .inspector.is-centered { opacity: 0; transform: scale(.96) translateY(2%); } }
+  .menu, .palette, .float.view.view-pop { transition: opacity .15s ease, transform .45s var(--g-spring); }
+  @starting-style { .menu, .palette { opacity: 0; transform: scale(.94) translateY(-6px); } }
+  @starting-style { .float.view.view-pop { opacity: 0; transform: scale(.94) translateY(6px); } }
+  .pop { transition: opacity .15s ease, scale .4s var(--g-spring); }
+  @starting-style { .pop { opacity: 0; scale: .94; } }
+  .toast { transition: opacity .15s ease, transform .45s var(--g-spring); }
+  @starting-style { .toast { opacity: 0; transform: translate(-50%, -10px) scale(.94); } }
+  .corner .btn:active, .float.dock button:active, .pane-source .head-actions .btn:active { transform: scale(.94); }
+}
+/* overhaul-v3 motion: the problem island springs in, pings once and opens a hint on hover; cards lift
+   under the pointer and the rest of the board steps back around a focus */
+@keyframes g-ping { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, currentColor 60%, transparent); } 100% { box-shadow: 0 0 0 10px transparent; } }
+.isle-problems::after { content: "Go to it \203A"; max-width: 0; overflow: hidden; white-space: nowrap; opacity: 0; color: var(--g-t2); }
+@media (prefers-reduced-motion: no-preference) {
+  .isle-problems { transition: opacity .2s ease, scale .55s var(--g-spring), padding .55s var(--g-spring), border-radius .55s var(--g-spring); }
+  .isle-problems[data-state="ok"] { scale: .86; }
+  .isle-problems:is([data-state="warning"], [data-state="error"])::before { animation: g-ping 2.4s cubic-bezier(.22,1,.36,1) 1; }
+  .isle-problems::after { transition: max-width .55s var(--g-spring), opacity .15s ease; }
+  .rz-content svg .rz-t { transition: opacity .35s ease, filter .35s ease, translate .45s var(--g-spring), scale .45s var(--g-spring); transform-box: fill-box; transform-origin: center; }
+  .rz-viewer:not(.is-panning, .is-moving) .rz-content svg:not(.is-focus) .rz-t:hover { translate: 0 -2px; }
+  .rz-content svg.is-focus .rz-t:not(.is-on) { opacity: .28; scale: .97; filter: blur(2.5px) saturate(.6); }
+}
+@media (hover: hover) and (pointer: fine) { .isle-problems:not([data-state="ok"]):hover { padding: 0 16px; } .isle-problems:not([data-state="ok"]):hover::after { max-width: 90px; opacity: 1; } }
+/* the docked table panel reads as a modal card: it floats clear of every edge, is as tall as its
+   content, stands on a deep shadow, and the board behind it dims toward its side */
+@media (min-width: 701px) {
+  .inspector:not(.is-centered) { top: calc(env(safe-area-inset-top, 0px) + 64px); right: 14px; bottom: auto; height: auto; max-height: calc(100% - env(safe-area-inset-top, 0px) - 78px); border: 1px solid var(--g-hair2); border-radius: 20px; box-shadow: 0 1px 0 rgba(255,255,255,.05) inset, 0 30px 80px rgba(0,0,0,.45), 0 8px 24px rgba(0,0,0,.25); }
+  .inspector:not(.is-centered) .ins-body { flex: 0 1 auto; }
+  .panel::after { content: ""; position: absolute; inset: 0; z-index: 6; pointer-events: none; background: linear-gradient(90deg, transparent 30%, rgba(0,0,0,.32)); opacity: 0; transition: opacity .3s ease; }
+  .panel.has-inspector::after { opacity: 1; }
+  .panel.has-inspector:has(.inspector.is-centered)::after { background: rgba(0,0,0,.36); }
+}
+/* file fields: a drop zone in the workspace's own controls instead of the browser's file button */
+.ws-drop { position: relative; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 4px 12px; padding: 14px 16px; border: 1px dashed var(--g-hair2); border-radius: 12px; background: var(--g-hair); cursor: pointer; transition: border-color .15s ease, background .15s ease, scale .45s var(--g-spring); }
+.ws-drop::before { content: ""; grid-row: span 2; width: 32px; height: 32px; border-radius: 9px; background: var(--g-hair2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239a9fa6' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 16V4M7 9l5-5 5 5M5 20h14'/%3E%3C/svg%3E") center / 16px no-repeat; }
+.ws-drop input[type="file"] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.ws-drop-text { color: var(--g-t2); }
+.ws-drop-text b { color: var(--g-text); font-weight: 600; }
+.ws-drop-kind { justify-self: end; font: 11.5px var(--font-mono); color: var(--g-t3); }
+.ws-drop-name { grid-column: 2 / 4; font-size: 12px; color: var(--g-t3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (hover: hover) and (pointer: fine) { .ws-drop:hover { border-color: var(--g-t3); } }
+.ws-drop:focus-within { border-color: var(--g-amber); }
+.ws-drop.is-over { border-color: var(--g-amber); background: color-mix(in srgb, var(--g-amber) 10%, transparent); scale: 1.01; }
+/* View popover, as in overhaul-v3: labelled sections, segments with a sliding pill, amber switches */
+.float.view.view-pop { max-height: calc(100% - 150px); overflow: auto; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 0; width: 320px; max-width: calc(100% - 24px); padding: 6px; border-radius: 16px; }
+.view-pop .vp-h { margin: 0; padding: 10px 10px 6px; font-size: 10.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--g-t3); }
+.view-pop .seg { position: relative; display: flex; gap: 0; margin: 0 4px 4px; padding: 2px; border-radius: 9px; background: var(--g-hair); }
+.view-pop .seg button { position: relative; z-index: 1; flex: 1; height: 30px; padding: 0 8px; border: 0; border-radius: 7px; background: none !important; color: var(--g-t3) !important; font-size: 13px; justify-content: center; transition: color .2s ease; }
+.view-pop .seg button[aria-pressed="true"] { color: var(--g-text) !important; }
+.view-pop .seg button svg { display: none; }
+.view-pop .seg .label-long { display: inline !important; }
+.view-pop .seg-ind { position: absolute; top: 2px; bottom: 2px; border-radius: 7px; background: var(--panel); box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: left .45s var(--g-spring), width .45s var(--g-spring); pointer-events: none; }
+.view-pop .vp-line { display: block; height: 1px; margin: 6px 4px; background: var(--g-hair); }
+.view-pop .vp-row { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 10px; width: 100%; height: 36px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: var(--g-t2); font-size: 13.5px; text-align: left; }
+@media (hover: hover) and (pointer: fine) { .view-pop .vp-row:hover { background: var(--g-hair); color: var(--g-text); } }
+.view-pop .vp-row .parts-count { margin-left: auto; font: 11.5px var(--font-mono); color: var(--g-t3); }
+.view-pop .vp-row .vp-go { width: 14px; height: 14px; rotate: -90deg; color: var(--g-t3); }
+.switch { width: 28px !important; height: 16px !important; border: 0 !important; border-radius: 9px !important; background: var(--g-hair2) !important; transition: background .25s ease; }
+.switch::after { top: 2px !important; left: 2px !important; width: 12px !important; height: 12px !important; background: #fff !important; transition: transform .45s var(--g-spring) !important; }
+.float button[aria-pressed="true"] .switch { background: var(--g-amber) !important; }
+.float button[aria-pressed="true"] .switch::after { transform: translateX(12px) !important; }
+/* amber point: an open or active dock control carries a dot under it */
+.float.dock button { position: relative; }
+.float.dock button:is([aria-expanded="true"], [aria-pressed="true"]) { color: var(--g-text); background: var(--g-hair2); }
+.float.dock button[aria-pressed="true"] { background: transparent !important; }
+/* Workspace: the same glass sheet, segmented tabs and amber as the rest of the board */
+.workspace.palette { width: min(680px, calc(100vw - 24px)); border: 1px solid var(--g-hair2); border-radius: 20px; background: var(--g-glass); backdrop-filter: blur(24px) saturate(1.4); -webkit-backdrop-filter: blur(24px) saturate(1.4); box-shadow: 0 30px 80px rgba(0,0,0,.45); color: var(--g-text); }
+.workspace::backdrop { background: rgba(0,0,0,.45); opacity: 1; backdrop-filter: blur(2px); }
+.workspace .ins-bar { padding: 14px 12px 6px 22px; border: 0; background: transparent; }
+.workspace .ins-title { font: 650 16px var(--font-body); color: var(--g-text); letter-spacing: 0; }
+.workspace .ins-bar .btn { height: 30px; padding: 0 12px; border: 0; border-radius: 9px; background: var(--g-hair); color: var(--g-t2); }
+.workspace > .workspace-tabs { position: relative; gap: 0; margin: 6px 20px 4px; padding: 3px; border: 0; border-radius: 11px; background: var(--g-hair); }
+.workspace-tabs .btn { flex: 1; height: 32px; justify-content: center; border: 0; border-radius: 8px; background: none; color: var(--g-t3); font-size: 13px; transition: color .2s ease, background .2s ease; }
+.workspace-tabs .btn[aria-selected="true"] { background: var(--panel); color: var(--g-text); box-shadow: 0 1px 3px rgba(0,0,0,.25); }
+.workspace-tabs .btn { position: relative; }
+.workspace-body { padding: 8px 20px 20px; }
+.workspace-body h3 { margin: 22px 0 8px; font-size: 10.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--g-t3); }
+.workspace-body h3:first-child { margin-top: 12px; }
+.workspace-field { gap: 8px; margin: 14px 0; font-size: 12px; color: var(--g-t2); }
+.workspace :is(input[type="text"], select, textarea) { height: 38px; padding: 0 12px; border: 1px solid var(--g-hair2); border-radius: 10px; background: rgba(0,0,0,.18); color: var(--g-text); font-size: 13px; transition: border-color .15s ease, box-shadow .15s ease; }
+.workspace .workspace-body textarea { height: auto; min-height: 96px; padding: 12px 14px; font: 12.5px/1.7 ui-monospace, "SF Mono", monospace; }
+.ws-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+.ws-card { margin: 10px 0 0; padding: 4px 14px 12px; border: 1px solid var(--g-hair); border-radius: 14px; background: color-mix(in srgb, var(--g-hair) 55%, transparent); }
+.ws-pair .ws-card { margin: 0; display: flex; flex-direction: column; }
+.ws-pair .ws-card > .workspace-actions:last-child { margin-top: auto; }
+.workspace-body .ws-card h3 { margin: 10px 0 4px; }
+.workspace-body .ws-card .ws-sub { margin: 16px 0 4px; padding-top: 12px; border-top: 1px solid var(--g-hair); font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--g-t2); }
+.ws-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ws-row .workspace-field { margin: 8px 0; }
+.ws-pair .workspace-actions { flex-wrap: wrap; }
+.ws-pair .workspace-actions select { flex: 1 1 110px; }
+@media (max-width: 640px) { .ws-pair, .ws-row { grid-template-columns: 1fr; } }
+.ws-diff { margin: 12px 0 4px; padding: 6px; border: 1px solid var(--g-hair2); border-radius: 12px; background: var(--g-hair); }
+.ws-diff-head { margin: 0; padding: 6px 8px 8px; font-size: 13px; font-weight: 600; color: var(--g-text); }
+.ws-diff-row { display: flex; align-items: center; gap: 10px; margin: 0; min-height: 32px; padding: 0 8px; border-radius: 8px; font-size: 12.5px; }
+.ws-diff-row code { font: 12.5px ui-monospace, "SF Mono", monospace; color: var(--g-text); }
+.ws-diff-row small { margin-left: auto; color: var(--g-t3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-diff-kind { flex: none; width: 64px; padding: 2px 0; border-radius: 6px; text-align: center; font-size: 11px; font-weight: 600; }
+.ws-diff-kind.is-added { color: var(--g-ok); background: color-mix(in srgb, var(--g-ok) 14%, transparent); }
+.ws-diff-kind.is-removed { color: #ef6b6b; background: color-mix(in srgb, #ef6b6b 14%, transparent); }
+.ws-diff-kind.is-changed { color: var(--g-amber); background: color-mix(in srgb, var(--g-amber) 14%, transparent); }
+.workspace :is(input, select, textarea):focus-visible { outline: none; border-color: var(--g-amber); box-shadow: 0 0 0 3px color-mix(in srgb, var(--g-amber) 22%, transparent); }
+.workspace input[type="checkbox"] { accent-color: var(--g-amber); width: 15px; height: 15px; }
+.workspace-body .btn { height: 34px; padding: 0 14px; border: 1px solid var(--g-hair2); border-radius: 10px; background: var(--g-hair); color: var(--g-text); font-size: 13px; transition: background .15s ease, border-color .15s ease, scale .3s var(--g-spring); }
+@media (hover: hover) and (pointer: fine) { .workspace-body .btn:hover { border-color: var(--g-t3); } .workspace .ins-bar .btn:hover { color: var(--g-text); } }
+.workspace-body .btn:active { scale: .97; }
+.workspace-body .btn.primary { border-color: color-mix(in srgb, var(--g-amber) 45%, transparent); background: color-mix(in srgb, var(--g-amber) 7%, var(--g-hair)); color: var(--g-amber); font-weight: 550; }
+@media (hover: hover) and (pointer: fine) { .workspace-body .btn.primary:hover { border-color: var(--g-amber); background: color-mix(in srgb, var(--g-amber) 12%, transparent); } }
+.workspace-list > .workspace-actions, .workspace-body > .workspace-actions:has(> .workspace-grow) { padding: 8px 12px; margin: 4px 0; border: 0; border-radius: 10px; background: var(--g-hair); }
+.workspace-hint, .workspace-message { color: var(--g-t3); }
+.workspace-message { padding: 10px 22px 14px; border-top: 1px solid var(--g-hair); color: var(--g-t2); }
+@media (prefers-reduced-motion: no-preference) { .workspace[open] { transition: opacity .2s ease, transform .5s var(--g-spring); } @starting-style { .workspace[open] { opacity: 0; transform: translateY(12px) scale(.97); } } }
+/* Every select on the page: one glass list with an amber check, the same in every panel.
+   Browsers without customizable select keep their native list and only get the field style. */
+:is(.workspace, .inspector, .picker) select { cursor: pointer; }
+@supports (appearance: base-select) {
+  :is(.workspace, .inspector, .picker) select, :is(.workspace, .inspector, .picker) select::picker(select) { appearance: base-select; }
+  :is(.workspace, .inspector, .picker) select { display: inline-flex; align-items: center; gap: 8px; }
+  :is(.workspace, .inspector, .picker) select::picker-icon { content: ""; width: 10px; height: 10px; margin-left: auto; background: currentColor; color: var(--g-t3); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center / contain no-repeat; transition: rotate .3s var(--g-spring); }
+  :is(.workspace, .inspector, .picker) select:open::picker-icon { rotate: 180deg; color: var(--g-amber); }
+  :is(.workspace, .inspector, .picker) select:open { border-color: var(--g-amber); }
+  ::picker(select) { margin-top: 6px; padding: 5px; min-width: anchor-size(width); max-height: 320px; border: 1px solid var(--g-hair2); border-radius: 12px; background: var(--g-glass); backdrop-filter: blur(24px) saturate(1.4); box-shadow: 0 18px 48px rgba(0,0,0,.45); color: var(--g-text); opacity: 1; scale: 1; transform-origin: top center; }
+  @media (prefers-reduced-motion: no-preference) {
+    ::picker(select) { transition: opacity .15s ease, scale .35s var(--g-spring), overlay .35s allow-discrete, display .35s allow-discrete; }
+    @starting-style { ::picker(select):popover-open { opacity: 0; scale: .94; } }
+  }
+  :is(.workspace, .inspector, .picker) option { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 10px; border-radius: 8px; font-size: 13px; color: var(--g-t2); cursor: pointer; }
+  :is(.workspace, .inspector, .picker) option:is(:hover, :focus-visible) { outline: none; background: var(--g-hair); color: var(--g-text); }
+  :is(.workspace, .inspector, .picker) option::checkmark { content: ""; order: 1; width: 12px; height: 12px; margin-left: auto; background: var(--g-amber); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12 5 5 9-10'/%3E%3C/svg%3E") center / contain no-repeat; }
+  :is(.workspace, .inspector, .picker) option:checked { color: var(--g-text); font-weight: 600; }
+}
+:is(.corner, .float, .pane-source .pane-head, .workspace, .inspector) :focus-visible:not(.cm-content) { outline: 2px solid var(--g-amber); outline-offset: 1px; }
+/* zoom dock and minimap, as in overhaul-v3 */
+.float.zoom.dock button[id]:not(#zoom-level) { padding: 0; width: 38px; }
+.minimap { position: absolute; right: 14px; bottom: calc(env(safe-area-inset-bottom, 0px) + 80px); z-index: 6; width: 180px; height: 120px; border-radius: 14px; overflow: hidden; cursor: pointer; background: var(--g-glass); backdrop-filter: blur(20px) saturate(1.4); -webkit-backdrop-filter: blur(20px) saturate(1.4); border: 1px solid var(--g-hair); box-shadow: 0 10px 30px rgba(0,0,0,.28); touch-action: none; }
+.minimap canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.minimap-view { position: absolute; border: 1.5px solid var(--g-amber); border-radius: 6px; background: color-mix(in srgb, var(--g-amber) 6%, transparent); pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) { .minimap { transition: opacity .2s ease, transform .5s var(--g-spring); } @starting-style { .minimap { opacity: 0; transform: scale(.9) translateY(10px); } } }
+.panel.has-inspector:not(:has(.inspector.is-centered, .inspector.is-sql)) .minimap { display: none; }
+@media (max-width: 700px) { .minimap, #minimap-toggle, #full-toggle { display: none; } }
+/* SQL, as in overhaul-v3: a glass sheet above the docks with the databases and its actions in one row */
+.inspector.is-sql { top: auto !important; right: auto !important; left: 50% !important; bottom: calc(env(safe-area-inset-bottom, 0px) + 84px) !important; translate: -50% 0; width: min(760px, calc(100% - 48px)) !important; height: min(62vh, 600px) !important; max-height: none !important; border-radius: 18px !important; background: var(--g-glass); backdrop-filter: blur(20px) saturate(1.4); -webkit-backdrop-filter: blur(20px) saturate(1.4); border: 1px solid var(--g-hair) !important; box-shadow: 0 30px 80px rgba(0,0,0,.45) !important; }
+.inspector.is-sql .ins-resize, .inspector.is-sql #inspector-place { display: none; }
+.inspector.is-sql .ins-bar { gap: 4px; padding: 10px 10px 10px 18px; border-bottom: 1px solid var(--g-hair); background: transparent; }
+.inspector.is-sql .ins-label { font: 600 13px var(--font-body); letter-spacing: 0; text-transform: none; color: var(--g-text); }
+.inspector.is-sql .ins-title { font: 12px var(--font-mono); color: var(--g-t3); }
+.inspector.is-sql .ins-sql { height: 30px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: var(--g-t2); }
+@media (hover: hover) and (pointer: fine) { .inspector.is-sql .ins-sql:hover { background: var(--g-hair); color: var(--g-text); } }
+.inspector.is-sql .ins-body { padding: 12px 16px 16px !important; display: flex; flex-direction: column; }
+.inspector.is-sql .sql-controls { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.inspector.is-sql .sql-dialects { position: relative; display: flex; flex-wrap: nowrap; gap: 0; padding: 2px; border: 0; border-radius: 9px; background: var(--g-hair); }
+.inspector.is-sql .sql-dialects button { height: 28px; padding: 0 12px; border: 0; border-radius: 7px; background: none !important; color: var(--g-t3) !important; font-size: 12.5px; }
+.inspector.is-sql .sql-dialects button[aria-pressed="true"] { background: var(--panel) !important; color: var(--g-text) !important; box-shadow: 0 1px 3px rgba(0,0,0,.25); }
+.inspector.is-sql .sql-service { height: 32px; border: 0; border-radius: 9px; background: var(--g-hair); }
+.inspector.is-sql .sql-box { position: relative; flex: 1; min-height: 0; display: flex; }
+.inspector.is-sql .sql-box #sql-copy { position: absolute; top: 8px; right: 8px; height: 28px; font-size: 12.5px; background: var(--g-glass); }
+.inspector.is-sql pre { flex: 1; min-height: 0; margin: 0; padding: 14px 16px; border: 0; border-radius: 12px; background: color-mix(in srgb, var(--g-hair) 60%, transparent); font: 12.5px/1.8 ui-monospace, "SF Mono", monospace; overflow: auto; }
+@media (prefers-reduced-motion: no-preference) { @starting-style { .inspector.is-sql { opacity: 0; transform: translateY(20px) scale(.97); } } }
+.panel.has-inspector:has(.inspector.is-sql)::after { background: rgba(0,0,0,.28); }
 </style>
 <!--VIEWER-CSS-->
 </head>
 <body>
 <header class="bar">
+  <div class="corner-group corner-left">
+  <div class="corner">
   <a class="brand" href="../" aria-label="resin home">
-    %MARK%<span class="brand-name">resin</span><span class="brand-sub">playground</span>
+    %MARK%<span class="brand-name">resin</span>
   </a>
-  <div class="bar-actions">
-    <button type="button" class="btn" id="workspace-open" aria-haspopup="dialog" aria-controls="workspace">Documents</button>
-    <button type="button" class="btn" id="edit-copy" hidden>Edit a copy</button>
-    <button type="button" class="btn" id="share">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>
-      Copy link
-    </button>
+  <span class="corner-sep" aria-hidden="true"></span>
+  <button type="button" class="btn ghost doc-pick" id="workspace-open" aria-label="Documents" aria-haspopup="dialog" aria-controls="workspace" title="Documents"><span id="document-name">Untitled</span><small><i aria-hidden="true"></i><span id="save-status">Saved locally</span></small><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+  <button type="button" class="btn" id="edit-copy" hidden>Edit a copy</button>
+  </div>
+  <div class="corner corner-edit"><button type="button" class="btn ghost icon" id="editor-show" aria-label="Show the editor" title="Show the editor (Ctrl or Cmd + \)" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M13.5 10l2 2-2 2"/></svg></button></div>
+  </div>
+  <div class="corner-group corner-right">
+  <div class="corner">
     <button type="button" class="btn ghost icon" id="theme" aria-label="Theme: auto" title="Theme: auto" data-mode="auto">
       <svg class="i i-auto" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17a8.5 8.5 0 0 0 0-17Z" fill="currentColor" stroke="none"/></svg>
       <svg class="i i-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></svg>
       <svg class="i i-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/></svg>
     </button>
-    <a class="btn ghost link-docs" href="../docs/">Docs</a>
+    <a class="btn ghost icon link-docs" href="../docs/" aria-label="Docs" title="Docs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h12v16H6a2 2 0 0 0-2 2Z"/><path d="M4 19V5M8 7h6"/></svg></a>
     <a class="btn link-source" href="https://github.com/JHZLO/resin" target="_blank" rel="noopener" aria-label="Star resin on GitHub" title="Star resin on GitHub">
       <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.46-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.61.07-.61 1 .07 1.53 1.03 1.53 1.03.89 1.53 2.34 1.09 2.91.83.09-.65.35-1.09.63-1.34-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.65 0 0 .84-.27 2.75 1.02a9.6 9.6 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.38.2 2.4.1 2.65.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.68-4.57 4.93.36.31.68.92.68 1.85v2.74c0 .27.18.58.69.48A10 10 0 0 0 12 2Z"/></svg>
       <span class="star-label"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true"><path d="m12 3.6 2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.2-4.1 5.8-.8Z"/></svg><span class="link-label">Star</span></span>
       <span class="star-count" data-stars hidden></span>
     </a>
+  </div>
+  <div class="bar-actions corner">
+    <button type="button" class="btn" id="share"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>Share</button>
+    <span class="menu-wrap">
+          <button type="button" class="btn ib-strong" id="download" aria-haspopup="menu" aria-expanded="false" aria-controls="download-menu" title="Download SVG">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>
+            Export
+            <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <div class="menu" id="download-menu" role="menu" aria-label="Download SVG" hidden>
+            <button type="button" role="menuitem" id="download-png"><span class="menu-title">PNG image</span><span class="menu-sub">Current theme, up to 2x resolution</span></button>
+            <button type="button" role="menuitem" data-variant="plain"><span class="swatch graphite" aria-hidden="true"></span><span class="menu-title">Plain</span><span class="menu-sub">No background, fits any page</span></button>
+            <button type="button" role="menuitem" data-variant="dark"><span class="swatch sw-dark" aria-hidden="true"></span><span class="menu-title">Dark</span><span class="menu-sub">Cards on a dotted dark board</span></button>
+            <button type="button" role="menuitem" data-variant="light"><span class="swatch sw-light" aria-hidden="true"></span><span class="menu-title">Light</span><span class="menu-sub">White cards on a dotted gray board</span></button>
+            <button type="button" role="menuitem" id="copy-svg"><span class="menu-title">Copy SVG</span><span class="menu-sub">Paste the drawing anywhere</span></button>
+            <button type="button" role="menuitem" id="download-source"><span class="menu-title">resin source</span><span class="menu-sub">The .erd file you are editing</span></button>
+            <button type="button" role="menuitem" id="download-sql"><span class="menu-title">SQL DDL</span><span class="menu-sub">CREATE TABLE for five databases</span></button>
+          </div>
+        </span>
+  </div>
   </div>
 </header>
 
@@ -755,7 +1088,6 @@ body.is-resizing { cursor: col-resize; user-select: none; }
         <button type="button" class="btn ghost icon" id="editor-hide" aria-label="Hide the editor" title="Hide the editor (Ctrl or Cmd + \)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15.5 10 13.5 12l2 2"/></svg></button>
       </span>
     </div>
-    <div class="sql-bar document-bar"><span id="document-name" class="sql-text">Untitled</span><span id="save-status">Saved locally</span><button type="button" class="btn ghost" id="download-source" title="Download the source file">.erd</button></div>
     <p id="save-error" role="alert" class="workspace-message" hidden></p>
     <div class="sql-bar" id="compare-bar" data-state="compare" hidden>
       <span class="sql-text" id="compare-text" aria-live="polite"></span>
@@ -774,34 +1106,11 @@ body.is-resizing { cursor: col-resize; user-select: none; }
       <button type="button" class="status-problems" id="problem-count" data-state="ok" title="Go to the first problem">No problems</button>
       <button type="button" class="status-lint" id="lint-count" aria-controls="problems" aria-expanded="false" title="List the lint findings" hidden></button>
       <span class="status-pos" id="cursor-pos">Ln 1, Col 1</span>
+      <span class="stats" id="stats"></span>
     </div>
   </section>
   <div class="splitter" id="splitter" role="separator" aria-orientation="vertical" aria-label="Resize the panes" tabindex="0"></div>
-  <section class="pane" aria-label="Diagram">
-    <div class="pane-head">
-      <button type="button" class="btn ghost icon" id="editor-show" aria-label="Show the editor" title="Show the editor (Ctrl or Cmd + \)" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M13.5 10l2 2-2 2"/></svg></button>
-      <span class="pane-title">Diagram</span>
-      <span class="stats" id="stats"></span>
-      <button type="button" class="btn ghost" id="explore-open" aria-haspopup="dialog" aria-controls="workspace">Explore</button>
-      <button type="button" class="find-btn" id="find" aria-haspopup="dialog" aria-controls="palette" aria-expanded="false" title="Find a table (Ctrl or Cmd + K)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><span class="find-label">Find a table</span><span class="kbd" id="find-key">Cmd K</span></button>
-      <span class="head-actions">
-        <button type="button" class="btn ghost" id="copy-svg">Copy SVG</button>
-        <span class="menu-wrap">
-          <button type="button" class="btn" id="download" aria-haspopup="menu" aria-expanded="false" aria-controls="download-menu" title="Download SVG">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>
-            Export
-            <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-          </button>
-          <div class="menu" id="download-menu" role="menu" aria-label="Download SVG" hidden>
-            <button type="button" role="menuitem" id="download-png"><span class="menu-title">PNG image</span><span class="menu-sub">Current theme, up to 2x resolution</span></button>
-            <button type="button" role="menuitem" data-variant="plain"><span class="swatch graphite" aria-hidden="true"></span><span class="menu-title">Plain</span><span class="menu-sub">No background, fits any page</span></button>
-            <button type="button" role="menuitem" data-variant="dark"><span class="swatch sw-dark" aria-hidden="true"></span><span class="menu-title">Dark</span><span class="menu-sub">Cards on a dotted dark board</span></button>
-            <button type="button" role="menuitem" data-variant="light"><span class="swatch sw-light" aria-hidden="true"></span><span class="menu-title">Light</span><span class="menu-sub">White cards on a dotted gray board</span></button>
-            <button type="button" role="menuitem" id="download-sql"><span class="menu-title">SQL DDL</span><span class="menu-sub">CREATE TABLE for five databases</span></button>
-          </div>
-        </span>
-      </span>
-    </div>
+  <section class="pane pane-diagram" aria-label="Diagram">
     <div id="view-summary" class="sql-bar" hidden><span class="sql-text" id="view-summary-text"></span><button type="button" class="btn" id="view-reset">Reset view</button></div>
     <div class="panel" id="panel-diagram">
       <div class="viewport rz-viewer is-grid" id="viewport">
@@ -809,6 +1118,7 @@ body.is-resizing { cursor: col-resize; user-select: none; }
         <div class="float layout-status" id="layout-status" role="status" hidden><span id="layout-message"></span><button type="button" id="layout-cancel">Cancel</button><button type="button" id="layout-retry" hidden>Retry</button></div>
         <p class="notice empty" id="empty" hidden>Add a <code>table</code>, or paste SQL, to see it here.</p>
         <p class="notice stale" id="stale" hidden>Showing the last valid diagram. Fix the errors to update it.</p>
+        <button type="button" class="float isle-problems" id="isle-problems" data-state="ok" title="Go to the first problem">No problems</button>
         <div class="float related" id="related-pill" role="group" aria-label="Related tables" hidden>
           <span class="related-text"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="6" height="6" rx="1.5"/><rect x="2" y="3" width="5" height="5" rx="1.2"/><rect x="17" y="3" width="5" height="5" rx="1.2"/><rect x="17" y="16" width="5" height="5" rx="1.2"/><path d="M7 6.5 9.5 9.5M17 6.5 14.5 9.5M17 18.5l-2.5-3"/></svg><span id="related-text"></span></span>
           <span class="seg" role="group" aria-label="Steps">
@@ -818,36 +1128,54 @@ body.is-resizing { cursor: col-resize; user-select: none; }
           <span class="sep" aria-hidden="true"></span>
           <button type="button" id="related-all" title="Show every table (Esc)">Show all</button>
         </div>
-        <div class="float view" role="group" aria-label="View">
+        <div class="float view view-pop" id="view-pop" role="group" aria-label="View" hidden>
+          <p class="vp-h">Columns</p>
           <span class="seg" role="group" aria-label="Columns">
             <button type="button" data-columns="all" aria-pressed="true" title="Every column">All</button>
             <button type="button" data-columns="keys" aria-pressed="false" title="Key and reference columns only">Keys</button>
             <button type="button" data-columns="none" aria-pressed="false" title="Table names only">Names</button>
             <button type="button" id="columns-services" data-columns="services" aria-pressed="false" title="One card per service, listing its tables" hidden>Services</button>
           </span>
-          <button type="button" id="toggle-audit" aria-pressed="false" title="Draw audit tables instead of folding them"><span class="switch" aria-hidden="true"></span><span>Audit<span class="label-long"> tables</span></span></button>
-          <span class="sep" aria-hidden="true"></span>
+          <p class="vp-h">Lines</p>
           <span class="seg" role="group" aria-label="Lines">
-            <button type="button" data-edges="angular" aria-pressed="true" title="Right-angled lines"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h9v10h9"/></svg><span class="label-long">Angular</span></button>
             <button type="button" data-edges="curved" aria-pressed="false" title="Curved lines"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 7c9 0 9 10 18 10"/></svg><span class="label-long">Curved</span></button>
+            <button type="button" data-edges="angular" aria-pressed="true" title="Right-angled lines"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h9v10h9"/></svg><span class="label-long">Angular</span></button>
           </span>
+          <p class="vp-h">Room</p>
+          <span class="seg" role="group" aria-label="Room">
+            <button type="button" data-room="comfy" aria-pressed="true" title="Wide gaps between cards">Comfy</button>
+            <button type="button" data-room="snug" aria-pressed="false" title="Smaller gaps between cards">Snug</button>
+            <button type="button" data-room="tight" aria-pressed="false" title="Cards close together">Tight</button>
+          </span>
+          <span class="vp-line" aria-hidden="true"></span>
+          <p class="vp-h">Parts of a row</p>
+          <button type="button" class="vp-row" data-part="types" aria-pressed="true"><span class="vp-label">Type</span><span class="switch" aria-hidden="true"></span></button>
+          <button type="button" class="vp-row" data-part="nulls" aria-pressed="true"><span class="vp-label">Null marks</span><span class="switch" aria-hidden="true"></span></button>
+          <button type="button" class="vp-row" data-part="keys" aria-pressed="true"><span class="vp-label">Key labels</span><span class="switch" aria-hidden="true"></span></button>
+          <button type="button" class="vp-row" data-part="tags" aria-pressed="true"><span class="vp-label">Tags</span><span class="switch" aria-hidden="true"></span></button>
+          <button type="button" class="vp-row" data-part="descriptions" aria-pressed="true"><span class="vp-label">Descriptions</span><span class="switch" aria-hidden="true"></span></button>
+        </div>
+        <div class="docks">
+        <div class="float dock" role="toolbar" aria-label="Diagram">
+          <button type="button" class="find-btn" id="find" aria-haspopup="dialog" aria-controls="palette" aria-expanded="false" title="Find a table (Ctrl or Cmd + K)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><span class="find-label">Find a table</span></button>
           <span class="sep" aria-hidden="true"></span>
-          <button type="button" id="parts" aria-haspopup="dialog" aria-expanded="false" aria-controls="parts-menu" title="Choose the parts of a row the cards show">Parts<span class="parts-count" id="parts-count"></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+          <button type="button" id="view-open" aria-haspopup="dialog" aria-expanded="false" aria-controls="view-pop" title="View options"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg><span>View</span></button>
+          <button type="button" id="dock-sql" title="Show the SQL DDL"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><ellipse cx="12" cy="6" rx="7" ry="2.6"/><path d="M5 6v12c0 1.4 3.1 2.6 7 2.6s7-1.2 7-2.6V6M5 12c0 1.4 3.1 2.6 7 2.6s7-1.2 7-2.6"/></svg><span>SQL</span></button>
+          <button type="button" id="explore-open" aria-haspopup="dialog" aria-controls="workspace" title="Explore the schema"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="m15.5 8.5-2 5-5 2 2-5Z"/></svg><span>Explore</span></button>
         </div>
-        <div class="menu parts-menu" id="parts-menu" role="dialog" aria-label="Parts of a row" hidden>
-          <p class="parts-head">Parts of a row</p>
-          <div id="parts-picker"></div>
-          <p class="parts-note">Press a part to leave it out of the cards, or to bring it back. The panel still lists everything.</p>
-        </div>
-        <div class="float zoom" role="group" aria-label="Zoom">
+        <div class="float zoom dock" role="group" aria-label="Zoom">
           <button type="button" id="zoom-out" aria-label="Zoom out" title="Zoom out"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12"/></svg></button>
           <button type="button" id="zoom-level" title="Actual size">100%</button>
           <button type="button" id="zoom-in" aria-label="Zoom in" title="Zoom in"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg></button>
           <span class="sep" aria-hidden="true"></span>
-          <button type="button" id="zoom-fit" title="Fit to screen (double-click the canvas)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4"/></svg><span class="label-long">Fit</span></button>
-          <button type="button" id="grid-toggle" aria-pressed="true" title="Show grid"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="6" cy="6" r="1.6"/><circle cx="12" cy="6" r="1.6"/><circle cx="18" cy="6" r="1.6"/><circle cx="6" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18" cy="12" r="1.6"/><circle cx="6" cy="18" r="1.6"/><circle cx="12" cy="18" r="1.6"/><circle cx="18" cy="18" r="1.6"/></svg><span class="label-long">Grid</span></button>
+          <button type="button" id="zoom-fit" aria-label="Fit to screen" title="Fit to screen (double-click the canvas)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><rect x="9" y="9" width="6" height="6" rx="1"/></svg></button>
+          <button type="button" id="grid-toggle" aria-pressed="true" aria-label="Grid" title="Show grid"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="6" cy="6" r="1.6"/><circle cx="12" cy="6" r="1.6"/><circle cx="18" cy="6" r="1.6"/><circle cx="6" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18" cy="12" r="1.6"/><circle cx="6" cy="18" r="1.6"/><circle cx="12" cy="18" r="1.6"/><circle cx="18" cy="18" r="1.6"/></svg></button>
+          <button type="button" id="minimap-toggle" aria-pressed="false" aria-label="Minimap" title="Minimap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><rect x="11" y="10" width="7" height="6" rx="1"/></svg></button>
+          <button type="button" id="full-toggle" aria-pressed="false" aria-label="Full screen" title="Full screen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-6.5 6.5M4 20l6.5-6.5"/></svg></button>
+        </div>
         </div>
       </div>
+      <div class="minimap" id="minimap" hidden><canvas id="minimap-canvas"></canvas><span class="minimap-view" id="minimap-view"></span></div>
       <div class="palette" id="palette" role="dialog" aria-label="Find a table" hidden>
         <div class="pal-input"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><input id="palette-input" type="text" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list" placeholder="Find a table or a column" autocomplete="off" spellcheck="false"><span class="kbd">Esc</span></div>
         <ul class="pal-list" id="palette-list" role="listbox" aria-label="Tables"></ul>
@@ -863,7 +1191,7 @@ body.is-resizing { cursor: col-resize; user-select: none; }
           <button type="button" class="btn ins-related" id="inspector-related" aria-pressed="false" title="Show this table and the tables it is joined to"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="6" height="6" rx="1.5"/><rect x="2" y="3" width="5" height="5" rx="1.2"/><rect x="17" y="3" width="5" height="5" rx="1.2"/><rect x="17" y="16" width="5" height="5" rx="1.2"/><path d="M7 6.5 9.5 9.5M17 6.5 14.5 9.5M17 18.5l-2.5-3"/></svg><span id="inspector-related-label">Related only</span></button>
           <button type="button" class="btn" id="service-sql" title="Show the SQL of this service" hidden>SQL</button>
           <button type="button" class="btn ins-sql" id="sql-copy" title="Copy the SQL" hidden>Copy</button>
-          <button type="button" class="btn ins-sql" id="sql-download" title="Download the SQL as a file" hidden>Download</button>
+          <button type="button" class="btn ghost icon" id="inspector-place" aria-label="Center the panel" title="Center the panel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><rect x="7" y="8" width="10" height="8" rx="1"/></svg></button>
           <button type="button" class="btn ghost icon" id="inspector-close" aria-label="Close" title="Close (Esc)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
         </div>
         <div class="ins-body rz-details" id="inspector-body"></div>

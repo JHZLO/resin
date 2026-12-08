@@ -11,6 +11,8 @@ export interface SharedState {
   columns: "all" | "keys" | "none" | "services";
   audit: "collapse" | "expand";
   edges: "angular" | "curved";
+  /** Room between cards. Optional, so older links open as comfy */
+  room?: "snug" | "tight";
   /** Parts of the rows left out of the cards. Optional, so older links open with every part */
   hide?: readonly CardPart[];
   /** Only this table and the tables within `steps` references of it, or null for every table */
@@ -36,6 +38,7 @@ export function readState(value: unknown): SharedState | null {
     columns: input.columns === "keys" || input.columns === "none" || input.columns === "services" ? input.columns : "all",
     audit: input.audit === "expand" ? "expand" : "collapse",
     edges: input.edges === "curved" ? "curved" : "angular",
+    ...(input.room === "snug" || input.room === "tight" ? { room: input.room } : {}),
     ...(Array.isArray(input.hide) ? { hide: CARD_PARTS.filter((p) => (input.hide as unknown[]).includes(p)) } : {}),
     related: related && typeof related.table === "string" ? { table: related.table, steps: related.steps === 2 ? 2 : 1 } : null,
     ...(typeof input.service === "string" && !related ? { service: input.service } : {}),
