@@ -4,6 +4,13 @@ All notable changes to resin are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Before 1.0, a minor version may change
 the grammar; the parser then points old syntax at its new form.
 
+## [1.0.1] - 2026-12-09
+
+### Fixed
+
+- The relation map in the table panel spaces its tables by their width, so a long table name next to
+  a long neighbor no longer squeezes the arrow between them.
+
 ## [1.0.0] - 2026-12-09
 
 resin is stable: the grammar, the model and the viewer's API follow semantic versioning from here.

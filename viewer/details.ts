@@ -151,11 +151,14 @@ function relationMap(name: string, left: string[], right: string[], open: OpenTa
   const all = [...left.map((n) => ({ n, out: true })), ...right.map((n) => ({ n, out: false }))];
   const label = (n: string) => (n.length > 18 ? `${n.slice(0, 17)}…` : n);
   const width = (n: string) => Math.max(64, label(n).length * 7.2 + 26);
-  const H_NODE = 28, W = 520;
-  const rx = 170, ry = all.length === 1 ? 40 : 78;
+  const H_NODE = 28;
+  const self = { w: width(name) + 16, h: 34 };
+  // Wide enough that a long neighbor beside a long table still leaves room for its arrow
+  const widest = Math.max(...all.map(({ n }) => width(n)));
+  const rx = Math.max(170, self.w / 2 + widest / 2 + 48), ry = all.length === 1 ? 40 : 78;
+  const W = Math.max(520, Math.ceil(rx * 2 + widest + 16));
   const H = ry * 2 + H_NODE + 16;
   const cx = W / 2, cy = H / 2;
-  const self = { w: width(name) + 16, h: 34 };
   const svg = svgEl("svg", { class: "m-svg", viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `${name} and the tables it is joined to` });
   const defs = svgEl("defs", {});
   const arrow = svgEl("marker", { id: "rz-m-arrow", viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse" });
