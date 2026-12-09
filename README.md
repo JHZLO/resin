@@ -11,7 +11,7 @@ foreign key row is wired to the key it points at.
 
 **[Try it in the playground](https://jhzlo.github.io/resin/playground/)** | [Docs](https://jhzlo.github.io/resin/docs/) | [Language reference](docs/SPEC.md) | [Changelog](CHANGELOG.md)
 
-[![Preview: type a reference in the editor and resin draws it from the column. Click to watch the full resin demo.](website/media/resin-demo-preview.webp?v=20261006-2)](https://jhzlo.github.io/resin/#demo)
+[![Preview: paste SQL into the playground and resin draws the diagram. Click to watch the full resin demo.](website/media/resin-demo-preview.webp?v=20261210-1)](https://jhzlo.github.io/resin/#demo)
 
 <details>
 <summary>Example schema and diagram</summary>
