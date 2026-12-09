@@ -7,7 +7,7 @@
 // what resin really accepts.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import ELK from "elkjs";
 import { build } from "esbuild";
 import { Marked } from "marked";
@@ -438,9 +438,6 @@ async function renderAssets() {
   await writeFile("site/assets/landing.js", landing.outputFiles[0].text);
   await writeFile("site/assets/landing.css", await readFile("website/landing.css", "utf8"));
   await writeFile("site/assets/mark.svg", MARK_FILE);
-  for (const file of ["resin-demo.mp4", "resin-demo-poster.jpg", "resin-demo-dark.mp4", "resin-demo-dark-poster.jpg"]) {
-    await copyFile(`website/media/${file}`, `site/assets/${file}`);
-  }
 }
 
 await rm("site/docs", { recursive: true, force: true });

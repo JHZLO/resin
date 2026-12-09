@@ -11,7 +11,20 @@ foreign key row is wired to the key it points at.
 
 **[Try it in the playground](https://jhzlo.github.io/resin/playground/)** | [Docs](https://jhzlo.github.io/resin/docs/) | [Language reference](docs/SPEC.md) | [Changelog](CHANGELOG.md)
 
-[![Preview: paste SQL into the playground and resin draws the diagram. Click to open the playground.](website/media/resin-demo-preview.webp?v=20261210-1)](https://jhzlo.github.io/resin/playground/)
+<table>
+<tr>
+<td width="50%" valign="top"><b>Paste SQL</b><br>Drop in DDL and the diagram draws itself.<br><a href="https://jhzlo.github.io/resin/playground/"><img src="website/media/features/paste.webp" alt="Pasting CREATE TABLE statements into the playground editor draws the diagram" width="100%"></a></td>
+<td width="50%" valign="top"><b>Inspect</b><br>Click a column for its details, a table name for the full panel.<br><a href="https://jhzlo.github.io/resin/playground/"><img src="website/media/features/inspect.webp" alt="Clicking a column opens its popover, clicking a table name opens the table panel" width="100%"></a></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><b>View</b><br>Show every column, only keys, or just table names.<br><a href="https://jhzlo.github.io/resin/playground/"><img src="website/media/features/view.webp" alt="Switching the View popover between all columns, keys and names" width="100%"></a></td>
+<td width="50%" valign="top"><b>SQL</b><br>Generate DDL for MySQL, PostgreSQL, SQLite, SQL Server or Oracle.<br><a href="https://jhzlo.github.io/resin/playground/"><img src="website/media/features/sql.webp" alt="The SQL dock switching between MySQL and PostgreSQL DDL" width="100%"></a></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><b>Explore</b><br>Narrow the board to a table and its neighbors.<br><a href="https://jhzlo.github.io/resin/playground/"><img src="website/media/features/explore.webp" alt="Explore shows only the tables related to accounts.users" width="100%"></a></td>
+<td width="50%" valign="top"><b>Find</b><br>Press Cmd+K, type a few letters, jump to the table.<br><a href="https://jhzlo.github.io/resin/playground/"><img src="website/media/features/find.webp" alt="Cmd+K search jumps to the payments table and opens it" width="100%"></a></td>
+</tr>
+</table>
 
 <details>
 <summary>Example schema and diagram</summary>
