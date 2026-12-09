@@ -362,7 +362,11 @@ test("cancels a large layout and switches documents without applying stale work"
   await page.addInitScript(() => {
     const post = Worker.prototype.postMessage;
     Worker.prototype.postMessage = function (this: Worker, message: unknown, ...rest: unknown[]) {
-      if ((message as { cmd?: string })?.cmd === "layout") document.documentElement.dataset.layoutStarted = "true";
+      if ((message as { cmd?: string })?.cmd === "layout") {
+        document.documentElement.dataset.layoutStarted = "true";
+        // Hold the first layout so it cannot finish before Cancel is pressed
+        if (!document.documentElement.dataset.layoutHeld) { document.documentElement.dataset.layoutHeld = "true"; return; }
+      }
       return Reflect.apply(post, this, [message, ...rest]);
     } as typeof post;
   });
