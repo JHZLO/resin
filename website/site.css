@@ -196,6 +196,8 @@ code { font-family: var(--font-mono); font-size: 0.88em; }
 
 /* ---------- docs ---------- */
 .docs::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: linear-gradient(180deg, transparent 0, var(--veil) 220px, color-mix(in srgb, var(--bg-solid) 94%, transparent) 460px); }
+/* The docs sit on a veil that is nearly solid, so their panels skip the blur: blurring sticky panels over two fixed layers made the screen flicker */
+.docs .glass { -webkit-backdrop-filter: none; backdrop-filter: none; }
 .docs-grid { display: grid; grid-template-columns: var(--side) minmax(0, 1fr); width: 100%; }
 .docs-side { position: sticky; top: var(--head); align-self: start; height: calc(100vh - var(--head)); overflow: auto; padding: 18px 12px 48px 20px; scrollbar-width: thin; scrollbar-color: var(--rule) transparent; }
 .search { position: relative; margin: 0 0 20px; }
