@@ -219,3 +219,43 @@ document.addEventListener("click", (e) => {
   const t = e.target as Element;
   if (docs?.classList.contains("menu-open") && !t.closest(".docs-side, .menu-btn")) docs.classList.remove("menu-open");
 });
+
+// The background: resin's dot board, lit only around the pointer. The light follows on a soft
+// spring (300/26), stepped at 1/240 s; no blur, which stalls frames
+if (docs && matchMedia("(hover: hover) and (pointer: fine)").matches && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  const fx = document.createElement("div");
+  fx.className = "bgfx";
+  fx.setAttribute("aria-hidden", "true");
+  $("#stage")?.after(fx);
+  let x = innerWidth / 2;
+  let y = innerHeight * 0.3;
+  let tx = x;
+  let ty = y;
+  let vx = 0;
+  let vy = 0;
+  let running = false;
+  const step = () => {
+    for (let i = 0; i < 4; i++) {
+      vx += (300 * (tx - x) - 26 * vx) / 240;
+      vy += (300 * (ty - y) - 26 * vy) / 240;
+      x += vx / 240;
+      y += vy / 240;
+    }
+    fx.style.setProperty("--mx", `${x}px`);
+    fx.style.setProperty("--my", `${y}px`);
+    if (Math.abs(tx - x) + Math.abs(ty - y) + Math.abs(vx) + Math.abs(vy) > 0.5) requestAnimationFrame(step);
+    else running = false;
+  };
+  addEventListener(
+    "pointermove",
+    (e) => {
+      tx = e.clientX;
+      ty = e.clientY;
+      if (!running) {
+        running = true;
+        requestAnimationFrame(step);
+      }
+    },
+    { passive: true },
+  );
+}

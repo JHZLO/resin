@@ -1,0 +1,464 @@
+// The landing page's motion: one spring per animated value, and demos that drive the real playground
+// in the stage. The playground there runs on in-memory storage, so neither a demo nor a visitor's
+// edits ever touch the documents saved by the real playground.
+
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const byId = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
+
+interface Spring {
+  x: number;
+  v: number;
+  t: number;
+  k: number;
+  c: number;
+  raf: number;
+  on: ((s: Spring) => void) | null;
+  to(target: number, on?: (s: Spring) => void): void;
+}
+
+/** A spring with stiffness k and damping c, stepped by semi-implicit Euler in 1/240 s steps */
+function spring(k: number, c: number, x = 0): Spring {
+  const s: Spring = {
+    x,
+    v: 0,
+    t: x,
+    k,
+    c,
+    raf: 0,
+    on: null,
+    to(target, on) {
+      s.t = target;
+      if (on) s.on = on;
+      if (reduce) {
+        s.x = target;
+        s.on?.(s);
+        return;
+      }
+      if (s.raf) return;
+      let last = performance.now();
+      const step = (now: number) => {
+        let dt = Math.min(0.25, (now - last) / 1000);
+        last = now;
+        while (dt > 0) {
+          const h = Math.min(dt, 1 / 240);
+          s.v += (-s.k * (s.x - s.t) - s.c * s.v) * h;
+          s.x += s.v * h;
+          dt -= h;
+        }
+        s.on?.(s);
+        if (Math.abs(s.v) < 0.01 && Math.abs(s.x - s.t) < 0.001) {
+          s.x = s.t;
+          s.on?.(s);
+          s.raf = 0;
+          return;
+        }
+        s.raf = requestAnimationFrame(step);
+      };
+      s.raf = requestAnimationFrame(step);
+    },
+  };
+  return s;
+}
+
+// ---- hero: words rise in turn (300/26), then the lede and the buttons ----
+
+document.querySelectorAll<HTMLElement>("#h1 .w").forEach((w, i) =>
+  setTimeout(() => {
+    spring(300, 26).to(1, (s) => {
+      w.style.opacity = String(Math.min(1, s.x));
+      w.style.translate = `0 ${(1 - s.x) * 18}px`;
+      w.style.filter = `blur(${Math.max(0, (1 - s.x) * 6)}px)`;
+    });
+  }, 120 + i * 90),
+);
+for (const [id, t] of [["lede", 520], ["cta", 640]] as const) {
+  setTimeout(() => {
+    const el = byId(id);
+    spring(300, 26).to(1, (s) => {
+      el.style.opacity = String(Math.min(1, s.x));
+      el.style.translate = `0 ${(1 - s.x) * 10}px`;
+    });
+  }, t);
+}
+
+// The version rolls from the line before to this one (260/20)
+{
+  const roll = byId("ver");
+  const from = roll.dataset.from;
+  if (from && from !== roll.textContent) {
+    const to = roll.textContent ?? "";
+    setTimeout(() => {
+      roll.replaceChildren();
+      const inner = document.createElement("span");
+      inner.append(from, document.createElement("br"), to);
+      roll.append(inner);
+      spring(260, 20).to(1, (s) => (inner.style.transform = `translateY(${-s.x * 1.2}em)`));
+    }, 900);
+  }
+}
+
+// ---- nav: one pill follows the pointer, the leading edge firm (620/40), the trailing soft (170/19) ----
+
+{
+  const links = byId("links");
+  const pill = byId("hp");
+  const L = spring(620, 40);
+  const R = spring(620, 40);
+  let lastX = 0;
+  const draw = () => {
+    pill.style.left = `${L.x}px`;
+    pill.style.width = `${Math.max(0, R.x - L.x)}px`;
+  };
+  links.querySelectorAll<HTMLElement>("a").forEach((a) =>
+    a.addEventListener("pointerenter", () => {
+      const l = a.offsetLeft;
+      const r = l + a.offsetWidth;
+      if (!pill.style.width) {
+        L.x = l;
+        R.x = r;
+      }
+      const right = l > lastX;
+      lastX = l;
+      [R.k, R.c, L.k, L.c] = right ? [620, 40, 170, 19] : [170, 19, 620, 40];
+      L.to(l, draw);
+      R.to(r, draw);
+    }),
+  );
+}
+
+// ---- install: the icon spins out, a check pops in (420/18), the label rolls (260/20) ----
+
+{
+  const button = byId("copy");
+  const icon = byId("ic-copy");
+  const ok = byId("ic-ok");
+  const label = byId("lbl-in");
+  const a = spring(420, 18);
+  const b = spring(260, 20);
+  const drawA = (s: Spring) => {
+    icon.style.transform = `rotate(${-40 * s.x}deg) scale(${1 - 0.5 * s.x})`;
+    icon.style.opacity = String(Math.max(0, 1 - s.x * 1.6));
+    ok.style.opacity = String(Math.min(1, s.x));
+    ok.style.transform = `scale(${0.4 + 0.6 * s.x})`;
+  };
+  const drawB = (s: Spring) => (label.style.transform = `translateY(${-16 * s.x}px)`);
+  button.addEventListener("click", () => {
+    void navigator.clipboard?.writeText(button.dataset.text ?? "").catch(() => {});
+    a.to(1, drawA);
+    b.to(1, drawB);
+    setTimeout(() => {
+      a.to(0);
+      b.to(0);
+    }, 1600);
+  });
+}
+
+// ---- the stage lies back at 16 degrees and stands up as it scrolls into place ----
+
+const frame = byId("frame");
+const pg = byId<HTMLIFrameElement>("pg");
+{
+  const tilt = () => {
+    const r = frame.getBoundingClientRect();
+    const p = Math.min(1, Math.max(0, 1 - (r.top - 80) / (innerHeight * 0.7)));
+    frame.style.transform = reduce ? "" : `rotateX(${(1 - p) * 16}deg) scale(${0.94 + 0.06 * p})`;
+  };
+  addEventListener("scroll", tilt, { passive: true });
+  addEventListener("resize", tilt, { passive: true });
+  tilt();
+}
+
+// ---- the playground in the stage, on in-memory storage ----
+
+/** Runs in the frame before the playground: storage lives in memory and the address never changes */
+const SANDBOX = `<script>(function(){var m={};var s={getItem:function(k){return Object.prototype.hasOwnProperty.call(m,k)?m[k]:null},setItem:function(k,v){m[k]=String(v)},removeItem:function(k){delete m[k]},clear:function(){m={}},key:function(i){return Object.keys(m)[i]||null},get length(){return Object.keys(m).length}};
+try{Object.defineProperty(window,"localStorage",{value:s,configurable:true})}catch(e){}
+try{Object.defineProperty(window,"indexedDB",{value:{open:function(){throw new Error("no storage in the demo")}},configurable:true})}catch(e){}
+history.replaceState=function(){};history.pushState=function(){};})()</script>`;
+let playgroundHtml: Promise<string> | null = null;
+async function loadPlayground(): Promise<void> {
+  playgroundHtml ??= fetch(pg.dataset.src!).then((r) => {
+    if (!r.ok) throw new Error(`playground: ${r.status}`);
+    return r.text();
+  });
+  const html = await playgroundHtml;
+  const base = new URL(pg.dataset.src!, location.href).href;
+  const loaded = new Promise((resolve) => pg.addEventListener("load", resolve, { once: true }));
+  pg.srcdoc = html.replace(/<head>/i, `<head><base href="${base}">${SANDBOX}`);
+  await loaded;
+}
+
+// ---- the segmented control under the stage: the knob slides (300/20) and stretches with speed ----
+
+const seg = byId("seg");
+{
+  const knob = byId("knob");
+  const cap = byId("cap");
+  const KX = spring(300, 20);
+  const KW = spring(300, 20);
+  const drawK = () => {
+    const sp = Math.min(0.22, Math.abs(KX.v) / 1400);
+    knob.style.left = `${KX.x}px`;
+    knob.style.width = `${KW.x}px`;
+    knob.style.transform = `scale(${1 + sp},${1 - sp / 2})`;
+  };
+  const first = seg.querySelector<HTMLElement>("button")!;
+  KX.x = first.offsetLeft;
+  KW.x = first.offsetWidth;
+  drawK();
+  cap.style.transition = "opacity .15s";
+  seg.querySelectorAll<HTMLElement>("button").forEach((b) =>
+    b.addEventListener("click", () => {
+      seg.querySelectorAll("button").forEach((x) => x.setAttribute("aria-selected", String(x === b)));
+      KX.to(b.offsetLeft, drawK);
+      KW.to(b.offsetWidth, drawK);
+      cap.style.opacity = "0";
+      setTimeout(() => {
+        cap.textContent = b.dataset.cap ?? "";
+        cap.style.opacity = "1";
+      }, 150);
+      void runDemo(b.dataset.demo ?? null);
+    }),
+  );
+}
+
+// ---- feature cards: rise in turn when seen (300/26), a spotlight follows the pointer, press to expand (300/23) ----
+
+{
+  const cards = [...document.querySelectorAll<HTMLElement>(".card")];
+  new IntersectionObserver(
+    (entries, o) =>
+      entries.forEach((e) => {
+        if (!e.isIntersecting) return;
+        o.disconnect();
+        cards.forEach((c, i) =>
+          setTimeout(() => {
+            spring(300, 26).to(1, (s) => {
+              c.style.opacity = String(Math.min(1, s.x));
+              c.style.translate = `0 ${(1 - s.x) * 24}px`;
+            });
+          }, (60 + i * 40) * 2),
+        );
+      }),
+    { threshold: 0.3 },
+  ).observe(byId("feat"));
+  cards.forEach((c) => {
+    c.addEventListener("pointermove", (e) => {
+      const r = c.getBoundingClientRect();
+      c.style.setProperty("--mx", `${e.clientX - r.left}px`);
+      c.style.setProperty("--my", `${e.clientY - r.top}px`);
+    });
+    const more = c.querySelector<HTMLElement>(".more")!;
+    const h = spring(300, 23);
+    const toggle = () => {
+      const open = c.classList.toggle("open");
+      c.setAttribute("aria-expanded", String(open));
+      h.to(open ? more.scrollHeight : 0, (s) => (more.style.height = `${Math.max(0, s.x)}px`));
+    };
+    c.addEventListener("click", toggle);
+    c.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        toggle();
+      }
+    });
+  });
+}
+
+// ---- the terminal types itself when it comes into view ----
+
+{
+  const term = byId("term");
+  const lines = JSON.parse(term.dataset.lines ?? "[]") as string[];
+  const pause = (ms: number) => new Promise((r) => setTimeout(r, reduce ? 0 : ms));
+  const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  new IntersectionObserver(
+    (entries, o) =>
+      entries.forEach(async (e) => {
+        if (!e.isIntersecting) return;
+        o.disconnect();
+        let out = "";
+        for (const line of lines) {
+          out += '<span class="c">$</span> ';
+          for (const ch of line) {
+            out += esc(ch);
+            term.innerHTML = `${out}<span class="cur"></span>`;
+            await pause(22);
+          }
+          out += "\n";
+          await pause(240);
+        }
+        term.innerHTML = `${out}<span class="c">$</span> <span class="cur"></span>`;
+      }),
+    { threshold: 0.5 },
+  ).observe(byId("split"));
+}
+
+// ---- demos: a cursor glides (260/24) to each control in the playground before pressing it ----
+
+const cursor = byId("cur");
+const prog = byId("prog");
+const chip = byId("chip-t");
+const ORDER = JSON.parse(byId("order-erd").textContent ?? '""') as string;
+let run = 0;
+let current: string | null = null;
+const CX = spring(260, 24, 40);
+const CY = spring(260, 24, 40);
+const drawC = () => (cursor.style.transform = `translate(${CX.x}px,${CY.x}px)`);
+
+const wait = (ms: number) =>
+  new Promise<void>((resolve, reject) => {
+    const id = run;
+    setTimeout(() => (id === run ? resolve() : reject("stop")), reduce ? Math.min(ms, 60) : ms);
+  });
+const doc = () => pg.contentDocument!;
+const q = <T extends HTMLElement = HTMLElement>(sel: string) => doc().querySelector<T>(sel);
+const byText = (text: string) =>
+  [...doc().querySelectorAll<HTMLElement>("button,[role=tab]")].find((b) => b.textContent?.trim() === text && b.offsetParent !== null) ?? null;
+async function until<T>(fn: () => T | null | undefined, ms = 6000): Promise<T> {
+  const t0 = performance.now();
+  for (;;) {
+    const v = fn();
+    if (v) return v;
+    if (performance.now() - t0 > ms) throw "timeout";
+    await wait(80);
+  }
+}
+async function moveTo(el: Element) {
+  const r = el.getBoundingClientRect();
+  CX.to(r.left + r.width / 2, drawC);
+  CY.to(r.top + r.height / 2, drawC);
+  await wait(650);
+}
+async function press(el: HTMLElement | null) {
+  if (!el) throw "missing";
+  await moveTo(el);
+  cursor.classList.remove("down");
+  void cursor.getBoundingClientRect();
+  cursor.classList.add("down");
+  await wait(160);
+  el.click();
+  await wait(350);
+}
+async function type(el: HTMLTextAreaElement | HTMLInputElement, text: string, chunk = 3) {
+  await moveTo(el);
+  el.focus({ preventScroll: true });
+  el.value = "";
+  for (let i = 0; i < text.length; i += chunk) {
+    el.value = text.slice(0, i + chunk);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    await wait(28);
+  }
+  el.dispatchEvent(new Event("change", { bubbles: true }));
+}
+async function choose(el: HTMLSelectElement, value: string) {
+  await press(el);
+  el.value = value;
+  el.dispatchEvent(new Event("change", { bubbles: true }));
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+  await wait(300);
+}
+function step(label: string, i: number, n: number) {
+  chip.textContent = label;
+  prog.style.width = `${(i / n) * 100}%`;
+}
+/** A fresh playground for each demo: its storage is in memory, so reloading it starts over */
+async function fresh() {
+  await loadPlayground();
+  await until(() => q(".rz-t"));
+  await wait(500);
+}
+
+const SQL = `CREATE TABLE customers (
+  id BIGINT PRIMARY KEY,
+  email VARCHAR(120) NOT NULL UNIQUE
+);
+CREATE TABLE invoices (
+  id BIGINT PRIMARY KEY,
+  customer_id BIGINT NOT NULL REFERENCES customers(id),
+  total DECIMAL(12,2) NOT NULL
+);`;
+const DEMOS: Record<string, () => Promise<void>> = {
+  async import() {
+    const n = 5;
+    step("Open the workspace", 1, n);
+    await press(q("#explore-open"));
+    await press(await until(() => byText("Import")));
+    step("Paste CREATE TABLE", 2, n);
+    await type(await until(() => q<HTMLTextAreaElement>('[aria-label="SQL source"]')), SQL, 4);
+    step("Preview the import", 3, n);
+    await press(byText("Preview import"));
+    await wait(700);
+    step("Apply it", 4, n);
+    await press(await until(() => byText("Apply import")));
+    await wait(900);
+    step("A diagram from your DDL", 5, n);
+  },
+  async explore() {
+    const n = 4;
+    step("Open Explore", 1, n);
+    await press(q("#explore-open"));
+    step("Pick a table", 2, n);
+    await choose(await until(() => q<HTMLSelectElement>('[aria-label="Table"]')), "orders");
+    step("Follow what it references", 3, n);
+    await choose(await until(() => q<HTMLSelectElement>('[aria-label="Reference direction"]')), "outgoing");
+    await press(byText("Show related"));
+    await wait(900);
+    step("orders and the tables it points at", 4, n);
+  },
+  async compare() {
+    const n = 4;
+    const older = ORDER.replace(/table payments[\s\S]*?\n}\s*(audit[^\n]*)?\n?/, "");
+    step("Open Compare", 1, n);
+    await press(q("#explore-open"));
+    await press(await until(() => byText("Compare")));
+    step("Paste the older version", 2, n);
+    const ta = await until(() => q<HTMLTextAreaElement>('[aria-label="Older version"]'));
+    await moveTo(ta);
+    ta.value = older;
+    ta.dispatchEvent(new Event("input", { bubbles: true }));
+    await wait(500);
+    step("Compare versions", 3, n);
+    await press(byText("Compare versions"));
+    await wait(900);
+    step("payments was added since then", 4, n);
+  },
+};
+
+async function runDemo(name: string | null): Promise<void> {
+  const id = ++run;
+  current = name;
+  frame.classList.remove("live");
+  if (!name) {
+    frame.classList.remove("demo");
+    prog.style.width = "0";
+    await fresh().catch(() => {});
+    if (id === run) frame.classList.add("live");
+    return;
+  }
+  frame.classList.add("demo");
+  prog.style.width = "0";
+  chip.textContent = "Getting ready";
+  try {
+    await fresh();
+    if (id !== run) return;
+    await DEMOS[name]();
+    prog.style.width = "100%";
+  } catch (e) {
+    if (e !== "stop" && id === run) chip.textContent = "Demo stopped";
+  }
+}
+
+byId("try").addEventListener("click", () => frame.classList.add("live"));
+byId("replay").addEventListener("click", () => void runDemo(current));
+byId("mine").addEventListener("click", () => seg.querySelector<HTMLElement>("button")!.click());
+
+// The playground loads once the stage is near, not with the page
+new IntersectionObserver(
+  (entries, o) => {
+    if (!entries.some((e) => e.isIntersecting)) return;
+    o.disconnect();
+    void loadPlayground().catch(() => {});
+  },
+  { rootMargin: "400px" },
+).observe(frame);

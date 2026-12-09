@@ -2,9 +2,10 @@
 //   site/index.html            the landing page
 //   site/docs/...              the docs, one page per file in docs/guide/, with every example drawn by resin
 //   site/playground/index.html the playground, one self-contained page
-//   site/assets/               the landing's and the docs' shared style and script
+//   site/assets/               the landing's and the docs' styles and scripts
 // An example that does not compile, or compiles with a warning, fails the build: the docs show only
 // what resin really accepts.
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import ELK from "elkjs";
@@ -262,7 +263,7 @@ async function renderPage(page, index) {
 
   const side = NAV.map(
     ([group, pages]) =>
-      `<div class="side-group"><h4>${group}</h4>${pages.map(([slug, title]) => `<a class="side-link" href="${root}${pathOf(slug)}"${slug === page.slug ? ' aria-current="page"' : ""}>${esc(title)}</a>`).join("")}</div>`,
+      `<div class="side-group"><h4>${group}</h4><div class="side-links">${pages.map(([slug, title]) => `<a class="side-link" href="${root}${pathOf(slug)}"${slug === page.slug ? ' aria-current="page"' : ""}>${esc(title)}</a>`).join("")}</div></div>`,
   ).join("");
 
   const first = firstExample ? examples[firstExample] : null;
@@ -315,51 +316,70 @@ ${panel}
 
 // ---- the landing page ----
 
+/** The version before this line, from the git tags, for the version roll; null without tags (a shallow clone) */
+function previousLine(version) {
+  try {
+    const line = version.split(".").slice(0, 2).join(".");
+    const tags = execFileSync("git", ["tag", "--list", "v*", "--sort=-v:refname"], { encoding: "utf8" }).split("\n");
+    const older = tags.map((t) => t.trim().slice(1)).find((v) => /^\d+\.\d+\.\d+$/.test(v) && !v.startsWith(`${line}.`));
+    return older ?? null;
+  } catch {
+    return null;
+  }
+}
+
 async function renderLanding() {
   const code = await readFile("examples/order.erd", "utf8");
-  const drawn = await drawExample(code, "examples/order.erd");
-  const shown = code.split("\n").slice(1, 16).join("\n");
-  const lead =
+  const { version } = JSON.parse(await readFile("package.json", "utf8"));
+  const from = previousLine(version);
+  const lead = "Write a schema in a few readable lines. resin checks it and draws every foreign key wired to the key it points at.";
+  const description =
     "resin is a small language for entity-relationship diagrams. Nullability, keys, foreign and logical references, indexes and audit tables are syntax: resin checks them as you type and draws every reference from the column that holds it.";
-  const html = `${head("", "resin: ERDs, written like DDL", lead)}
+  const terminal = ["npx resin order.erd > order.svg", "npx resin order.erd --to-sql postgres", "npx resin schema.sql --from-sql", "npx resin fmt *.erd --check"];
+  const card = (ico, title, text, more) =>
+    `<article class="card" tabindex="0" aria-expanded="false"><span class="chev" aria-hidden="true">&#8964;</span><div class="ico" aria-hidden="true">${ico}</div><h3>${title}</h3><p>${text}</p><div class="more"><pre class="code">${more}</pre></div></article>`;
+  const html = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>resin: ERDs, written like DDL</title>
+<meta name="description" content="${esc(description)}">
+<meta name="color-scheme" content="dark">
+<link rel="icon" type="image/svg+xml" href="assets/mark.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="assets/landing.css">
 <script>if(location.hash.indexOf("#erd:")===0)location.replace("playground/"+location.hash)</script>
 </head>
-<body class="landing">
-<div id="stage"></div>
-<div class="page landing">
-${siteHead("", "home", false)}
+<body>
+<nav class="nav"><a class="brand" href="./" aria-label="resin home">${MARK}resin</a><div class="links" id="links"><span class="hover-pill" id="hp"></span><a href="docs/">Docs</a><a href="playground/">Playground</a><a class="changelog" href="${REPO}/blob/main/CHANGELOG.md" target="_blank" rel="noopener">Changelog</a><a class="gh" href="${REPO}" target="_blank" rel="noopener">${ICON.github}GitHub</a></div></nav>
 <main>
-<div class="hero">
-<h1>ERDs, written like DDL</h1>
-<p class="lead">${lead}</p>
-<div class="cta">
-<a class="btn-xl primary" href="playground/">${ICON.play}Open the playground</a>
-<a class="btn-xl glass" href="docs/">${ICON.book}Read the docs</a>
-</div>
-<p class="cta-note">Runs in your browser. Nothing to install.</p>
-</div>
-<figure class="showcase glass demo" id="demo" aria-labelledby="demo-title">
-<figcaption class="demo-caption">
-<h2 id="demo-title">Paste DDL. Get an ERD.</h2>
-<p id="demo-description">Copy DDL from DataGrip or another database tool. Paste it into resin, focus on connected entities, and trace key references.</p>
-<span class="demo-duration">16-second demo</span>
-</figcaption>
-<video controls playsinline preload="none" width="1920" height="1080" poster="assets/resin-demo-poster.jpg?v=20261006-2"
-data-light-src="assets/resin-demo.mp4?v=20261006-2" data-dark-src="assets/resin-demo-dark.mp4?v=20261006-2"
-data-light-poster="assets/resin-demo-poster.jpg?v=20261006-2" data-dark-poster="assets/resin-demo-dark-poster.jpg?v=20261006-2"
-aria-labelledby="demo-title" aria-describedby="demo-description">
-<source src="assets/resin-demo.mp4?v=20261006-2" type="video/mp4">
-<a href="assets/resin-demo.mp4?v=20261006-2">Watch the 16-second resin demo (MP4)</a>
-</video>
-</figure>
-<div class="showcase glass">
-<div class="win-bar"><span class="win-tab on">orders.erd</span><span class="win-tab">Diagram</span></div>
-<div class="win-body"><pre class="code">${highlightResin(shown)}</pre><div class="win-fig"><img class="fig on-dark" src="docs/figures/${drawn.hash}.dark.svg" alt="The orders example drawn by resin: orders, order items and payments, with an external users table"><img class="fig on-light" src="docs/figures/${drawn.hash}.light.svg" alt="The orders example drawn by resin: orders, order items and payments, with an external users table"></div></div>
-</div>
+<section class="hero">
+<span class="pill"><b>v<span class="roll" id="ver"${from ? ` data-from="${esc(from)}"` : ""}>${esc(version)}</span></b> Stable grammar and viewer API</span>
+<h1 id="h1"><span class="w">ERDs,</span> <span class="w">written</span> <span class="w amber">like</span> <span class="w amber">DDL</span></h1>
+<p id="lede">${lead}</p>
+<div class="cta" id="cta"><a class="btn primary" href="playground/">Open the playground</a>
+<span class="install"><span aria-hidden="true">$</span><b>npm i @jhzlo/resin</b><button type="button" class="cbtn" id="copy" data-text="npm i @jhzlo/resin" aria-label="Copy the install command"><span class="ic"><svg id="ic-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg><svg id="ic-ok" viewBox="0 0 24 24" fill="none" stroke="var(--uk)" stroke-width="2.4" style="opacity:0" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg></span><span class="lbl"><span id="lbl-in">Copy<br>Copied</span></span></button></span></div>
+</section>
+<div class="band"><div class="stage"><div class="frame" id="frame"><div class="loading">Loading the playground</div><iframe id="pg" data-src="playground/" title="resin playground"></iframe><div class="progress"><i id="prog"></i></div><div class="shield"></div><svg class="cursor" id="cur" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 2l16 9-7 2-3 7z" fill="#fff" stroke="#111" stroke-width="1.2" stroke-linejoin="round"/></svg><div class="chip"><span class="dot"></span><span id="chip-t">Demo</span><button type="button" id="replay">Replay</button><button type="button" id="mine">Try it yourself</button></div><div class="cover"><button type="button" class="try" id="try"><i></i>Click to try it live</button></div></div></div>
+<div class="seg" id="seg" role="tablist" aria-label="Demos"><span class="knob" id="knob"></span><button type="button" role="tab" aria-selected="true" data-cap="Your turn: edit the schema, drag the cards, open a table.">Try it</button><button type="button" role="tab" aria-selected="false" data-cap="Watch: paste CREATE TABLE and resin turns it into a schema." data-demo="import">Import DDL</button><button type="button" role="tab" aria-selected="false" data-cap="Watch: pick a table and follow its references." data-demo="explore">Explore</button><button type="button" role="tab" aria-selected="false" data-cap="Watch: compare with an older version and see what changed." data-demo="compare">Compare</button></div>
+<div class="seg-cap" id="cap" aria-live="polite">Your turn: edit the schema, drag the cards, open a table.</div></div>
+<section class="feat" id="feat">
+${card("DDL", "Paste DDL, get a diagram", "Import CREATE TABLE from DataGrip or any tool.", '<span class="c">$</span> npx resin schema.sql --from-sql')}
+${card("~&gt;", "Logical references", "Relations the database never declared, drawn apart from real keys.", 'user_id  <span class="t">bigint</span>  <span class="m">~&gt;</span> users')}
+${card("&#916;", "Compare versions", "Tables added, removed or changed between two schemas.", "Playground: Compare, paste the older version")}
+</section>
+<section class="split" id="split">
+<div><h2>One file,<br>many outputs</h2><p>The same <code>.erd</code> becomes an SVG, SQL for five databases, or a live viewer in your own page.</p><a class="btn" href="docs/">Read the docs</a></div>
+<pre class="code term" id="term" data-lines="${esc(JSON.stringify(terminal))}" aria-label="${esc(terminal.join("; "))}"></pre>
+</section>
+<section class="big"><h2>Start with what you have</h2><a class="btn primary" href="playground/">Paste your DDL</a></section>
 </main>
-<footer class="site-foot">MIT licensed. <a href="${REPO}">Source on GitHub</a>, <a href="docs/">docs</a>, <a href="playground/">playground</a>.</footer>
-</div>
-<script src="assets/site.js" defer></script>
+<footer class="foot"><span>resin ${esc(version)}</span><span>MIT</span><a href="docs/">Docs</a><a href="${REPO}" target="_blank" rel="noopener">GitHub</a></footer>
+<script type="application/json" id="order-erd">${JSON.stringify(code).replace(/</g, "\\u003c")}</script>
+<script src="assets/landing.js" defer></script>
 </body>
 </html>
 `;
@@ -414,6 +434,9 @@ async function renderAssets() {
   });
   await writeFile("site/assets/site.js", result.outputFiles[0].text);
   await writeFile("site/assets/site.css", await readFile("website/site.css", "utf8"));
+  const landing = await build({ entryPoints: ["website/landing.ts"], bundle: true, format: "iife", minify: true, target: "es2022", write: false, legalComments: "none" });
+  await writeFile("site/assets/landing.js", landing.outputFiles[0].text);
+  await writeFile("site/assets/landing.css", await readFile("website/landing.css", "utf8"));
   await writeFile("site/assets/mark.svg", MARK_FILE);
   for (const file of ["resin-demo.mp4", "resin-demo-poster.jpg", "resin-demo-dark.mp4", "resin-demo-dark-poster.jpg"]) {
     await copyFile(`website/media/${file}`, `site/assets/${file}`);

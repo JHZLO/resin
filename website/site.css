@@ -1,33 +1,41 @@
-/* The resin site: the landing page and the docs. A still aurora gradient lies behind the page and
-   everything is glass over it; nothing moves on its own, only to answer the user.
+/* The resin docs: warm graphite with a fine grain, the article on a reading sheet, panels as flat
+   cards; nothing moves on its own, only to answer the user. The landing has its own sheet, landing.css.
    Dark first, light by system setting or by the theme button, which shares the playground's choice. */
 :root {
-  --bg: #05060C;
-  --bg-solid: #080A11;
-  --ink: #F3F5FB;
-  --muted: rgba(221, 226, 240, 0.68);
-  --faint: rgba(221, 226, 240, 0.46);
-  --rule: rgba(255, 255, 255, 0.09);
-  --glass: rgba(14, 17, 27, 0.80);
-  --glass-strong: rgba(11, 13, 21, 0.90);
-  --glass-rim: rgba(255, 255, 255, 0.11);
-  --glass-tint: rgba(255, 255, 255, 0.05);
+  --bg: #171719;
+  --bg-solid: #171719;
+  --ink: #EDEDEF;
+  --muted: #A1A1A8;
+  --faint: #6B6B73;
+  --rule: rgba(255, 255, 255, 0.075);
+  --glass: #1F1F22;
+  --glass-strong: rgba(24, 24, 26, 0.92);
+  --glass-rim: rgba(255, 255, 255, 0.075);
+  --glass-tint: rgba(255, 255, 255, 0.03);
   --hover: rgba(255, 255, 255, 0.06);
   --active: rgba(255, 255, 255, 0.10);
-  --shadow: 0 24px 64px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.35);
-  --accent: #E2A64D;
-  --accent-soft: rgba(226, 166, 77, 0.16);
+  --shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+  --accent: #F2B33D;
+  --accent-soft: rgba(242, 179, 61, 0.16);
   --k-pk: #F6C76B;
   --syn-kw: #86B4F2;
   --syn-type: #6FD0C9;
   --syn-str: #93CC92;
   --syn-num: #D6A2E8;
-  --code-bg: rgba(6, 8, 13, 0.66);
-  --veil: rgba(5, 6, 12, 0.66);
+  --code-bg: #131315;
+  --veil: transparent;
+  --body-text: #D2D2D6;
+  --side-text: #8E8E96;
+  --sheet: linear-gradient(180deg, rgba(255, 255, 255, 0.03), rgba(255, 255, 255, 0.015) 400px);
+  --sheet-hi: rgba(255, 255, 255, 0.04);
+  --dot: rgba(255, 255, 255, 0.16);
+  --glow: rgba(255, 236, 200, 0.045);
+  --page-bg: radial-gradient(1200px 560px at 50% -160px, rgba(255, 244, 225, 0.075), transparent 70%), radial-gradient(900px 700px at 100% 100%, rgba(255, 255, 255, 0.025), transparent 70%), linear-gradient(180deg, #1B1B1D 0, #171719 60%, #151517 100%);
+  --grain: 0.05;
   --note: #86B4F2;
   --tip: #6FD0C9;
   --warn: #E3B341;
-  --font-body: "IBM Plex Sans KR", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
+  --font-body: "Inter", "IBM Plex Sans KR", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --head: 64px;
@@ -36,8 +44,8 @@
 }
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) {
-    --bg: #E9EBF1;
-    --bg-solid: #F1F2F6;
+    --bg: #EFEEEB;
+    --bg-solid: #F4F3F0;
     --ink: #0B1020;
     --muted: rgba(11, 16, 32, 0.64);
     --faint: rgba(11, 16, 32, 0.46);
@@ -57,7 +65,15 @@
     --syn-str: #2C7437;
     --syn-num: #8A3FA0;
     --code-bg: rgba(255, 255, 255, 0.7);
-    --veil: rgba(233, 235, 241, 0.72);
+    --veil: transparent;
+    --body-text: #2A2A2E;
+    --side-text: #6E6E76;
+    --sheet: linear-gradient(180deg, rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0.65) 400px);
+    --sheet-hi: rgba(255, 255, 255, 0.9);
+    --dot: rgba(20, 20, 30, 0.18);
+    --glow: rgba(242, 179, 61, 0.06);
+    --page-bg: radial-gradient(1200px 560px at 50% -160px, rgba(255, 244, 225, 0.6), transparent 70%), linear-gradient(180deg, #F4F3F0 0, #EFEEEB 60%, #ECEBE8 100%);
+    --grain: 0.035;
     --note: #1D57A3;
     --tip: #0F6F74;
     --warn: #9A6700;
@@ -65,8 +81,8 @@
   }
 }
 :root[data-theme="light"] {
-  --bg: #E9EBF1;
-  --bg-solid: #F1F2F6;
+  --bg: #EFEEEB;
+  --bg-solid: #F4F3F0;
   --ink: #0B1020;
   --muted: rgba(11, 16, 32, 0.64);
   --faint: rgba(11, 16, 32, 0.46);
@@ -86,7 +102,15 @@
   --syn-str: #2C7437;
   --syn-num: #8A3FA0;
   --code-bg: rgba(255, 255, 255, 0.7);
-  --veil: rgba(233, 235, 241, 0.72);
+  --veil: transparent;
+  --body-text: #2A2A2E;
+  --side-text: #6E6E76;
+  --sheet: linear-gradient(180deg, rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0.65) 400px);
+  --sheet-hi: rgba(255, 255, 255, 0.9);
+  --dot: rgba(20, 20, 30, 0.18);
+  --glow: rgba(242, 179, 61, 0.06);
+  --page-bg: radial-gradient(1200px 560px at 50% -160px, rgba(255, 244, 225, 0.6), transparent 70%), linear-gradient(180deg, #F4F3F0 0, #EFEEEB 60%, #ECEBE8 100%);
+  --grain: 0.035;
   --note: #1D57A3;
   --tip: #0F6F74;
   --warn: #9A6700;
@@ -301,4 +325,59 @@ code { font-family: var(--font-mono); font-size: 0.88em; }
   .btn-xl:active, .nav-link:active, .mini-btn:active, .pager a:active { transform: none; }
   .star-count { animation: none; }
   .docs-side { transition: none !important; }
+}
+
+/* ---------- 1.0 design: warm graphite, the article as a reading sheet, a quiet grouped sidebar,
+   and resin's dot board lit only around the pointer (website/site.ts moves the light) ---------- */
+#stage { background: var(--page-bg); }
+body::before { content: ""; position: fixed; inset: 0; z-index: 100; pointer-events: none; opacity: var(--grain); mix-blend-mode: overlay; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+.docs::before { display: none; }
+.site-head.is-scrolled { background: color-mix(in srgb, var(--bg) 80%, transparent); }
+.bgfx { position: fixed; inset: 0; z-index: 0; pointer-events: none; --mx: 50vw; --my: 30vh; }
+.bgfx::before, .bgfx::after { content: ""; position: absolute; inset: 0; }
+.bgfx::before { background-image: radial-gradient(circle, var(--dot) 1px, transparent 1.4px); background-size: 24px 24px; -webkit-mask-image: radial-gradient(340px circle at var(--mx) var(--my), #000, transparent 75%); mask-image: radial-gradient(340px circle at var(--mx) var(--my), #000, transparent 75%); }
+.bgfx::after { background: radial-gradient(520px circle at var(--mx) var(--my), var(--glow), transparent 70%); }
+@media (prefers-reduced-motion: reduce), (hover: none) { .bgfx { display: none; } }
+
+/* sidebar: a plain grouped list, a hairline under each group holds it together */
+.docs { --side: 272px; }
+.docs-side { padding: 22px 12px 48px 20px; }
+.side-group { margin-bottom: 18px; }
+.side-group h4 { margin: 0; padding: 6px 10px; font-size: 12.5px; letter-spacing: 0; text-transform: none; color: var(--ink); }
+.side-links { margin-left: 10px; padding-left: 8px; border-left: 1px solid var(--rule); }
+.side-link { padding: 5px 10px; border-radius: 9px; font-size: 13.5px; color: var(--side-text); }
+.side-link[aria-current="page"] { background: var(--active); color: var(--ink); font-weight: 500; box-shadow: inset 0 1px 0 var(--sheet-hi); }
+@media (hover: hover) and (pointer: fine) { .side-link:not([aria-current="page"]):hover { background: none; color: var(--muted); } }
+.search input { border-radius: 10px; background: var(--glass-tint); border-color: var(--rule); }
+
+/* the article: a reading sheet one step above the page */
+.docs-main { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); padding-top: 16px; gap: 28px; }
+.docs-main.no-examples { grid-template-columns: minmax(0, 880px); }
+.article { max-width: none; margin-bottom: 40px; padding: 40px clamp(28px, 3.4vw, 56px) 64px; border: 1px solid var(--rule); border-radius: 22px; background: var(--sheet); box-shadow: inset 0 1px 0 var(--sheet-hi); }
+.crumbs { font-size: 12.5px; }
+.article h1 { font-size: 46px; line-height: 1.04; letter-spacing: -0.045em; font-weight: 650; margin: 16px 0 14px; }
+.article .page-lead { margin: 0 0 6px; font-size: 18px; line-height: 1.55; }
+.article .page-lead + section h2:first-child, .article h1 + section h2:first-child { margin-top: 32px; padding-top: 0; border-top: 0; }
+.article h2 { margin: 44px 0 12px; padding-top: 36px; border-top: 1px solid var(--rule); letter-spacing: -0.025em; }
+.article p, .article li { color: var(--body-text); line-height: 1.75; }
+.article :is(p, li, td) code { padding: 2px 6px; border-radius: 6px; background: var(--hover); color: var(--ink); font-size: 12.5px; }
+.block, .example { border: 1px solid var(--rule); border-radius: 18px; background: var(--glass); }
+.example { top: calc(var(--head) + 16px); margin-top: 0; }
+.block-bar { height: 48px; padding: 0 10px 0 16px; }
+.block-fig, .example .ex-diagram { background: radial-gradient(circle, var(--dot) 1px, transparent 1.4px) 0 0 / 24px 24px; }
+.mini-btn { border-radius: 9px; }
+.ex-open { color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.callout { border-radius: 14px; border-color: color-mix(in srgb, var(--c) 22%, transparent); background: color-mix(in srgb, var(--c) 5%, transparent); }
+.article table { border: 1px solid var(--rule); border-radius: 16px; border-collapse: separate; border-spacing: 0; overflow: hidden; background: var(--glass); font-size: 13.5px; }
+.article th { padding: 12px 16px; background: var(--glass-tint); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; }
+.article td { padding: 12px 16px; border-bottom-color: var(--rule); color: var(--body-text); }
+.article tr:last-child td { border-bottom: 0; }
+.pager a { border: 1px solid var(--rule); border-radius: 14px; background: var(--glass-tint); box-shadow: none; }
+.pager b { font-weight: 500; }
+@media (max-width: 1100px) { .docs-main { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 860px) {
+  .article { padding: 28px 22px 44px; border-radius: 18px; }
+  .article h1 { font-size: 36px; }
+  .docs-main { padding: 16px 12px 72px; }
+  .docs-side { background: var(--bg); }
 }
