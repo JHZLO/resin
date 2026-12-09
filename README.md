@@ -3,21 +3,15 @@
 [![CI](https://github.com/JHZLO/resin/actions/workflows/ci.yml/badge.svg)](https://github.com/JHZLO/resin/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**A small language for entity-relationship diagrams.**
+**A small language for entity-relationship diagrams. Stable since 1.0.**
 
-resin describes a database schema the way you read DDL: columns, keys, nullability, physical and
-logical references, indexes, encrypted columns, audit tables. It checks what you wrote and draws it
-as an SVG where every foreign key row is wired to the primary key it points at.
+Write a schema the way you read DDL: columns, keys, nullability, physical and logical references,
+indexes, enums, encrypted columns, audit tables. resin checks it and draws it as an SVG where every
+foreign key row is wired to the key it points at.
 
-**[Try it in the playground](https://jhzlo.github.io/resin/playground/)** | [Docs](https://jhzlo.github.io/resin/docs/) | [Language reference](docs/SPEC.md) | [Contributing](CONTRIBUTING.md)
-
-Paste DDL from DataGrip or another database tool. Focus on connected entities and trace key
-references. Save named documents locally, review import notes, add logical relations, compare DDL
-versions, and export a diagram or an editable `.erd` file.
+**[Try it in the playground](https://jhzlo.github.io/resin/playground/)** | [Docs](https://jhzlo.github.io/resin/docs/) | [Language reference](docs/SPEC.md) | [Changelog](CHANGELOG.md)
 
 [![Preview: type a reference in the editor and resin draws it from the column. Click to watch the full resin demo.](website/media/resin-demo-preview.webp?v=20261006-2)](https://jhzlo.github.io/resin/#demo)
-
-**[Watch the 16-second demo](https://jhzlo.github.io/resin/#demo)** | [Download MP4 (7.1 MB)](https://jhzlo.github.io/resin/assets/resin-demo.mp4?v=20261006-2)
 
 <details>
 <summary>Example schema and diagram</summary>
@@ -59,82 +53,39 @@ table order_items "Order lines" {
 
 ## Why
 
-A schema carries facts that its diagram usually loses: which columns may be empty, whether a
-reference is a real `FOREIGN KEY` or one only the application keeps, which column points where,
-which columns are indexed, unique or encrypted. They end up in notes and comment strings, written by
-convention and checked by nobody.
+A diagram usually loses what the schema knows: which columns may be empty, whether a reference is a
+real `FOREIGN KEY` or one only the application keeps, which columns are indexed, unique or
+encrypted. resin makes those facts syntax, so they are checked (a reference to a missing table is an
+error, not a typo in a note) and drawn precisely.
 
-resin makes them syntax. Because the facts are structured, they can be checked (a reference to a
-missing table is an error, not a typo in a note), and they can be drawn precisely.
+## What you get
 
-## What it does
-
-`varchar?` is nullable. `->` is a physical foreign key and `~>` a logical one. `uk`, `index`,
-`enum(...)`, `enc` and composite `unique(...)` are modifiers, not comments.
-
-References are checked. Missing tables and columns, nullable primary keys, duplicate names and type
-mismatches come back with a line, a column and a hint on how to fix them. `external table` declares
-a table owned by another service, so references to it are checked too, and the diagram shows where
-the boundary is. `audit envers(...)` generates the Hibernate Envers `*_aud` and `revinfo` tables.
-
-resin draws the SVG itself, with each connector running from a foreign key row to the primary key
-row it points at. Its default look is plain ink that reads on light and dark pages; the `light` and
-`dark` looks draw a whiteboard, solid cards on a dotted board with the primary key in amber. The
-same input always gives byte-identical output, and the renderer has no runtime dependencies: it
-takes an [ELK](https://github.com/kieler/elkjs) instance that you pass in.
-
-For a schema split across services, `npx resin schema.erd --services` draws each service as one card
-that lists its tables, with references inside a service counted and the ones between services
-running from table to table, so the dependencies between services are the picture.
-
-Lint rules go further than compiling: they point at a reference column without an index, a table
-without a primary key or one nothing joins, a column name typed two ways, and an index another one
-covers. `npx resin schema.erd --lint` fails a CI step on any of them.
-
-resin has one layout, with columns lined up within each table. `npx resin fmt schema.erd`
-rewrites a file in it, keeping every comment, and `--check` fails a CI step on a file that is not
-formatted. The playground formats with Shift + Alt + F.
-
-Schema changes can be reviewed as pictures. `npx resin diff old.erd new.erd` draws the newer
-version with added, removed and changed tables and columns marked, and as a GitHub Action
-(`uses: JHZLO/resin@main`) resin keeps a comment with that drawing on every pull request that
-changes a `.erd` file.
-
-The other way works too: `npx resin schema.erd --to-sql postgres` writes the DDL for MySQL,
-PostgreSQL, SQLite, SQL Server or Oracle, a schema per service, or one service's own database with
-`--service`. Importing that DDL gives the same document back.
-
-An existing schema does not have to be written by hand. Paste a `CREATE TABLE` script into the
-playground, or run `npx resin schema.sql --from-sql`, and it comes back as resin: keys, indexes,
-foreign keys, enum values and comments carry over, from MySQL, PostgreSQL, SQLite, SQL Server or
-Oracle DDL, dumps included. What resin cannot write yet stays as a comment in its table.
-
-In the [playground](https://jhzlo.github.io/resin/playground/) the diagram sits on a dotted
-whiteboard that follows the page's light or dark theme. Click a table name to see its columns,
-indexes and relations as tables, or a column to see its details. Click a service's name to see what
-it owns, what it depends on and what uses it. Connectors can be angular or curved.
+| | |
+|---|---|
+| **Checked schemas** | Missing tables and columns, nullable keys, duplicates and type mismatches, each with a line, a column and a hint |
+| **Exact drawings** | Connectors run row to row. Byte-identical output for the same input, three looks (`graphite`, `light`, `dark`), and no runtime dependencies |
+| **SQL both ways** | Import DDL from MySQL, PostgreSQL, SQLite, SQL Server or Oracle, dumps included. Generate DDL for any of the five |
+| **Reviews as pictures** | `resin diff` draws what changed between two versions. As a GitHub Action it comments that drawing on every pull request touching a `.erd` file |
+| **Services** | Group tables by the service that owns them, reference across with `external table`, or draw only the dependencies between services |
+| **Lint and format** | Unindexed references, tables without keys, inconsistent names, redundant indexes. One canonical layout with `resin fmt`; both fail CI with `--lint` and `--check` |
+| **Playground** | A full-window canvas: paste DDL, explore a table's neighbors, compare versions, open any table's columns, indexes, relations and DDL, export SVG, SQL or `.erd` |
 
 ## Getting started
 
-Install resin from npm in the project that keeps your schemas, with
-[elkjs](https://github.com/kieler/elkjs) for drawing. It needs Node 22.18 or newer.
+Needs Node 22.18 or newer, and [elkjs](https://github.com/kieler/elkjs) for layout.
 
 ```bash
 npm install --save-dev @jhzlo/resin elkjs
 ```
 
-Draw a file as SVG:
-
 ```bash
-npx resin schema.erd > schema.svg
-npx resin schema.erd --look dark > schema.dark.svg
-npx resin schema.erd --keys --curved > schema.keys.svg
-```
-
-Convert SQL DDL to resin:
-
-```bash
-npx resin schema.sql --from-sql > schema.erd
+npx resin schema.erd > schema.svg                # draw
+npx resin schema.erd --look dark --curved > dark.svg
+npx resin schema.sql --from-sql > schema.erd      # import DDL
+npx resin schema.erd --to-sql postgres            # generate DDL
+npx resin diff old.erd new.erd > changes.svg      # review a change
+npx resin schema.erd --lint                       # lint for CI
+npx resin fmt schema.erd                          # format in place
 ```
 
 Errors come out in compiler format:
@@ -149,10 +100,6 @@ schema.erd:3:26: error: referenced table `user` is not in this document
 
 ## Using the library
 
-```bash
-npm install @jhzlo/resin elkjs
-```
-
 ```ts
 import ELK from "elkjs";
 import { compile, formatDiagnostic, toSvg } from "@jhzlo/resin";
@@ -161,16 +108,15 @@ const result = compile(source);
 for (const d of result.diagnostics) console.error(formatDiagnostic(d, source, "schema.erd"));
 
 if (result.model) {
-  const { svg } = await toSvg(result.model, new ELK(), { standalone: true });
+  const { svg } = await toSvg(result.model, new ELK(), { look: "dark", room: "snug" });
 }
 ```
 
-`compile` returns the syntax tree, the diagnostics, and, when there are no errors, the resolved
-model. `toSvg` draws a model; options choose the look (`graphite`, the
-default, `light` or `dark`), all columns or key columns only, and folded or
-expanded audit tables. `fromSchema` writes a schema held as data, such as what a live database
-reports, as resin. `@jhzlo/resin/viewer` is the playground's canvas and table panel for a page of your own;
-see [Embedding the viewer](https://jhzlo.github.io/resin/docs/embedding/).
+`compile` returns the syntax tree, diagnostics and the resolved model. `toSvg` draws it, with options
+for look, connector style, direction and spacing. `diff`, `toSql`, `fromSql` and `neighbors` are the
+same functions the playground uses. `@jhzlo/resin/viewer` is the playground's canvas and table panel
+for a page of your own; see [Embedding the viewer](https://jhzlo.github.io/resin/docs/embedding/) and
+the [library reference](https://jhzlo.github.io/resin/docs/library/).
 
 ## The language at a glance
 
@@ -183,18 +129,18 @@ see [Embedding the viewer](https://jhzlo.github.io/resin/docs/embedding/).
 | `enum(A, B)`, `enc` | Allowed values; stored encrypted |
 | `unique(a, b) as uk_ab`, `index(a, b)` | Composite constraints |
 | `external table t { ... }` | A table owned elsewhere that you can reference |
-| `service s "Order service" { tables }` | The tables one service owns, drawn as an area; a `->` into another service is a warning |
+| `service s "Order service" { tables }` | The tables one service owns, drawn as an area |
 | `} audit envers(a, b)` | Hibernate Envers audit tables for the listed columns |
 | `` `order-items` `` | A name with characters outside `[A-Za-z0-9_]` |
 
-The [docs](https://jhzlo.github.io/resin/docs/) walk through each construct with a diagram for every
-example. The full grammar and the rules for cardinality are in the
-[language reference](docs/SPEC.md).
+The [docs](https://jhzlo.github.io/resin/docs/) walk through each construct with a diagram. The
+full grammar and the cardinality rules are in the [language reference](docs/SPEC.md).
 
-## Status
+## Stability
 
-resin is young and pre-1.0. The grammar may still change between minor versions; when it does, the
-parser recognizes the old form and tells you how to write it now. See the [changelog](CHANGELOG.md).
+From 1.0.0 the grammar, the model and the viewer's API follow semantic versioning: breaking changes
+wait for 2.0. Drawings may get visual refinements in minor versions. See the
+[changelog](CHANGELOG.md).
 
 ## Contributing
 
