@@ -26,9 +26,9 @@ describe("cardParts", () => {
     const row = cardParts(new Set(), () => {}) as unknown as ElementStub;
     expect(row.className).toBe("rz-parts");
     expect(row.children.map((c) => `${c.tag}:${c.dataset.part ?? "name"}`)).toEqual([
-      "button:keys", "span:name", "button:tags", "button:descriptions", "button:types", "button:nulls",
+      "button:keys", "span:name", "button:tags", "button:descriptions", "button:types", "button:nulls", "button:indexes",
     ]);
-    expect(row.children.map((c) => c.textContent)).toEqual(["KeyFK", "Columncustomer_id", "TagsIX", "DescriptionCustomer", "Typebigint", "NullNULL"]);
+    expect(row.children.map((c) => c.textContent)).toEqual(["KeyFK", "Columncustomer_id", "TagsIX", "DescriptionCustomer", "Typebigint", "NullNULL", "Indexesidx (a, b)"]);
   });
 
   it("says which parts are hidden, and hands the part pressed to the page", () => {

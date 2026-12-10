@@ -17,6 +17,7 @@ const SAMPLE: Record<CardPart, Sample & { what: string }> = {
   descriptions: { caption: "Description", cls: "p-desc", text: "Customer", what: "the descriptions" },
   types: { caption: "Type", cls: "p-type", text: "bigint", what: "the types" },
   nulls: { caption: "Null", cls: "p-null", text: "NULL", what: "NULL" },
+  indexes: { caption: "Indexes", cls: "p-type", text: "idx (a, b)", what: "the indexes" },
 };
 
 function span(cls: string, text: string): HTMLSpanElement {

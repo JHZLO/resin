@@ -24,7 +24,7 @@ table payments {
 
 A card has the table's name and description in its header, then one row per column: a key label in a gutter (`PK`, `UK` or `FK`), the column's name with its tags (`ENUM`, `ENC`, `IX`, and `FK` on a primary key) after it in small capitals, its description, and its type in a left-aligned column at the right. The descriptions of a card all start at one place, and so do its types. A nullable column is marked `NULL` after its type, in the same square chip as a table's tag. Composite constraints are listed under the rows.
 
-The `hide` option leaves parts of the rows out: the key labels (`keys`), `tags`, `descriptions`, `types` and `nulls`. The column's name always stays, and a card narrows to what is left. [Embedding](embedding.md#parts-of-a-row) has a control for choosing them.
+The `hide` option leaves parts of the rows out: the key labels (`keys`), `tags`, `descriptions`, `types` and `nulls`, and `indexes`, the list of indexes, unique keys and foreign keys under the rows. The column's name always stays, and a card narrows to what is left. [Embedding](embedding.md#parts-of-a-row) has a control for choosing them.
 
 External tables have a dashed border and an `EXTERNAL` tag. Audit tables are folded into an `ENVERS` tag unless they are expanded.
 
@@ -99,7 +99,7 @@ The drawing runs left to right: a referenced table sits to the left of the table
 | `edges` | `angular` or `curved` | `angular` |
 | `direction` | `right`, or `down` to stack the tables top to bottom, connectors joining the cards | `right` |
 | `room` | `comfy`, `snug` or `tight`: the space between cards | `comfy` |
-| `hide` | Parts of the rows to leave out: `keys`, `tags`, `descriptions`, `types`, `nulls` (`CARD_PARTS` lists them) | none |
+| `hide` | Parts of the rows to leave out: `keys`, `tags`, `descriptions`, `types`, `nulls`, `indexes` (`CARD_PARTS` lists them) | none |
 | `standalone` | Adds a style that picks the ink color from the reader's theme, for files embedded with `<img>` | `false` |
 | `stage` | `light` and `dark`: `false` leaves out the board (its color and dots) and keeps the cards, for a page that paints the board itself | `true` |
 | `idPrefix` | Prefixes every id, so several drawings can share a page | `rz-` |

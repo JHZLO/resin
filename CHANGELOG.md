@@ -4,6 +4,12 @@ All notable changes to resin are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Before 1.0, a minor version may change
 the grammar; the parser then points old syntax at its new form.
 
+## [1.0.6] - 2026-12-10
+
+### Added
+
+- An Indexes part (`hide: ["indexes"]`, `--hide indexes`, and an Indexes switch in the playground's View options) that leaves out the list of indexes, unique keys and foreign keys under a card's rows.
+
 ## [1.0.5] - 2026-12-10
 
 ### Added

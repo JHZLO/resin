@@ -15,7 +15,7 @@ usage: resin <file.erd> [options]
     --curved       curved connectors instead of right-angled ones
     --down         stack tables top to bottom, connectors joining the cards
     --hide <parts> leave parts of the rows out of the cards, comma separated:
-                   keys, tags, descriptions, types, nulls
+                   keys, tags, descriptions, types, nulls, indexes
     --keys         show key and reference columns only
     --names        show table names only
     --services     draw each service as one card that lists its tables

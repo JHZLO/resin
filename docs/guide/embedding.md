@@ -60,7 +60,7 @@ A press reports `hit`: `table` (the card pressed, a folded service's card being 
 
 ## Parts of a row
 
-`cardParts(hidden, toggle)` returns the control the playground uses to choose which parts of a row the cards show: one row of a card as a sample (`FK customer_id IX Customer bigint NULL`), in the card's type, colors and order, with the name of each part above it. Each part but the column's name is a button with `aria-pressed`; a part that is hidden fades. Pressing one calls `toggle` with the part (`keys`, `tags`, `descriptions`, `types` or `nulls`); keep the hidden parts, pass them to `toSvg` as `hide`, and build the control again.
+`cardParts(hidden, toggle)` returns the control the playground uses to choose which parts of a row the cards show: one row of a card as a sample (`FK customer_id IX Customer bigint NULL`), in the card's type, colors and order, with the name of each part above it. Each part but the column's name is a button with `aria-pressed`; a part that is hidden fades. Pressing one calls `toggle` with the part (`keys`, `tags`, `descriptions`, `types`, `nulls` or `indexes`); keep the hidden parts, pass them to `toSvg` as `hide`, and build the control again.
 
 ```ts
 import { CARD_PARTS, type CardPart } from "@jhzlo/resin";

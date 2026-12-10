@@ -23,9 +23,9 @@ import type { Model, ModelColumn, ModelService, ModelTable, Relation } from "./m
 
 export type SvgLook = "graphite" | "light" | "dark";
 /** A part of a column's row on a card. The column's name is not one: it always stays */
-export type CardPart = "keys" | "tags" | "descriptions" | "types" | "nulls";
+export type CardPart = "keys" | "tags" | "descriptions" | "types" | "nulls" | "indexes";
 /** The parts in the order a row draws them. The name, which always stays, comes after the key label */
-export const CARD_PARTS: readonly CardPart[] = ["keys", "tags", "descriptions", "types", "nulls"];
+export const CARD_PARTS: readonly CardPart[] = ["keys", "tags", "descriptions", "types", "nulls", "indexes"];
 
 export interface SvgOptions {
   /** all = every column, keys = key and reference columns only (the rest become "+N columns"),
@@ -829,8 +829,10 @@ function views(model: Model, opts: { columns: "all" | "keys" | "none"; audit: "c
           ? (table.audit?.method ?? "envers").toUpperCase()
           : null;
     // Names only leaves out everything under the header, the constraints and the count of columns too
-    const foot = opts.columns === "none" ? [] : table.constraints.map((k) => `${k.name ?? (k.kind === "unique" ? "unique" : "index")} (${k.columns.join(", ")})`);
-    if (opts.columns !== "none") for (const fk of table.foreignKeys ?? []) foot.push(`${fk.name ?? "foreign"} (${fk.columns.join(", ")})`);
+    // The indexes part is the list under the rows: indexes, unique keys and named foreign keys
+    const indexes = opts.columns !== "none" && !opts.hide.has("indexes");
+    const foot = indexes ? table.constraints.map((k) => `${k.name ?? (k.kind === "unique" ? "unique" : "index")} (${k.columns.join(", ")})`) : [];
+    if (indexes) for (const fk of table.foreignKeys ?? []) foot.push(`${fk.name ?? "foreign"} (${fk.columns.join(", ")})`);
     if (hidden && opts.columns !== "none") foot.push(`+${hidden} ${hidden === 1 ? "column" : "columns"}`);
     const base = { table, shown, hidden, refCols, tag, foot, hide: opts.hide };
     out.push({ ...base, ...measure(base) });

@@ -103,7 +103,7 @@ A link can carry two versions of a document, as the one in a [pull request comme
 | Audit tables | Draws `revinfo` and the `*_aud` tables instead of folding them into a tag |
 | Angular, Curved | Right-angled connectors, or S-bends |
 | Layout: Right, Down | References run left to right (the default), or top to bottom. In a link's state this is `layout: "down"`; leave it out for Right |
-| Parts | A sample row of a card: press a part (key labels, tags, descriptions, types, NULL) to leave it out of the cards or bring it back. The column's name always stays, and the side panel still lists everything |
+| Parts | A sample row of a card: press a part (key labels, tags, descriptions, types, NULL) to leave it out of the cards or bring it back. The column's name always stays, and the side panel still lists everything. Indexes turns the list of indexes and keys under the rows on or off |
 | Grid | The dot grid |
 
 ## Sharing and exporting

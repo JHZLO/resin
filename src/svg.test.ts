@@ -245,6 +245,10 @@ describe("toSvg", () => {
     expect(some.svg).toContain(">NULL<");
     for (const gone of [">PK<", ">UK<", ">FK<", ">ENUM<", ">IX<", ">NULL<", ">bigint<", ">Customer<"]) expect(none.svg).not.toContain(gone);
     for (const name of [">id<", ">user_id", ">status<", ">created_at<"]) expect(none.svg).toContain(name);
+    // Indexes leaves out the list of indexes and keys under the rows
+    const idx = 'table t {\n  id bigint pk\n  a int\n  b int\n  index(a, b) as idx_ab\n}';
+    expect((await toSvg(modelOf(idx), elk)).svg).toContain("idx_ab (a, b)");
+    expect((await toSvg(modelOf(idx), elk, { hide: ["indexes"] })).svg).not.toContain("idx_ab");
     // A hidden key label gives its room to the name
     expect(none.svg).toMatch(/<text x="16" y="[\d.]+" font-size="12.5"[^>]*>order_no</);
   });
