@@ -674,7 +674,7 @@ body.is-resizing { cursor: col-resize; user-select: none; }
 .workspace[open] { display: flex; flex-direction: column; }
 .workspace::backdrop { background: var(--bg); opacity: .7; }
 .workspace .ins-bar { flex-shrink: 0; }
-.workspace-body { overflow: auto; min-height: 0; padding: 16px 20px; }
+.workspace-body { flex: 0 1 auto; overflow: auto; min-height: 0; padding: 16px 20px; }
 .workspace-body h3 { font-size: 13px; font-weight: 600; margin: 22px 0 10px; }
 .workspace-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 0; }
 .workspace > .workspace-actions { padding: 8px 20px; border-bottom: 1px solid var(--rule); flex-shrink: 0; }

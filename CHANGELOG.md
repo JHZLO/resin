@@ -4,6 +4,13 @@ All notable changes to resin are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Before 1.0, a minor version may change
 the grammar; the parser then points old syntax at its new form.
 
+## [1.0.3] - 2026-12-10
+
+### Fixed
+
+- The workspace sheet (Import, Explore, Compare) sizes to its content in Safari and other WebKit
+  views, where it collapsed to its header.
+
 ## [1.0.2] - 2026-12-10
 
 ### Fixed
