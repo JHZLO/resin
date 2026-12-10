@@ -68,14 +68,23 @@ Service only, in the service panel's header, draws the service's tables at the c
 
 ## Exploration tools
 
-Explore opens additional controls:
+Explore starts from what you want to see. It opens with a headline and three cards, each with a small picture of what stays on the board:
 
-- Choose a table, one or two steps, and incoming, outgoing or all references.
-- Find the shortest relationship path between two tables.
-- Select visible services. Tables outside a service stay visible.
-- Save the current view by name and load it later without replacing the source.
+- **Focus on a table**: choose the table, which way to follow its references (both ways, what it references, what references it) and how far (1 or 2 steps).
+- **Connect two tables**: choose the two tables to see the shortest chain of references between them.
+- **Filter services**: tick the services to keep. Tables outside every service stay visible. The card is unavailable when the document has no services.
+
+Choosing a card shows only that task's options, numbered in order, and a Result line that says in plain words what the board will show, as in `orders + users, order_items (3 of 4 tables)`. Show related, Show path or Apply service filter narrows the board; Show all brings every table back. Nothing in the source changes.
+
+Saved views, beside the options, saves the current view by name and loads it later without replacing the source. Each saved view says what it narrows to.
+
+Relations, the next tab, holds the logical references (`~>`) the database never declared:
+
 - Review logical relation candidates from matching `*_id` names and primary-key types. Select the candidates to add as `~>` references. Ambiguous targets require a choice.
+- See the existing single-column logical references and remove one.
 - Add, edit or remove a single-column logical reference using explicit source and target selectors. Physical foreign keys remain in the source.
+
+A reading view hides Relations, like Import, because it changes the source.
 
 A filter bar identifies path, service and comparison filters. Reset view returns to the whole diagram. Layout runs in a Web Worker, so large layouts do not block the editor. A pending layout can be cancelled or retried. New edits cancel obsolete layout work. Cosmetic changes reuse the last layout when the graph is unchanged.
 

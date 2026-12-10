@@ -395,16 +395,20 @@ const DEMOS: Record<string, () => Promise<void>> = {
     step("A diagram from your DDL", 5, n);
   },
   async explore() {
-    const n = 4;
+    const n = 5;
     step("Open Explore", 1, n);
     await press(q("#explore-open"));
-    step("Pick a table", 2, n);
+    step("Focus on a table", 2, n);
+    await press(await until(() => q(".ws-task")));
     await choose(await until(() => q<HTMLSelectElement>('[aria-label="Table"]')), "orders");
     step("Follow what it references", 3, n);
     await choose(await until(() => q<HTMLSelectElement>('[aria-label="Reference direction"]')), "outgoing");
+    step("Read the result, then show it", 4, n);
+    await moveTo(await until(() => q(".ws-result")));
+    await wait(600);
     await press(byText("Show related"));
     await wait(900);
-    step("orders and the tables it points at", 4, n);
+    step("orders and the tables it points at", 5, n);
   },
   async compare() {
     const n = 4;

@@ -46,6 +46,7 @@ test("reviews skipped SQL, adds a logical relation, and preserves its service on
   await page.getByRole("button", { name: "Apply import", exact: true }).click();
   await expect(page.locator('.rz-t[data-t="billing.orders"]')).toBeVisible();
   await page.getByRole("button", { name: "Explore", exact: true }).click();
+  await page.getByRole("tab", { name: "Relations", exact: true }).click();
   await page.getByRole("checkbox", { name: /billing.orders.user_id/ }).check();
   await page.getByRole("button", { name: "Add selected relations", exact: true }).click();
   await page.getByRole("tab", { name: "Import", exact: true }).click();
@@ -90,9 +91,11 @@ test("keeps workspace controls within a 375px viewport", async ({ page }) => {
 });
 
 test("saves and restores a relationship view without replacing source", async ({ page }) => {
-  await open(page); await workspace(page, "Explore");
+  await open(page); await workspace(page, "Relations");
   await page.getByRole("checkbox", { name: /orders.user_id/ }).check();
   await page.getByRole("button", { name: "Add selected relations", exact: true }).click();
+  await expect(page.getByText("orders.user_id → users.id")).toBeVisible();
+  await page.getByRole("tab", { name: "Explore", exact: true }).click();
   await page.getByLabel("Table", { exact: true }).selectOption("orders");
   await page.getByLabel("Reference direction", { exact: true }).selectOption("outgoing");
   await page.getByRole("button", { name: "Show related", exact: true }).click();
@@ -105,6 +108,37 @@ test("saves and restores a relationship view without replacing source", async ({
   await page.getByRole("button", { name: "Load view", exact: true }).click();
   await expect(page.locator("#view-summary")).toContainText("outgoing");
   await expect(page.locator(".cm-content")).toContainText("~> users.id");
+});
+
+test("starts Explore from a task and keeps logical relations in their own tab", async ({ page }) => {
+  await open(page); await workspace(page, "Explore");
+  const sheet = page.getByRole("dialog", { name: "Schema workspace" });
+  await expect(sheet.getByRole("tab")).toHaveText(["Import", "Explore", "Relations", "Compare"]);
+  await expect(sheet.getByText("Logical relation candidates")).toHaveCount(0);
+  await expect(sheet.getByRole("button", { name: /Focus on a table/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(sheet.getByRole("button", { name: /Filter services/ })).toBeDisabled();
+  await page.getByLabel("Table", { exact: true }).selectOption("users");
+  await expect(sheet.locator(".ws-result")).toHaveText("Result: users alone; no references in this direction (1 of 2 tables)");
+  await sheet.getByRole("button", { name: /Connect two tables/ }).click();
+  await expect(page.getByLabel("Table", { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel("From table", { exact: true })).toBeVisible();
+  await expect(sheet.locator(".ws-result")).toContainText("no chain");
+  await sheet.getByRole("tab", { name: "Relations", exact: true }).click();
+  await expect(sheet.getByText("Logical relation candidates")).toBeVisible();
+  await sheet.getByRole("checkbox", { name: /orders.user_id/ }).check();
+  await sheet.getByRole("button", { name: "Add selected relations", exact: true }).click();
+  await sheet.getByRole("tab", { name: "Explore", exact: true }).click();
+  await expect(sheet.locator(".ws-result")).toHaveText("Result: users → orders (2 of 2 tables)");
+});
+
+test("fits the Explore task cards in a 375px viewport", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await open(page); await workspace(page, "Explore");
+  for (const card of await page.locator(".ws-task").all()) {
+    const box = (await card.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(375);
+  }
 });
 
 async function records(page: Page, keys: string[]): Promise<unknown[]> {

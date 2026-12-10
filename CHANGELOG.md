@@ -4,6 +4,16 @@ All notable changes to resin are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Before 1.0, a minor version may change
 the grammar; the parser then points old syntax at its new form.
 
+## [1.0.4] - 2026-12-10
+
+### Changed
+
+- Explore in the playground workspace is task-first: choose Focus on a table, Connect two tables or
+  Filter services, then set only that task's numbered options. A Result line says what the board
+  will show before you apply it, and Saved views sits in its own card.
+- Logical relation candidates, existing logical relations and the logical relation editor moved
+  from Explore to a new Relations tab (Import, Explore, Relations, Compare).
+
 ## [1.0.3] - 2026-12-10
 
 ### Fixed
