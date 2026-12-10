@@ -4,6 +4,22 @@ All notable changes to resin are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Before 1.0, a minor version may change
 the grammar; the parser then points old syntax at its new form.
 
+## [1.0.5] - 2026-12-10
+
+### Added
+
+- A Layout choice in the playground's View options: Right (the default) or Down, which runs
+  references top to bottom. It is saved with the document and carried in links as `layout: "down"`,
+  so a page that opens the playground can start with a vertical layout.
+
+### Changed
+
+- Selects in the playground show the same list with the amber check in Safari and other WebKit
+  views, which have no customizable select, instead of the system menu. Arrows, Enter and Esc work
+  in the list.
+- The playground's floating controls, sheets, toast and minimap are flat opaque cards, as the rest of
+  the whiteboard look, with no blur behind them.
+
 ## [1.0.4] - 2026-12-10
 
 ### Changed

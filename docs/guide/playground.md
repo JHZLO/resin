@@ -42,7 +42,7 @@ Clicking the same table name again keeps the panel open. Close it with its Close
 
 The wheel zooms around the pointer, dragging pans, and a double click fits the drawing to the screen.
 
-Dragging a table by its header moves it. Its connectors are drawn again between the sides of the two cards that face each other, and a service's area follows its tables. A moved table stays where you put it while you look; editing the document, or changing how it is drawn (All, Keys, Names, Services, audit tables, Angular or Curved, the parts of a row), lays the diagram out again.
+Dragging a table by its header moves it. Its connectors are drawn again between the sides of the two cards that face each other, and a service's area follows its tables. A moved table stays where you put it while you look; editing the document, or changing how it is drawn (All, Keys, Names, Services, audit tables, Angular or Curved, Right or Down, the parts of a row), lays the diagram out again.
 
 ## Finding a table
 
@@ -102,12 +102,13 @@ A link can carry two versions of a document, as the one in a [pull request comme
 | Services | Each service as one card with a row per table; shown when the document has services (see [Services](#services)) |
 | Audit tables | Draws `revinfo` and the `*_aud` tables instead of folding them into a tag |
 | Angular, Curved | Right-angled connectors, or S-bends |
+| Layout: Right, Down | References run left to right (the default), or top to bottom. In a link's state this is `layout: "down"`; leave it out for Right |
 | Parts | A sample row of a card: press a part (key labels, tags, descriptions, types, NULL) to leave it out of the cards or bring it back. The column's name always stays, and the side panel still lists everything |
 | Grid | The dot grid |
 
 ## Sharing and exporting
 
-Copy link puts the document, column visibility, audit setting, connector style, the parts of a row left out, related view, one service's view, path, service filter and comparison base in the address. Theme, grid, zoom and panel size remain local browser preferences. A link with an unchanged document can still apply different view options.
+Copy link puts the document, column visibility, audit setting, connector style, layout direction, the parts of a row left out, related view, one service's view, path, service filter and comparison base in the address. Theme, grid, zoom and panel size remain local browser preferences. A link with an unchanged document can still apply different view options.
 
 Copy reading link in Documents opens with the source editor hidden. Recipients can explore the diagram and use Edit a copy to work on their own local document. The link contains the source, and anyone with the link can read it.
 

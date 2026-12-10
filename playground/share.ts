@@ -13,6 +13,8 @@ export interface SharedState {
   edges: "angular" | "curved";
   /** Room between cards. Optional, so older links open as comfy */
   room?: "snug" | "tight";
+  /** Which way references run: left to right, or "down" for top to bottom. Optional, so older links open as right */
+  layout?: "down";
   /** Parts of the rows left out of the cards. Optional, so older links open with every part */
   hide?: readonly CardPart[];
   /** Only this table and the tables within `steps` references of it, or null for every table */
@@ -39,6 +41,7 @@ export function readState(value: unknown): SharedState | null {
     audit: input.audit === "expand" ? "expand" : "collapse",
     edges: input.edges === "curved" ? "curved" : "angular",
     ...(input.room === "snug" || input.room === "tight" ? { room: input.room } : {}),
+    ...(input.layout === "down" ? { layout: "down" as const } : {}),
     ...(Array.isArray(input.hide) ? { hide: CARD_PARTS.filter((p) => (input.hide as unknown[]).includes(p)) } : {}),
     related: related && typeof related.table === "string" ? { table: related.table, steps: related.steps === 2 ? 2 : 1 } : null,
     ...(typeof input.service === "string" && !related ? { service: input.service } : {}),

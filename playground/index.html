@@ -531,8 +531,6 @@ body.is-resizing { cursor: col-resize; user-select: none; }
   border: 1px solid var(--rule);
   border-radius: 8px;
   background: color-mix(in srgb, var(--panel) 78%, transparent);
-  -webkit-backdrop-filter: blur(14px) saturate(1.4);
-  backdrop-filter: blur(14px) saturate(1.4);
   box-shadow: var(--shadow);
 }
 .float.view { left: 12px; top: 12px; }
@@ -697,7 +695,7 @@ body.is-resizing { cursor: col-resize; user-select: none; }
 .layout-status span { flex: 1; }
 #view-summary { flex-shrink: 0; font-size: 12px; }
 /* The view filter floats under the header like the related tables pill, never under the header itself */
-#view-summary:not([hidden]) { position: absolute; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 64px); translate: -50% 0; z-index: 7; display: flex; align-items: center; gap: 10px; width: max-content; max-width: calc(100% - 24px); height: 36px; padding: 3px 3px 3px 14px; border: 1px solid var(--g-hair); border-radius: 999px; background: var(--g-glass); backdrop-filter: blur(20px) saturate(1.4); -webkit-backdrop-filter: blur(20px) saturate(1.4); box-shadow: 0 10px 30px rgba(0,0,0,.28); color: var(--g-t2); }
+#view-summary:not([hidden]) { position: absolute; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 64px); translate: -50% 0; z-index: 7; display: flex; align-items: center; gap: 10px; width: max-content; max-width: calc(100% - 24px); height: 36px; padding: 3px 3px 3px 14px; border: 1px solid var(--g-hair); border-radius: 999px; background: var(--g-glass); box-shadow: 0 10px 30px rgba(0,0,0,.28); color: var(--g-t2); }
 #view-summary #view-reset { height: 28px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--g-hair); color: var(--g-text); }
 .panel:has(.float.related:not([hidden])) #view-summary { top: calc(env(safe-area-inset-top, 0px) + 108px); }
 @media (max-width: 600px) {
@@ -715,7 +713,7 @@ body.is-resizing { cursor: col-resize; user-select: none; }
    on the left and the details a floating panel on the right (or centered) ---- */
 body { display: block; overflow: hidden; }
 .bar { position: fixed; inset: 0 0 auto 0; z-index: 8; min-height: 0; padding: calc(env(safe-area-inset-top, 0px) + 12px) 12px 0; border: 0; background: none; pointer-events: none; align-items: flex-start; }
-.corner { pointer-events: auto; display: inline-flex; align-items: center; gap: 4px; padding: 5px; border: 1px solid var(--rule); border-radius: 14px; background: color-mix(in srgb, var(--panel) 86%, transparent); backdrop-filter: blur(14px) saturate(1.3); -webkit-backdrop-filter: blur(14px) saturate(1.3); box-shadow: var(--shadow); }
+.corner { pointer-events: auto; display: inline-flex; align-items: center; gap: 4px; padding: 5px; border: 1px solid var(--rule); border-radius: 14px; background: color-mix(in srgb, var(--panel) 86%, transparent); box-shadow: var(--shadow); }
 .corner-left { padding-left: 12px; gap: 10px; }
 .bar-left { display: inline-flex; align-items: center; gap: 6px; }
 .bar-left .stats { white-space: nowrap; }
@@ -747,7 +745,7 @@ body { display: block; overflow: hidden; }
 .docks .float { position: static; translate: none; }
 /* with the details docked at the right, the docks and the view options center in the canvas left of it */
 @media (min-width: 701px) { .panel.has-inspector:not(:has(.inspector.is-centered, .inspector.is-sql)) :is(.docks, .float.view.view-pop) { left: calc((100% - min(var(--ins-w, 640px), 100% - 24px) - 12px) / 2); } }
-.float.dock { height: 46px; padding: 0 6px; gap: 2px; border-radius: 16px; background: color-mix(in srgb, var(--panel) 86%, transparent); backdrop-filter: blur(14px) saturate(1.3); -webkit-backdrop-filter: blur(14px) saturate(1.3); }
+.float.dock { height: 46px; padding: 0 6px; gap: 2px; border-radius: 16px; background: color-mix(in srgb, var(--panel) 86%, transparent); }
 .float.dock button { height: 34px; border-radius: 10px; padding: 0 10px; gap: 7px; }
 .dock .find-btn { min-width: 0; border: 0; background: transparent; color: var(--muted); height: 34px; padding: 0 10px; }
 .dock .find-btn .find-label { display: none; }
@@ -784,12 +782,12 @@ body { display: block; overflow: hidden; }
 :root[data-theme="dark"] { --rz-fk: #7FB0F5; --rz-uk: #5CC98A; }
 .ins-body { padding: 4px 24px 28px; }
 /* ---- overhaul-v3 chrome: glass pills, a tabbed editor and the mockup's code colors */
-:root { --g-glass: rgba(255,255,255,.8); --g-hair: rgba(0,0,0,.07); --g-hair2: rgba(0,0,0,.12); --g-text: #18191b; --g-t2: #5d6167; --g-t3: #9a9ea4; --g-amber: #f2b33d; --g-ok: #46c37b; --g-warn: #e5a23a;
+:root { --g-glass: var(--panel); --g-hair: rgba(0,0,0,.07); --g-hair2: rgba(0,0,0,.12); --g-text: #18191b; --g-t2: #5d6167; --g-t3: #9a9ea4; --g-amber: #f2b33d; --g-ok: #46c37b; --g-warn: #e5a23a;
   --g-spring: linear(0,.009,.035 2.1%,.141 4.4%,.723 12.9%,.938 16.7%,1.017,1.077,1.121 24.4%,1.13,1.127 28.5%,1.093 33.3%,1.004 43.1%,.983 47.5%,.985 55.6%,1 66.7%,1.003 75%,1);
   --syn-kw: #8a3fc4; --syn-type: #2b6fd6; --syn-str: #4f8a3f; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --g-glass: rgba(24,26,29,.78); --g-hair: rgba(255,255,255,.07); --g-hair2: rgba(255,255,255,.12); --g-text: #ececee; --g-t2: #9a9fa6; --g-t3: #61666d; --syn-kw: #c48df0; --syn-type: #6aa5ff; --syn-str: #8fbf7f; } }
-:root[data-theme="dark"] { --g-glass: rgba(24,26,29,.78); --g-hair: rgba(255,255,255,.07); --g-hair2: rgba(255,255,255,.12); --g-text: #ececee; --g-t2: #9a9fa6; --g-t3: #61666d; --syn-kw: #c48df0; --syn-type: #6aa5ff; --syn-str: #8fbf7f; }
-:is(.corner, .pane-source, .float.dock, .isle-problems, .float.related, .float.view.view-pop) { background: var(--g-glass); backdrop-filter: blur(20px) saturate(1.4); -webkit-backdrop-filter: blur(20px) saturate(1.4); border: 1px solid var(--g-hair); box-shadow: 0 1px 0 rgba(255,255,255,.04) inset, 0 10px 30px rgba(0,0,0,.28); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --g-glass: var(--panel); --g-hair: rgba(255,255,255,.07); --g-hair2: rgba(255,255,255,.12); --g-text: #ececee; --g-t2: #9a9fa6; --g-t3: #61666d; --syn-kw: #c48df0; --syn-type: #6aa5ff; --syn-str: #8fbf7f; } }
+:root[data-theme="dark"] { --g-glass: var(--panel); --g-hair: rgba(255,255,255,.07); --g-hair2: rgba(255,255,255,.12); --g-text: #ececee; --g-t2: #9a9fa6; --g-t3: #61666d; --syn-kw: #c48df0; --syn-type: #6aa5ff; --syn-str: #8fbf7f; }
+:is(.corner, .pane-source, .float.dock, .isle-problems, .float.related, .float.view.view-pop) { background: var(--g-glass); border: 1px solid var(--g-hair); box-shadow: 0 1px 0 rgba(255,255,255,.04) inset, 0 10px 30px rgba(0,0,0,.28); }
 .bar { padding: calc(env(safe-area-inset-top, 0px) + 14px) 14px 0; justify-content: space-between; }
 .corner-group { display: flex; gap: 8px; pointer-events: none; }
 .corner { height: 38px; border-radius: 12px; gap: 2px; padding: 0 4px; }
@@ -845,7 +843,7 @@ body { display: block; overflow: hidden; }
   .bar { padding-left: 10px; padding-right: 10px; }
   .corner-group { gap: 6px; }
 }
-.toast { height: 38px; display: flex; align-items: center; padding: 0 16px; border-radius: 14px; background: var(--g-glass); color: var(--g-text); font-weight: 500; backdrop-filter: blur(20px) saturate(1.4); -webkit-backdrop-filter: blur(20px) saturate(1.4); border: 1px solid var(--g-hair); box-shadow: 0 10px 30px rgba(0,0,0,.28); z-index: 12; white-space: nowrap; }
+.toast { height: 38px; display: flex; align-items: center; padding: 0 16px; border-radius: 14px; background: var(--g-glass); color: var(--g-text); font-weight: 500; border: 1px solid var(--g-hair); box-shadow: 0 10px 30px rgba(0,0,0,.28); z-index: 12; white-space: nowrap; }
 /* editor and docked panel both open: the docks stack and drop their labels to fit the gap between them */
 @media (min-width: 701px) { .work:not(.is-folded) .panel.has-inspector:not(:has(.inspector.is-centered, .inspector.is-sql)) .docks { flex-direction: column-reverse; gap: 8px; }
   .work:not(.is-folded) .panel.has-inspector:not(:has(.inspector.is-centered, .inspector.is-sql)) .docks :is(.find-label, .kbd, button > span) { display: none; } }
@@ -923,7 +921,7 @@ body { display: block; overflow: hidden; }
 .float.dock button:is([aria-expanded="true"], [aria-pressed="true"]) { color: var(--g-text); background: var(--g-hair2); }
 .float.dock button[aria-pressed="true"] { background: transparent !important; }
 /* Workspace: the same glass sheet, segmented tabs and amber as the rest of the board */
-.workspace.palette { width: min(680px, calc(100vw - 24px)); border: 1px solid var(--g-hair2); border-radius: 20px; background: var(--g-glass); backdrop-filter: blur(24px) saturate(1.4); -webkit-backdrop-filter: blur(24px) saturate(1.4); box-shadow: 0 30px 80px rgba(0,0,0,.45); color: var(--g-text); }
+.workspace.palette { width: min(680px, calc(100vw - 24px)); border: 1px solid var(--g-hair2); border-radius: 20px; background: var(--g-glass); box-shadow: 0 30px 80px rgba(0,0,0,.45); color: var(--g-text); }
 .workspace::backdrop { background: rgba(0,0,0,.45); opacity: 1; }
 .workspace .ins-bar { padding: 14px 12px 6px 22px; border: 0; background: transparent; }
 .workspace .ins-title { font: 650 16px var(--font-body); color: var(--g-text); letter-spacing: 0; }
@@ -1019,7 +1017,7 @@ body { display: block; overflow: hidden; }
 @keyframes workspace-in { from { opacity: 0; transform: translateY(12px) scale(.97); } }
 @media (prefers-reduced-motion: no-preference) { .workspace[open] { animation: workspace-in .5s var(--g-spring); } }
 /* Every select on the page: one glass list with an amber check, the same in every panel.
-   Browsers without customizable select keep their native list and only get the field style. */
+   Browsers without customizable select get the same list from select-list.ts. */
 :is(.workspace, .inspector, .picker) select { cursor: pointer; }
 @supports (appearance: base-select) {
   :is(.workspace, .inspector, .picker) select, :is(.workspace, .inspector, .picker) select::picker(select) { appearance: base-select; }
@@ -1027,7 +1025,7 @@ body { display: block; overflow: hidden; }
   :is(.workspace, .inspector, .picker) select::picker-icon { content: ""; width: 10px; height: 10px; margin-left: auto; background: currentColor; color: var(--g-t3); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center / contain no-repeat; transition: rotate .3s var(--g-spring); }
   :is(.workspace, .inspector, .picker) select:open::picker-icon { rotate: 180deg; color: var(--g-amber); }
   :is(.workspace, .inspector, .picker) select:open { border-color: var(--g-amber); }
-  ::picker(select) { margin-top: 6px; padding: 5px; min-width: anchor-size(width); max-height: 320px; border: 1px solid var(--g-hair2); border-radius: 12px; background: var(--g-glass); backdrop-filter: blur(24px) saturate(1.4); box-shadow: 0 18px 48px rgba(0,0,0,.45); color: var(--g-text); opacity: 1; scale: 1; transform-origin: top center; }
+  ::picker(select) { margin-top: 6px; padding: 5px; min-width: anchor-size(width); max-height: 320px; border: 1px solid var(--g-hair2); border-radius: 12px; background: var(--g-glass); box-shadow: 0 18px 48px rgba(0,0,0,.45); color: var(--g-text); opacity: 1; scale: 1; transform-origin: top center; }
   @media (prefers-reduced-motion: no-preference) {
     ::picker(select) { transition: opacity .15s ease, scale .35s var(--g-spring), overlay .35s allow-discrete, display .35s allow-discrete; }
     @starting-style { ::picker(select):popover-open { opacity: 0; scale: .94; } }
@@ -1037,17 +1035,28 @@ body { display: block; overflow: hidden; }
   :is(.workspace, .inspector, .picker) option::checkmark { content: ""; order: 1; width: 12px; height: 12px; margin-left: auto; background: var(--g-amber); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12 5 5 9-10'/%3E%3C/svg%3E") center / contain no-repeat; }
   :is(.workspace, .inspector, .picker) option:checked { color: var(--g-text); font-weight: 600; }
 }
+/* The same list where customizable select is missing (WebKit): select-list.ts draws it */
+.select-list :is(.workspace, .inspector) select { appearance: none; -webkit-appearance: none; padding-right: 30px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239a9ea4' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; background-size: 10px; }
+.select-list :is(.workspace, .inspector, .picker) select[aria-expanded="true"] { border-color: var(--g-amber); }
+.select-list-box { position: fixed; z-index: 100; margin: 0; padding: 5px; max-height: 320px; overflow: auto; border: 1px solid var(--g-hair2); border-radius: 12px; background: var(--g-glass); box-shadow: 0 18px 48px rgba(0,0,0,.45); color: var(--g-text); font: 13px var(--font-body); transform-origin: top center; }
+.select-list-box.is-above { transform-origin: bottom center; }
+@media (prefers-reduced-motion: no-preference) { .select-list-box { animation: select-list-in .35s var(--g-spring); } }
+@keyframes select-list-in { from { opacity: 0; scale: .94; } }
+.select-list-row { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 10px; border-radius: 8px; color: var(--g-t2); cursor: pointer; white-space: nowrap; }
+.select-list-row.is-active { background: var(--g-hair); color: var(--g-text); }
+.select-list-row[aria-selected="true"] { color: var(--g-text); font-weight: 600; }
+.select-list-row[aria-selected="true"]::after { content: ""; width: 12px; height: 12px; margin-left: auto; padding-left: 12px; background: var(--g-amber); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12 5 5 9-10'/%3E%3C/svg%3E") right center / 12px no-repeat; }
 :is(.corner, .float, .pane-source .pane-head, .workspace, .inspector) :focus-visible:not(.cm-content) { outline: 2px solid var(--g-amber); outline-offset: 1px; }
 /* zoom dock and minimap, as in overhaul-v3 */
 .float.zoom.dock button[id]:not(#zoom-level) { padding: 0; width: 38px; }
-.minimap { position: absolute; right: 14px; bottom: calc(env(safe-area-inset-bottom, 0px) + 80px); z-index: 6; width: 180px; height: 120px; border-radius: 14px; overflow: hidden; cursor: pointer; background: var(--g-glass); backdrop-filter: blur(20px) saturate(1.4); -webkit-backdrop-filter: blur(20px) saturate(1.4); border: 1px solid var(--g-hair); box-shadow: 0 10px 30px rgba(0,0,0,.28); touch-action: none; }
+.minimap { position: absolute; right: 14px; bottom: calc(env(safe-area-inset-bottom, 0px) + 80px); z-index: 6; width: 180px; height: 120px; border-radius: 14px; overflow: hidden; cursor: pointer; background: var(--g-glass); border: 1px solid var(--g-hair); box-shadow: 0 10px 30px rgba(0,0,0,.28); touch-action: none; }
 .minimap canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .minimap-view { position: absolute; border: 1.5px solid var(--g-amber); border-radius: 6px; background: color-mix(in srgb, var(--g-amber) 6%, transparent); pointer-events: none; }
 @media (prefers-reduced-motion: no-preference) { .minimap { transition: opacity .2s ease, transform .5s var(--g-spring); } @starting-style { .minimap { opacity: 0; transform: scale(.9) translateY(10px); } } }
 .panel.has-inspector:not(:has(.inspector.is-centered, .inspector.is-sql)) .minimap { display: none; }
 @media (max-width: 700px) { .minimap, #minimap-toggle, #full-toggle { display: none; } }
 /* SQL, as in overhaul-v3: a glass sheet above the docks with the databases and its actions in one row */
-.inspector.is-sql { top: auto !important; right: auto !important; left: 50% !important; bottom: calc(env(safe-area-inset-bottom, 0px) + 84px) !important; translate: -50% 0; width: min(760px, calc(100% - 48px)) !important; height: min(62vh, 600px) !important; max-height: none !important; border-radius: 18px !important; background: var(--g-glass); backdrop-filter: blur(20px) saturate(1.4); -webkit-backdrop-filter: blur(20px) saturate(1.4); border: 1px solid var(--g-hair) !important; box-shadow: 0 30px 80px rgba(0,0,0,.45) !important; }
+.inspector.is-sql { top: auto !important; right: auto !important; left: 50% !important; bottom: calc(env(safe-area-inset-bottom, 0px) + 84px) !important; translate: -50% 0; width: min(760px, calc(100% - 48px)) !important; height: min(62vh, 600px) !important; max-height: none !important; border-radius: 18px !important; background: var(--g-glass); border: 1px solid var(--g-hair) !important; box-shadow: 0 30px 80px rgba(0,0,0,.45) !important; }
 .inspector.is-sql .ins-resize, .inspector.is-sql #inspector-place { display: none; }
 .inspector.is-sql .ins-bar { gap: 4px; padding: 10px 10px 10px 18px; border-bottom: 1px solid var(--g-hair); background: transparent; }
 .inspector.is-sql .ins-label { font: 600 13px var(--font-body); letter-spacing: 0; text-transform: none; color: var(--g-text); }
@@ -1189,6 +1198,11 @@ body { display: block; overflow: hidden; }
           <span class="seg" role="group" aria-label="Lines">
             <button type="button" data-edges="curved" aria-pressed="false" title="Curved lines"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 7c9 0 9 10 18 10"/></svg><span class="label-long">Curved</span></button>
             <button type="button" data-edges="angular" aria-pressed="true" title="Right-angled lines"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h9v10h9"/></svg><span class="label-long">Angular</span></button>
+          </span>
+          <p class="vp-h">Layout</p>
+          <span class="seg" role="group" aria-label="Layout">
+            <button type="button" data-layout="right" aria-pressed="true" title="References run left to right">Right</button>
+            <button type="button" data-layout="down" aria-pressed="false" title="References run top to bottom">Down</button>
           </span>
           <p class="vp-h">Room</p>
           <span class="seg" role="group" aria-label="Room">

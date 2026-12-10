@@ -14,6 +14,9 @@ import { columnDetails, serviceDetails, sqlDetails, tableDetails } from "../view
 import { type PasteConverter, createEditor } from "./editor.ts";
 import { type SharedState, decode, encode } from "./share.ts";
 import { showStars } from "./stars.ts";
+import { installSelectList } from "./select-list.ts";
+
+installSelectList();
 import { Canvas, type MountedDrawing } from "../viewer/canvas.ts";
 import { MOVE_MS } from "../viewer/view.ts";
 
@@ -85,7 +88,7 @@ async function writeHash(): Promise<boolean> {
   const generation = ++hashGeneration;
   clearTimeout(hashTimer);
   try {
-    const hash = await encode({ code: state.code, columns: state.columns, audit: state.audit, edges: state.edges, ...(state.room ? { room: state.room } : {}), ...(state.hide?.length ? { hide: state.hide } : {}), related: state.related, service: state.service ?? null, base: state.base ?? null, view: state.view, reading: state.reading });
+    const hash = await encode({ code: state.code, columns: state.columns, audit: state.audit, edges: state.edges, ...(state.room ? { room: state.room } : {}), ...(state.layout ? { layout: state.layout } : {}), ...(state.hide?.length ? { hide: state.hide } : {}), related: state.related, service: state.service ?? null, base: state.base ?? null, view: state.view, reading: state.reading });
     if (generation !== hashGeneration) return false;
     if (location.hash !== hash) history.replaceState({ resinDocument: documents.activeInfo.id }, "", hash);
     return true;
@@ -749,7 +752,7 @@ async function render(): Promise<void> {
       save();
       scheduleHash();
     }
-    const key = JSON.stringify([result.modelKey, state.columns, state.audit, state.edges, state.room, state.hide, state.related, state.service, state.view, ink.look, ink.stage]);
+    const key = JSON.stringify([result.modelKey, state.columns, state.audit, state.edges, state.room, state.layout, state.hide, state.related, state.service, state.view, ink.look, ink.stage]);
     if (key === mountedKey) {
       layoutStatus(""); setStale(false);
       if (fitNext) { canvas.view.fit(); fitNext = false; }
@@ -765,6 +768,7 @@ async function render(): Promise<void> {
       ...ink,
       edges: state.edges,
       room: state.room,
+      direction: state.layout ?? "right",
       hide: state.hide,
       idPrefix: "pg-",
     });
@@ -827,6 +831,7 @@ function syncControls(): void {
   byId("inspector-related").setAttribute("aria-pressed", String(inspectedService ? state.service === inspectedService : state.related !== null && state.related.table === inspected));
   byId("grid-toggle").setAttribute("aria-pressed", String(state.grid));
   for (const b of document.querySelectorAll<HTMLButtonElement>("[data-edges]")) b.setAttribute("aria-pressed", String(b.dataset.edges === state.edges));
+  for (const b of document.querySelectorAll<HTMLButtonElement>("[data-layout]")) b.setAttribute("aria-pressed", String(b.dataset.layout === (state.layout ?? "right")));
   for (const b of document.querySelectorAll<HTMLButtonElement>("[data-room]")) b.setAttribute("aria-pressed", String(b.dataset.room === (state.room ?? "comfy")));
   const hidden = new Set(state.hide ?? []);
   for (const b of document.querySelectorAll<HTMLButtonElement>("[data-part]")) b.setAttribute("aria-pressed", String(!hidden.has(b.dataset.part as CardPart)));
@@ -1102,6 +1107,16 @@ for (const b of document.querySelectorAll<HTMLButtonElement>("[data-edges]"))
     scheduleHash();
     render();
   });
+for (const b of document.querySelectorAll<HTMLButtonElement>("[data-layout]"))
+  b.addEventListener("click", () => {
+    // The cards move to new places, so the view fits them again
+    state.layout = b.dataset.layout === "down" ? "down" : undefined;
+    fitNext = true;
+    syncControls();
+    save();
+    scheduleHash();
+    render();
+  });
 for (const b of document.querySelectorAll<HTMLButtonElement>("[data-room]"))
   b.addEventListener("click", () => {
     const room = b.dataset.room;
@@ -1250,7 +1265,7 @@ async function exportSvg(look: SvgLook): Promise<string | null> {
   const full = base ? diff(base, model).model : model;
   const shown = modelForView(full, snapshot);
   try {
-    const { svg } = await exporter.render(shown, { ...drawing(full, snapshot), audit: snapshot.audit, edges: snapshot.edges, room: snapshot.room, hide: snapshot.hide, look, standalone: true });
+    const { svg } = await exporter.render(shown, { ...drawing(full, snapshot), audit: snapshot.audit, edges: snapshot.edges, room: snapshot.room, direction: snapshot.layout ?? "right", hide: snapshot.hide, look, standalone: true });
     return svg + "\n";
   } catch {
     toast("Could not export the diagram. Please try again");

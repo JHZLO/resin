@@ -244,3 +244,40 @@ test("does not silently reopen a stale backup when migrated storage is blocked",
   await expect(recovered.locator("#save-status")).toHaveText("Saved locally");
   await recovered.close();
 });
+
+test("opens the same select list without the system menu and drives it from the keyboard", async ({ page }) => {
+  await open(page); await workspace(page, "Explore");
+  const table = page.getByLabel("Table", { exact: true });
+  const custom = await page.evaluate(() => CSS.supports("appearance", "base-select"));
+  test.skip(custom, "This browser draws the list itself");
+  await table.click();
+  const list = page.getByRole("listbox");
+  await expect(list.getByRole("option")).toHaveText(["users", "orders"]);
+  await expect(list.getByRole("option", { selected: true })).toHaveText("users");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(list).toHaveCount(0);
+  await expect(table).toHaveValue("orders");
+  await expect(page.locator(".ws-result")).toContainText("Result: orders");
+  await page.keyboard.press(" ");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("listbox")).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "Schema workspace" })).toBeVisible();
+  await table.click();
+  await page.getByRole("listbox").getByRole("option", { name: "users" }).click();
+  await expect(table).toHaveValue("users");
+});
+
+test("lays the diagram out top to bottom from a link and from the view options", async ({ page }) => {
+  const linked = { ...state, code: "table users {\n id bigint pk\n}\ntable orders {\n id bigint pk\n user_id bigint -> users\n}" };
+  const place = async () => page.evaluate(() => [...document.querySelectorAll<SVGGElement>("#content .rz-t")].map(t => { const r = t.getBoundingClientRect(); return { x: r.x, y: r.y }; }));
+  await page.goto(`/playground/${await encode({ ...linked, layout: "down" })}`);
+  await expect(page.locator("#content .rz-t")).toHaveCount(2);
+  let [a, b] = await place();
+  expect(Math.abs(a.y - b.y)).toBeGreaterThan(Math.abs(a.x - b.x));
+  await page.locator("#view-open, [aria-controls='view-pop']").first().click();
+  await expect(page.locator('[data-layout="down"]')).toHaveAttribute("aria-pressed", "true");
+  await page.locator('[data-layout="right"]').click();
+  await expect(page.locator('[data-layout="right"]')).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(async () => { [a, b] = await place(); return Math.abs(a.x - b.x) > Math.abs(a.y - b.y); }).toBe(true);
+});
