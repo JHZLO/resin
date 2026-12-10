@@ -116,10 +116,19 @@ describe("table and column details", () => {
     return;
   });
 
+  it("copies the table's name from the panel's header", () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    const panel = element(tableDetails(model(), "children", vi.fn(), vi.fn(), vi.fn()));
+    const button = descendants(panel).find((x) => x.className === "d-copy" && x.title === "Copy table name")!;
+    click(button);
+    expect(writeText).toHaveBeenLastCalledWith("children");
+  });
+
   it("copies a column's name from its row in the panel and from its popover", async () => {
     const writeText = vi.fn(() => Promise.resolve());
     vi.stubGlobal("navigator", { clipboard: { writeText } });
-    const copyIn = (el: ElementStub) => descendants(el).find((x) => x.className === "d-copy")!;
+    const copyIn = (el: ElementStub) => descendants(el).find((x) => x.className === "d-copy" && x.title === "Copy column name")!;
     const panel = element(tableDetails(model(), "orphans", vi.fn(), vi.fn(), vi.fn()) ?? tableDetails(model(), "children", vi.fn(), vi.fn(), vi.fn()));
     click(row(panel, "parent_id"));
     const button = copyIn(panel);

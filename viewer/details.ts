@@ -50,12 +50,12 @@ const ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-
 const COPY_ICON = `${ICON}<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>`;
 const DONE_ICON = `${ICON}<path d="M20 6 9 17l-5-5"/></svg>`;
 
-/** Copies a column's name, to paste into a query, and shows a check for a moment. In a row it copies
- *  without picking the column */
-function copyButton(text: string): HTMLButtonElement {
+/** Copies a column's or table's name, to paste into a query, and shows a check for a moment. In a row it
+ *  copies without picking the column */
+function copyButton(text: string, title = "Copy column name"): HTMLButtonElement {
   const b = h("button", "d-copy");
   b.type = "button";
-  b.title = "Copy column name";
+  b.title = title;
   b.setAttribute("aria-label", b.title);
   b.innerHTML = COPY_ICON;
   let reset: ReturnType<typeof setTimeout> | undefined;
@@ -426,7 +426,7 @@ export function tableDetails(model: Model, name: string, open: OpenTable, pick: 
     h(
       "header",
       "d-head",
-      h("h2", "d-name", t.name),
+      h("h2", "d-name", t.name, copyButton(t.name, "Copy table name")),
       tags.length ? h("span", "d-tags", ...tags.map((x) => h("span", "d-chip", x))) : null,
       t.description ? h("p", "d-desc", t.description) : null,
       t.service ? h("p", "d-meta", "In service ", link(t.service, openService), serviceDescription(model, t.service)) : null,
