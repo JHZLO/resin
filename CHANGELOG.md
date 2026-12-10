@@ -4,6 +4,15 @@ All notable changes to resin are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Before 1.0, a minor version may change
 the grammar; the parser then points old syntax at its new form.
 
+## [1.0.2] - 2026-12-10
+
+### Fixed
+
+- Opening SQL in the playground no longer moves or shrinks the docks: the SQL sheet sits above them,
+  so they stay centered with their labels.
+- The workspace sheet (Import, Explore, Compare) takes its height from the page, so it is no longer
+  cut short in embedded web views.
+
 ## [1.0.1] - 2026-12-09
 
 ### Fixed
