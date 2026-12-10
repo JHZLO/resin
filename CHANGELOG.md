@@ -4,6 +4,12 @@ All notable changes to resin are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Before 1.0, a minor version may change
 the grammar; the parser then points old syntax at its new form.
 
+## [1.0.8] - 2026-12-10
+
+### Fixed
+
+- Dragging the board in Safari and other WebKit views no longer selects every label on it.
+
 ## [1.0.7] - 2026-12-10
 
 ### Added
