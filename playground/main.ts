@@ -1225,7 +1225,14 @@ byId("full-toggle").addEventListener("click", () => {
   if (document.fullscreenElement) void document.exitFullscreen();
   else void document.documentElement.requestFullscreen?.();
 });
-document.addEventListener("fullscreenchange", () => byId("full-toggle").setAttribute("aria-pressed", String(Boolean(document.fullscreenElement))));
+document.addEventListener("fullscreenchange", () => {
+  const on = Boolean(document.fullscreenElement), btn = byId("full-toggle"), label = on ? "Exit full screen" : "Full screen";
+  btn.setAttribute("aria-pressed", String(on));
+  btn.setAttribute("aria-label", label);
+  btn.title = label;
+  // arrows out to enter, arrows in to leave
+  btn.querySelector("path")?.setAttribute("d", on ? "M4 14h6v6M20 10h-6V4M10 14l-6.5 6.5M14 10l6.5-6.5" : "M14 4h6v6M10 20H4v-6M20 4l-6.5 6.5M4 20l6.5-6.5");
+});
 /** Keyboard actions never animate: the change lands at once */
 function instantly(change: () => void): void {
   diagramPanel.classList.add("is-instant");

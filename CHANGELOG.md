@@ -4,6 +4,12 @@ All notable changes to resin are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Before 1.0, a minor version may change
 the grammar; the parser then points old syntax at its new form.
 
+## [1.0.9] - 2026-12-11
+
+### Changed
+
+- The playground's full screen button turns into an exit button, arrows pointing in, while the page is full screen.
+
 ## [1.0.8] - 2026-12-10
 
 ### Fixed
