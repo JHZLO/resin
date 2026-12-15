@@ -4,6 +4,12 @@ All notable changes to resin are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Before 1.0, a minor version may change
 the grammar; the parser then points old syntax at its new form.
 
+## [1.0.10] - 2026-12-15
+
+### Fixed
+
+- Table names no longer overlap in crowded relation maps. With more than six neighbors, the panel shows full names grouped by reference direction.
+
 ## [1.0.9] - 2026-12-11
 
 ### Changed

@@ -36,6 +36,8 @@ The playground runs the [lint rules](lint.md) on every change. The status bar un
 
 Click a table's name for a side panel that lists its columns, indexes and references as tables. Its left edge resizes it. Click a column, on the diagram or in the panel, for a small card with its details; its text can be selected and copied. A column that holds or receives a reference also highlights that reference. The copy button on the card, and on a column's row in the panel (on the row under the pointer and on the picked row), copies the column's name, and the one next to the table's name at the top of the panel copies the table's name.
 
+The panel draws arrows to show how nearby tables connect. When the map would have more than six neighbors, it groups full table names under **Refers to** (tables this table references) and **Used by** (tables that reference it). Click a name to open that table.
+
 A service's name, on its area or on its card in the Services view, opens the service in the side panel instead (see [Services](#services)).
 
 Clicking the same table name again keeps the panel open. Close it with its Close button or Esc. Selecting a column from the panel reveals it even when Keys or Names has hidden it. For a composite reference, selecting any member highlights the complete set of column pairs.
@@ -50,7 +52,7 @@ Find a table, in the diagram's header, or Ctrl or Cmd + K opens a search over th
 
 ## Related tables only
 
-Related only, in a table's side panel, draws just that table and the tables its references join it to, laid out again to fit. A pill at the top of the canvas names the table, says how many tables are with it and switches between 1 step (the tables it references and the ones referencing it) and 2 steps (their neighbors too). Show all, or Esc once the panel is closed, brings every table back.
+**Show only these on the board** in the side panel draws just that table and its neighbors, laid out again to fit. A pill at the top of the canvas names the table, says how many tables are with it and switches between 1 step (the tables it references and the ones referencing it) and 2 steps (their neighbors too). Show all, or Esc once the panel is closed, brings every table back.
 
 The related controls move below the view options when both groups cannot fit on one row. Long table names shorten with an ellipsis so the step controls and Show all remain visible on narrow screens.
 

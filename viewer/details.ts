@@ -144,11 +144,31 @@ function svgEl<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<strin
   return el;
 }
 
-/** The table in the middle with its neighbors around it. Each neighbor opens its own panel */
-function relationMap(name: string, left: string[], right: string[], open: OpenTable, related?: (name: string) => void): HTMLElement | null {
-  if (!left.length && !right.length) return null;
+/** Each neighbor opens its own panel. Keep the two directions separate even for mutual references. */
+function relationMap(name: string, outgoing: string[], incoming: string[], open: OpenTable, related?: (name: string) => void): HTMLElement | null {
+  if (!outgoing.length && !incoming.length) return null;
+  let only: HTMLButtonElement | null = null;
+  if (related) {
+    only = h("button", "d-link m-only", "Show only these on the board");
+    only.type = "button";
+    only.addEventListener("click", () => related(name));
+  }
+
+  // Beyond six neighbors the labels at the poles of the ellipse run into each other.
+  if (outgoing.length + incoming.length > 6) {
+    const group = (title: string, tables: string[]) => tables.length ? h(
+      "section", "d-section",
+      h("h3", null, title, " ", h("em", null, String(tables.length))),
+      h("div", "m-grid", ...tables.map(table => link(table, open))),
+    ) : null;
+    return h("div", "d-map",
+      h("div", "m-groups", group("Refers to", outgoing), group("Used by", incoming)),
+      only && h("div", "m-labels", only),
+    );
+  }
+
   // Neighbors sit on an ellipse around the table; the arrow points at the referenced side
-  const all = [...left.map((n) => ({ n, out: true })), ...right.map((n) => ({ n, out: false }))];
+  const all = [...outgoing.map((n) => ({ n, out: true })), ...incoming.map((n) => ({ n, out: false }))];
   const label = (n: string) => (n.length > 18 ? `${n.slice(0, 17)}…` : n);
   const width = (n: string) => Math.max(64, label(n).length * 7.2 + 26);
   const H_NODE = 28;
@@ -189,12 +209,6 @@ function relationMap(name: string, left: string[], right: string[], open: OpenTa
     nodes.append(g);
   });
   svg.append(lines, nodes, svgEl("rect", { class: "m-self", x: cx - self.w / 2, y: cy - self.h / 2, width: self.w, height: self.h, rx: 10 }), svgEl("text", { class: "m-self-name", x: cx, y: cy + 5 }, label(name)));
-  let only: HTMLButtonElement | null = null;
-  if (related) {
-    only = h("button", "d-link m-only", "Show only these on the board");
-    only.type = "button";
-    only.addEventListener("click", () => related(name));
-  }
   return h("div", "d-map", svg, h("div", "m-labels", h("span", null, "Arrows point to the referenced table"), only));
 }
 

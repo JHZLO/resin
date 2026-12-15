@@ -213,6 +213,34 @@ table shipments {
   await expect(page.locator("#inspector-body .c-facts")).toBeVisible();
 });
 
+test("keeps a busy table's neighbors readable and opens them by name", async ({ page }) => {
+  const children = Array.from({ length: 10 }, (_, i) => `order_fulfillment_history_region_${i}`);
+  const code = [schema, ...children.map(name => `table ${name} {\n id int pk\n order_id int -> orders index\n}`)].join("\n");
+  await page.goto(`/playground/${await encode(shared(code))}`, { waitUntil: "domcontentloaded" });
+  await page.locator('.rz-t[data-t="orders"] .rz-head').click();
+  const map = page.locator("#inspector-body .d-map");
+  const names = map.locator(".m-grid button");
+  await expect(map.getByRole("heading")).toHaveText(["Refers to 1", "Used by 11"]);
+  await expect(names).toHaveText(["users", "lines", ...children]);
+  await map.locator(".m-only").click();
+  await expect(page.locator("#content .rz-t")).toHaveCount(13);
+  for (const width of [1440, 375]) {
+    await page.setViewportSize({ width, height: 850 });
+    await expect(names).toHaveCount(12);
+    expect(await names.evaluateAll(nodes => {
+      const boxes = nodes.map(node => node.getBoundingClientRect());
+      return nodes.every((node, i) => {
+        const a = boxes[i];
+        const fits = node.scrollWidth <= node.clientWidth && node.scrollHeight <= node.clientHeight;
+        return fits && boxes.slice(i + 1).every(b => b.left >= a.right || b.right <= a.left || b.top >= a.bottom || b.bottom <= a.top);
+      });
+    })).toBe(true);
+  }
+  await names.last().press("Enter");
+  await expect(page.locator("#inspector-title")).toHaveText(children.at(-1)!);
+  await expect(map.locator(".m-svg")).toBeVisible();
+});
+
 test("follows key references and switches the related neighborhood", async ({ page }) => {
   await open(page);
   await page.locator('.rz-t[data-t="users"] .rz-head').click();

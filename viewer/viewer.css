@@ -155,6 +155,13 @@
 .rz-details .d-table { --ease: cubic-bezier(0.23, 1, 0.32, 1); }
 .rz-details .d-table .d-head { border-bottom: 0; padding-bottom: 10px; }
 .rz-details .d-map { margin: 4px 0 10px; padding: 14px 14px 10px; border-radius: 14px; background: var(--rz-active-line); border: 1px solid color-mix(in srgb, var(--rz-rule) 70%, transparent); }
+.rz-details .m-groups { max-height: min(40vh, 300px); overflow: auto; scroll-padding-top: 28px; margin: -3px; padding: 0 3px 3px; }
+.rz-details .m-groups .d-section:first-child { padding-top: 0; }
+.rz-details .m-groups h3 { position: sticky; top: 0; margin: 0; padding: 3px 0 6px; color: var(--rz-ink); background: linear-gradient(var(--rz-active-line) 0 0), var(--rz-panel); }
+.rz-details .m-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 216px), 1fr)); gap: 6px; }
+.rz-details .m-grid .d-link { min-height: 28px; padding: 5px 10px; border: 1px solid var(--rz-rule); border-radius: 8px; background: var(--rz-panel); color: var(--rz-ink); line-height: 16px; text-align: left; overflow-wrap: anywhere; text-decoration: none; transition: border-color 120ms ease; }
+@media (hover: hover) and (pointer: fine) { .rz-details .m-grid .d-link:hover { border-color: var(--rz-muted); } }
+.rz-details .m-groups + .m-labels { justify-content: flex-end; }
 .rz-details .m-svg { display: block; width: 100%; max-width: 520px; margin: 0 auto; height: auto; overflow: visible; }
 .rz-details .m-line { fill: none; stroke: var(--rz-faint); stroke-width: 1.2; }
 .rz-details .m-arrow { fill: none; stroke: var(--rz-faint); stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
