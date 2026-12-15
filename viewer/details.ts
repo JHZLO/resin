@@ -144,8 +144,153 @@ function svgEl<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<strin
   return el;
 }
 
-/** Each neighbor opens its own panel. Keep the two directions separate even for mutual references. */
-function relationMap(name: string, outgoing: string[], incoming: string[], open: OpenTable, related?: (name: string) => void): HTMLElement | null {
+/** Keep the current table still while its neighbors scroll. Only the arc between the two columns
+ *  needs coordinates. HTML handles wrapping, focus and scrolling even for very long identifiers. */
+function neighborList(name: string, refs: Relation[], open: OpenTable, only: HTMLButtonElement | null): HTMLElement {
+  const byTable = new Map<string, Relation[]>();
+  for (const r of refs) {
+    const other = r.child === name ? r.parent : r.child;
+    const links = byTable.get(other) ?? [];
+    links.push(r);
+    byTable.set(other, links);
+  }
+
+  const wrap = (text: string) => h("span", null, ...text.split(/(?<=_)/).flatMap(part => [part, h("wbr", null)]));
+  const search = h("input", "m-search");
+  search.type = "search";
+  search.placeholder = "Find a table or column";
+  search.setAttribute("aria-label", "Find a related table or column");
+  const count = h("span", "m-count");
+  count.setAttribute("role", "status");
+  const root = h("div", "m-root", wrap(name));
+  const arcs = svgEl("svg", { class: "m-arcs", "aria-hidden": "true" });
+  const list = h("div", "m-list");
+  const graph = h("div", "m-graph", root, arcs, list);
+  const details = h("div", "m-detail");
+  const empty = h("span", "m-empty", "No matching tables or columns");
+  const rows = [...byTable.keys()].sort().map(other => {
+    const links = byTable.get(other)!;
+    const first = links[0];
+    const fields = columnsOf(first, first.child === name ? "parent" : "child");
+    const more = links.length > 1 ? h("small", null, `×${links.length}`) : null;
+    const inspect = h("button", "m-inspect", wrap(other), h("span", "m-fields", wrap(fields.join(", "))), more);
+    inspect.type = "button";
+    inspect.title = "Pin or unpin this connection";
+    inspect.setAttribute("aria-pressed", "false");
+    const go = link(other, open);
+    go.classList.add("m-open");
+    go.setAttribute("aria-label", go.title);
+    go.innerHTML = `${ICON}<path d="m9 6 6 6-6 6"/></svg>`;
+    const row = h("div", "m-entry", inspect, go);
+    const terms = [other, ...links.flatMap(r => [...columnsOf(r, "child"), ...columnsOf(r, "parent")])];
+    const incoming = links.some(r => r.parent === name), outgoing = links.some(r => r.child === name);
+    const arc = svgEl("g", {});
+    const line = svgEl("path", { class: links.every(r => r.kind === "logical") ? "m-line is-logical" : "m-line" });
+    const arrows = svgEl("path", { class: "m-arrow" });
+    arc.append(line, arrows);
+    arcs.append(arc);
+    list.append(row);
+    return { row, inspect, links, terms: terms.map(t => t.toLowerCase()), incoming, outgoing, arc, line, arrows };
+  });
+  type Neighbor = typeof rows[number];
+  let visible = rows;
+  let pinned: Neighbor | undefined;
+  let active: Neighbor | undefined;
+  function highlight(next: Neighbor | undefined) {
+    if (active === next) return;
+    active?.row.classList.remove("is-on");
+    active?.arc.classList.remove("is-on");
+    active = next;
+    next?.row.classList.add("is-on");
+    next?.arc.classList.add("is-on");
+    details.replaceChildren();
+    for (const r of next?.links ?? []) {
+      const side = (table: string, cols: string[]) => h("span", table === name ? "is-root" : null, wrap(table), h("span", "m-fields", wrap(cols.join(", "))));
+      details.append(h("div", "m-pair", side(r.child, columnsOf(r, "child")),
+        h("span", "m-kind", r.kind === "physical" ? "FK" : "Logical", h("span", null, "⟶")),
+        side(r.parent, columnsOf(r, "parent"))));
+    }
+    details.scrollTop = 0;
+  }
+  function pin(next: Neighbor | undefined) {
+    pinned?.inspect.setAttribute("aria-pressed", "false");
+    pinned = next;
+    pinned?.inspect.setAttribute("aria-pressed", "true");
+    highlight(pinned ?? visible[0]);
+  }
+  for (const item of rows) {
+    item.row.addEventListener("pointerenter", e => { if (!pinned && e.pointerType === "mouse") highlight(item); });
+    item.row.addEventListener("focusin", () => { if (!pinned) highlight(item); });
+    item.inspect.addEventListener("click", () => pin(pinned === item ? undefined : item));
+  }
+
+  function draw() {
+    const box = arcs.getBoundingClientRect();
+    if (!box.height) return;
+    const anchor = root.getBoundingClientRect();
+    const x = 4, right = box.width - 4, bend = box.width * 0.32;
+    const viewport = list.getBoundingClientRect();
+    const centers = visible.map(item => {
+      const rect = item.row.getBoundingClientRect();
+      return rect.top + rect.height / 2;
+    });
+    let first: Neighbor | undefined;
+    let activeInView = false;
+    for (const [i, item] of visible.entries()) {
+      if (centers[i] < viewport.top || centers[i] > viewport.bottom) {
+        item.arc.style.display = "none";
+        continue;
+      }
+      first ??= item;
+      if (item === active) activeInView = true;
+      const y = centers[i] - box.top;
+      item.arc.style.display = "";
+      const start = box.height / 2 + (y / box.height - 0.5) * (anchor.height - 12);
+      item.line.setAttribute("d", `M${x} ${start} C${x + bend} ${start} ${right - bend} ${y} ${right} ${y}`);
+      item.arrows.setAttribute("d", (item.incoming ? `M${x + 5} ${start - 3}l-5 3 5 3` : "") +
+        (item.outgoing ? `M${right - 5} ${y - 3}l5 3-5 3` : ""));
+    }
+    if (!pinned && !activeInView && first) highlight(first);
+  }
+  function filter() {
+    const term = search.value.trim().toLowerCase();
+    visible = rows.filter(item => {
+      const match = item.terms.some(t => t.includes(term));
+      item.row.hidden = !match;
+      if (!match) item.arc.style.display = "none";
+      return match;
+    });
+    count.textContent = term ? `${visible.length} / ${rows.length}` : `${rows.length} tables`;
+    graph.hidden = details.hidden = !visible.length;
+    empty.hidden = !!visible.length;
+    list.scrollTop = 0;
+    pin(undefined);
+    draw();
+  }
+  search.addEventListener("input", filter);
+  search.addEventListener("keydown", e => {
+    if (e.key === "Escape" && search.value) {
+      e.preventDefault();
+      e.stopPropagation();
+      search.value = "";
+      filter();
+    }
+    if (e.key === "Enter" && !e.isComposing) visible[0]?.inspect.focus();
+  });
+  list.addEventListener("scroll", draw);
+  const observer = new ResizeObserver(draw);
+  observer.observe(graph);
+  observer.observe(root);
+  observer.observe(list);
+  filter();
+  const legend = refs.some(r => r.kind === "logical") ? "Dashed lines show logical references" : "Arrows point to the referenced table";
+  return h("div", "d-map m-branch", h("div", "m-tools", count, search), graph, empty,
+    h("div", "m-labels", h("span", null, legend), only), details);
+}
+
+function relationMap(name: string, refs: Relation[], open: OpenTable, related?: (name: string) => void): HTMLElement | null {
+  const outgoing = [...new Set(refs.filter(r => r.child === name).map(r => r.parent))];
+  const incoming = [...new Set(refs.filter(r => r.parent === name).map(r => r.child))];
   if (!outgoing.length && !incoming.length) return null;
   let only: HTMLButtonElement | null = null;
   if (related) {
@@ -155,17 +300,7 @@ function relationMap(name: string, outgoing: string[], incoming: string[], open:
   }
 
   // Beyond six neighbors the labels at the poles of the ellipse run into each other.
-  if (outgoing.length + incoming.length > 6) {
-    const group = (title: string, tables: string[]) => tables.length ? h(
-      "section", "d-section",
-      h("h3", null, title, " ", h("em", null, String(tables.length))),
-      h("div", "m-grid", ...tables.map(table => link(table, open))),
-    ) : null;
-    return h("div", "d-map",
-      h("div", "m-groups", group("Refers to", outgoing), group("Used by", incoming)),
-      only && h("div", "m-labels", only),
-    );
-  }
+  if (outgoing.length + incoming.length > 6) return neighborList(name, refs, open, only);
 
   // Neighbors sit on an ellipse around the table; the arrow points at the referenced side
   const all = [...outgoing.map((n) => ({ n, out: true })), ...incoming.map((n) => ({ n, out: false }))];
@@ -445,7 +580,7 @@ export function tableDetails(model: Model, name: string, open: OpenTable, pick: 
       t.description ? h("p", "d-desc", t.description) : null,
       t.service ? h("p", "d-meta", "In service ", link(t.service, openService), serviceDescription(model, t.service)) : null,
     ),
-    relationMap(name, [...new Set(outgoing.map((r) => r.parent))].filter((n) => n !== name), [...new Set(incoming.map((r) => r.child))].filter((n) => n !== name), open, options.related),
+    relationMap(name, [...outgoing, ...incoming].filter(r => r.child !== r.parent), open, options.related),
     bar,
     body,
   );

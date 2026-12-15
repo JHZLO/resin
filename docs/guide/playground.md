@@ -36,7 +36,9 @@ The playground runs the [lint rules](lint.md) on every change. The status bar un
 
 Click a table's name for a side panel that lists its columns, indexes and references as tables. Its left edge resizes it. Click a column, on the diagram or in the panel, for a small card with its details; its text can be selected and copied. A column that holds or receives a reference also highlights that reference. The copy button on the card, and on a column's row in the panel (on the row under the pointer and on the picked row), copies the column's name, and the one next to the table's name at the top of the panel copies the table's name.
 
-The panel draws arrows to show how nearby tables connect. When the map would have more than six neighbors, it groups full table names under **Refers to** (tables this table references) and **Used by** (tables that reference it). Click a name to open that table.
+Arrows point to the referenced table. On a small map, click a neighbor to open it. When the map needs more than six positions, the current table stays on the left while you scroll through its neighbors on the right. Search by table name or by a column on either end of a reference.
+
+Hover over a row or focus it to see both ends of each reference below the map. Click the row to pin those details and click again to release them. The chevron on the right opens that table. A neighbor appears once even if several keys connect it. Arrows at both ends mean the tables reference each other. A dashed line means all references to that neighbor are logical.
 
 A service's name, on its area or on its card in the Services view, opens the service in the side panel instead (see [Services](#services)).
 

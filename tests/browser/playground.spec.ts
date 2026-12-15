@@ -219,9 +219,12 @@ test("keeps a busy table's neighbors readable and opens them by name", async ({ 
   await page.goto(`/playground/${await encode(shared(code))}`, { waitUntil: "domcontentloaded" });
   await page.locator('.rz-t[data-t="orders"] .rz-head').click();
   const map = page.locator("#inspector-body .d-map");
-  const names = map.locator(".m-grid button");
-  await expect(map.getByRole("heading")).toHaveText(["Refers to 1", "Used by 11"]);
-  await expect(names).toHaveText(["users", "lines", ...children]);
+  const names = map.locator(".m-entry");
+  await expect(map.locator(".m-root")).toHaveText("orders");
+  await expect(names.locator(".m-inspect > span:first-child")).toHaveText(["lines", ...children, "users"]);
+  await expect(names.first().locator(".m-fields")).toHaveText("order_id");
+  await expect(names.last().locator(".m-fields")).toHaveText("id");
+  await expect(map.locator(".m-arcs .m-line:visible").first()).toBeVisible();
   await map.locator(".m-only").click();
   await expect(page.locator("#content .rz-t")).toHaveCount(13);
   for (const width of [1440, 375]) {
@@ -236,9 +239,44 @@ test("keeps a busy table's neighbors readable and opens them by name", async ({ 
       });
     })).toBe(true);
   }
-  await names.last().press("Enter");
+  const root = map.locator(".m-root");
+  const before = await root.boundingBox();
+  await map.locator(".m-list").evaluate(el => { el.scrollTop = el.scrollHeight; });
+  await expect.poll(() => root.boundingBox()).toEqual(before);
+  await expect(map.locator(".m-arcs g").last()).toBeVisible();
+  await expect(map.locator(".m-entry.is-on")).toBeInViewport();
+  await map.getByRole("button", { name: `Show ${children.at(-1)}` }).press("Enter");
   await expect(page.locator("#inspector-title")).toHaveText(children.at(-1)!);
   await expect(map.locator(".m-svg")).toBeVisible();
+});
+
+test("filters and pins a neighbor with multiple keys and both reference directions", async ({ page }) => {
+  const code = [schema.replace("user_id int", "current_line_id int -> lines index\n  user_id int")
+    .replace("order_id int", "draft_id int ~> orders\n  order_id int"),
+    ...Array.from({ length: 6 }, (_, i) => `table events_${i} {\n id int pk\n owner_id int ~> orders\n}`)].join("\n");
+  await page.goto(`/playground/${await encode(shared(code))}`, { waitUntil: "domcontentloaded" });
+  await page.locator('.rz-t[data-t="orders"] .rz-head').click();
+  const map = page.locator("#inspector-body .d-map");
+  const search = map.getByRole("searchbox");
+  await expect(map.locator(".m-entry")).toHaveCount(8);
+  await expect(map.locator(".m-line.is-logical")).toHaveCount(6);
+  await search.fill("DRAFT_ID");
+  await expect(map.locator(".m-entry:visible")).toHaveCount(1);
+  await expect(map.locator(".m-pair")).toHaveCount(3);
+  await expect(map.locator(".m-detail")).toContainText("current_line_id");
+  await expect(map.locator(".m-detail")).toContainText("draft_id");
+  await expect(map.locator(".m-arcs .is-on .m-arrow")).toHaveAttribute("d", /M.*M/);
+  await search.fill("absent_table");
+  await expect(map.locator(".m-empty")).toBeVisible();
+  await search.press("Escape");
+  await expect(map.locator(".m-entry:visible")).toHaveCount(8);
+  const row = map.locator(".m-inspect").filter({ hasText: "lines" });
+  await row.click();
+  await map.locator(".m-inspect").first().hover();
+  await expect(row).toHaveAttribute("aria-pressed", "true");
+  await expect(map.locator(".m-pair")).toHaveCount(3);
+  await map.getByRole("button", { name: "Show lines" }).click();
+  await expect(page.locator("#inspector-title")).toHaveText("lines");
 });
 
 test("follows key references and switches the related neighborhood", async ({ page }) => {

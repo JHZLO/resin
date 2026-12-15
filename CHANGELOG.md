@@ -4,6 +4,12 @@ All notable changes to resin are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Before 1.0, a minor version may change
 the grammar; the parser then points old syntax at its new form.
 
+## [1.0.11] - 2026-12-15
+
+### Changed
+
+- Crowded relation maps keep the current table on the left and draw arrows to a scrollable list of neighbors. Search by table or column, pin a row to inspect its keys, or use its chevron to open the table.
+
 ## [1.0.10] - 2026-12-15
 
 ### Fixed
