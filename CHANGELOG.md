@@ -6,6 +6,8 @@ the grammar; the parser then points old syntax at its new form.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-24
+
 ### Added
 
 - Flowcharts, a second kind of document in a `.flow` file: shapes named by what they mean (`start`, `step`, `choice`, `store`, `end`), connections (`->`, and `~>` for what does not wait), services, and a `layout` block for positions and service areas set by hand. See [Flowcharts](https://jhzlo.github.io/resin/docs/flowcharts/).
