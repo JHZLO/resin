@@ -141,14 +141,24 @@ SQL DDL, at the end of the Export menu, shows the document as SQL in the side pa
 ### Drawing
 
 - **Add a shape**: drag it out of the dock, or click it there and then click the board. Double-click the board for a step.
-- **Connect**: hover over a shape and pull one of its four dots onto another shape. Pull it onto the empty board to make a new step there, or press the dot for the next step.
+- **Connect**: hover over a shape and pull one of its four dots onto another shape. Pull it onto the empty board to make a new step there, or press the dot for the next step. In a service that is selected, click the shape first: until then the edges of the service take the place of the dots.
 - **Write**: double-click a shape, or select it and press Enter. A connection takes a label the same way.
 - **Keep going**: with a shape selected, Tab adds the next step and lets you write it.
 - **Select several**: hold Shift and drag around them.
-- **Move to a service**: drop a shape on the service's area. To take it out, drag it well away from the rest of its service: the area lets go of it on the way.
 - **Change your mind**: press Esc while you drag, and everything goes back to where it was.
 
 The bar over a selection changes what is selected: the kind of a shape, the service it belongs to, or whether a connection is solid (`->`) or dashed (`~>`). The check and the cross make a connection a [good or a bad answer](flowcharts.md#good-and-bad-answers), in green or red. Press the same one again to take the color off. A connection that says yes or no has its color from the start. The check or the cross overrides it, and pressing that one again brings its own color back.
+
+### Services on the board
+
+Select shapes and choose New service in their bar to put an area around them. Click the area, anywhere between its shapes, to select it.
+
+- **Move it**: drag it, or press the arrow keys. Its shapes come along. With a finger, drag it by its name, or select it first; otherwise the board moves.
+- **Resize it**: drag an edge or a corner. It stops at its shapes, and a shape outside every service that it now covers comes in. Fit to its shapes, in its bar, makes it follow them again.
+- **Rename it**: double-click its name, or press Enter.
+- **Remove it**: its bar removes the area and keeps the shapes. Delete takes the shapes too. In a plan the shapes stay as they are, but the area loses its size.
+- **Put a shape in or take it out**: drop it on the area, or drag it off. An area you have not resized grows with a shape at first, and lets go of it once it is well away from the others.
+- **Put one on another**: the smaller area is on top, so you can still select it. The two stay services of their own.
 
 ### As is and to be
 
@@ -162,7 +172,7 @@ Share and Export keep the view you look at. The files menu has an example to sta
 
 ### Layout
 
-A new flowchart is laid out for you. The first time you drag a shape, the page writes a [`layout` block](flowcharts.md#layout) with the position of every shape, so the others stay where they are. Lay out again removes the block, with any comments in it, and the button next to it does the same in the other direction, left to right or top to bottom.
+A new flowchart is laid out for you. The first time you drag a shape or a service, the page writes a [`layout` block](flowcharts.md#layout) with the position of every shape, so the others stay where they are. Lay out again removes the block, with the sizes of services and any comments in it, and the button next to it does the same in the other direction, left to right or top to bottom.
 
 Undo and redo cover both sides: a drag on the board, a change of direction and a word in the text are steps in one history.
 
@@ -179,8 +189,8 @@ Share copies a link that carries the whole flowchart, and anyone with the link c
 | 1 to 5 | Take a start, step, choice, store or end; the next click places it |
 | Tab | Add the next step after the selected shape |
 | Enter | Write the text of what is selected |
-| Arrow keys | Move the selected shapes; with Shift, farther; with Alt, go to the next shape instead |
-| Delete or Backspace | Delete what is selected |
+| Arrow keys | Move the selected shapes or service; with Shift, farther; with Alt, go to the next shape instead |
+| Delete or Backspace | Delete what is selected, a service with its shapes |
 | Ctrl or Cmd + A | Select every shape |
 | Ctrl or Cmd + Z | Undo; with Shift, redo |
 | Esc | Stop what is under way, or clear the selection |

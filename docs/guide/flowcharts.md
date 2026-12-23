@@ -173,10 +173,34 @@ layout {
 
 You rarely write this block yourself: dragging a shape in the [playground](playground.md#flowcharts) writes it. It is the only part of a document that says how the flow looks, so moving a shape never changes a line that says what the flow does.
 
-- A shape without a position goes next to the shape that leads to it, on free ground.
+- A shape without a position goes next to the shape that leads to it, on free ground. The first shape of a service whose area has a size goes into that area.
 - Connectors find their way around the shapes, wherever those are.
 - With a layout, the direction only decides on which side a shape without a position goes and which sides the connectors prefer.
-- Remove the block and resin lays the shapes out for you again. Nothing else depends on it.
+- Remove the block and resin lays the shapes out for you again. What the flow says stays the same.
+
+### The size of a service
+
+The area of a service is close around its shapes and follows them. To make it larger, give it a size: `service`, its name, where its top left corner is, then its width and its height.
+
+```flow example file=desk.flow "An area with room for what is still to come"
+service desk "Help desk" {
+  start  call   "Call comes in"
+  step   note   "Write it down"
+}
+end      done   "Call them back"
+
+call -> note
+note -> done
+
+layout {
+  service desk  -78,-66 432,204
+  call   0,0
+  note   204,0
+  done   456,0
+}
+```
+
+The area never cuts a shape off: where one of its shapes reaches past that size, it is drawn larger. With a size, a service is drawn even when it has no shape yet. In the playground you [drag its edges](playground.md#services-on-the-board) instead.
 
 ## As is and to be
 
@@ -206,8 +230,8 @@ A flow that is going to change can hold both of its versions: the way it works t
 
 - **A shape that changes** is written twice, once with `-` and once with `+`, under one name. The two may differ in what they say, in their kind and in their service. A connection that changes is written the same way.
 - **What leads to a removed shape** is gone with it, so `asked -> approve` above needs no mark.
-- **A service** has no mark. It is drawn in the versions that have a shape in it.
-- **A position** in the `layout` is for both versions, so what stays does not move.
+- **A service** has no mark. It is drawn in the versions that have a shape in it, and in both when it has no shape at all.
+- **A position** in the `layout` is for both versions, and so is the size of a service: what stays does not move.
 
 ### Four ways to draw it
 
@@ -280,9 +304,10 @@ checkout.flow:7:13: error: no shape is called `acepted`
 | `services cannot be nested` | Close the outer service before opening another |
 | `` `a -> b` is in neither version `` | One of its shapes is only as is and the other only to be. Connect it to a shape of its own version |
 | `a service has no mark`, `` `layout` has no mark `` | Mark the shapes in it, or remove the mark |
-| ``a document has one `layout` ``, ``duplicate position for `x` `` | Keep one block, with one line per shape |
+| ``a document has one `layout` ``, ``duplicate position for `x` ``, ``duplicate size for `x` `` | Keep one block, with one line per shape and one per service |
+| ``the area of `x` has no size`` | Give it a width and a height above 0, or remove the line |
 
-Two warnings leave the drawing as it is: `the same connection is already there`, and ``no shape is called `x` `` for a line of the `layout`.
+Three warnings leave the drawing as it is: `the same connection is already there`, and, for a line of the `layout`, ``no shape is called `x` `` and ``no service is called `x` ``.
 
 ## Lint rules
 
@@ -341,8 +366,9 @@ kind       = "start" | "step" | "choice" | "store" | "end"
 connection = [ mark ] name ( "->" | "~>" ) name [ outcome ] [ STRING ]
 outcome    = "pass" | "fail"
 mark       = "-" | "+"
-layout     = "layout" "{" { NEWLINE | position } "}"
+layout     = "layout" "{" { NEWLINE | position | area } "}"
 position   = name NUMBER "," NUMBER
+area       = "service" name NUMBER "," NUMBER NUMBER "," NUMBER
 ```
 
 Names, strings and comments are those of the [schema language](grammar.md). The [flowchart specification](https://github.com/JHZLO/resin/blob/main/docs/SPEC-FLOW.md) in the repository is the definition.
