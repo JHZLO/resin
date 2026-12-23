@@ -9,7 +9,7 @@
 import type { FlowPoint, NodeKind } from "../../src/flow/index.ts";
 import { AREA, type Direction, labelWidth, snap } from "../../src/flow/geometry.ts";
 import { type FlowScene, type SceneArea, type SceneLine, type SceneShape, routeTo } from "../../src/flow/scene.ts";
-import { DASH, type FlowInk, areaMarkup, arrival, headPath, labelMarkup, linePath, outline, painted, shapeMarkup, strokes, titleMarkup } from "../../src/flow/svg.ts";
+import { DASH, type FlowInk, areaMarkup, arrival, headPath, labelMarkup, linePath, outline, painted, saidHue, shapeMarkup, strokes, titleMarkup } from "../../src/flow/svg.ts";
 import { SANS } from "../../src/svg.ts";
 import { PanZoom, placeGrid } from "../../viewer/view.ts";
 import { DRAW, LAYOUT_MS, LEAN, type Motion, POP, REROUTE_MS, SETTLE, Spring, chase, spring, still, tween } from "./motion.ts";
@@ -27,7 +27,7 @@ const INK: FlowInk = {
   wash: ["var(--fl-wash)", 1],
   edge: ["var(--fl-rim)", 1],
   board: ["var(--fl-stage)", 1],
-  change: { added: ["var(--fl-added)", 1], removed: ["var(--fl-removed)", 1], changed: ["var(--fl-changed)", 1] },
+  hues: { added: ["var(--fl-added)", 1], removed: ["var(--fl-removed)", 1], changed: ["var(--fl-changed)", 1], pass: ["var(--fl-added)", 1], fail: ["var(--fl-removed)", 1] },
   onChange: ["var(--fl-stage)", 1],
 };
 
@@ -295,7 +295,7 @@ export class Board {
     const keys = new Set(scene.lines.map((l) => l.key));
     for (const [key, v] of this.lines) if (!keys.has(key)) this.leave(this.lines, key, v.g);
     for (const line of scene.lines) this.showLine(line, now, animate);
-    if (scene.lines.some((l) => l.change)) for (const l of painted(scene.lines)) this.layers.lines.append(this.lines.get(l.key)!.g);
+    if (scene.lines.some((l) => l.hue)) for (const l of painted(scene.lines)) this.layers.lines.append(this.lines.get(l.key)!.g);
 
     const services = new Set(scene.areas.map((a) => a.name));
     for (const [name, v] of this.areas) if (!services.has(name)) this.leave(this.areas, name, v.g);
@@ -400,9 +400,11 @@ export class Board {
     }
     v.line = line;
     v.g.dataset.key = line.key;
-    v.label.innerHTML = labelMarkup(line);
-    if (line.change) v.g.dataset.change = line.change;
-    else delete v.g.dataset.change;
+    v.label.innerHTML = labelMarkup(line, INK);
+    for (const [el, hue] of [[v.g, line.hue], [v.label, saidHue(line)]] as const) {
+      if (hue) el.dataset.hue = hue;
+      else delete el.dataset.hue;
+    }
     v.g.classList.toggle("is-gone", line.gone);
     if (line.async) v.stroke.setAttribute("stroke-dasharray", DASH);
     else v.stroke.removeAttribute("stroke-dasharray");

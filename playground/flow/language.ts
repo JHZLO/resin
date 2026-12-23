@@ -7,6 +7,9 @@ import type { EditorLanguage } from "../editor.ts";
 
 const KEYWORDS = /^(?:service|layout|start|step|choice|store|end)(?=\s*[{`]|\s+[A-Za-z_])/;
 
+/** What stands before `pass` or `fail`: an arrow and the shape it leads to */
+const LED = /[-~]>\s*(?:`[^`]*`|\w+)\s*$/;
+
 const flow = StreamLanguage.define<{ first: boolean }>({
   name: "resin-flow",
   startState: () => ({ first: true }),
@@ -27,6 +30,7 @@ const flow = StreamLanguage.define<{ first: boolean }>({
       return "punctuation";
     }
     if (first && stream.match(KEYWORDS)) return "keyword";
+    if (LED.test(stream.string.slice(0, stream.pos)) && stream.match(/^(?:pass|fail)\b/)) return "keyword";
     if (stream.match(/^`[^`]*`?/) || stream.match(/^[A-Za-z_][A-Za-z0-9_]*/)) return "variableName";
     // A shape may follow the brace that opens a service on the same line
     if (stream.next() === "{") state.first = true;

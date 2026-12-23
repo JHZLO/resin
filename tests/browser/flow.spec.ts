@@ -273,6 +273,35 @@ test("changes a shape and a connection from the bar", async ({ page }) => {
   await expect.poll(() => code(page)).toMatch(/service payments \{\n {2}choice pay/);
 });
 
+test("colors a connection by what its answer means, and takes the color off again", async ({ page }) => {
+  await open(page, 'choice ok "In stock?"\nstep ship "Ship it"\nend sorry "Refund"\n\nok -> ship "yes"\nok -> sorry "no"\n');
+  // WebKit does not click text inside a drawing that is moved, so the pointer goes to where it is
+  const label = page.locator(".fl-label", { hasText: "yes" });
+  const at = await label.evaluate(el => { const box = el.getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; });
+  await page.mouse.click(at.x, at.y);
+  /** The colors of the two connectors, line and label: the one that says yes, then the other */
+  const paint = () => page.evaluate(() => ["yes", "no"].map(said => {
+    const label = [...document.querySelectorAll(".fl-label")].find(el => el.textContent === said)!;
+    return [getComputedStyle(label.parentElement!.querySelector(".fl-stroke")!).stroke, getComputedStyle(label).fill];
+  }));
+  const [, plain] = await paint();
+  const good = page.locator("#ctx").getByRole("button", { name: "Good answer" });
+  const bad = page.locator("#ctx").getByRole("button", { name: "Bad answer" });
+  await good.click();
+  await expect.poll(() => code(page)).toContain('ok -> ship pass "yes"\nok -> sorry "no"');
+  await expect(good).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(paint).toEqual([["rgb(26, 127, 55)", "rgb(26, 127, 55)"], plain]);
+  await bad.click();
+  await expect.poll(() => code(page)).toContain('ok -> ship fail "yes"');
+  await expect(good).toHaveAttribute("aria-pressed", "false");
+  await expect.poll(paint).toEqual([["rgb(180, 35, 24)", "rgb(180, 35, 24)"], plain]);
+  await bad.click();
+  await expect.poll(() => code(page)).toContain('ok -> ship "yes"');
+  await expect(bad).toHaveAttribute("aria-pressed", "false");
+  await page.keyboard.press("Escape");
+  await expect.poll(async () => (await paint())[0]).toEqual(plain);
+});
+
 const planned = 'start cart "Cart is ready"\n- step pay "Pay by invoice"\n+ step pay "Pay by card"\n- step wait "Wait for the money"\nend done "Receipt"\n\ncart -> pay\npay -> wait\nwait -> done\n+ pay -> done\n';
 const marks = async (page: Page) => (await code(page)).split("\n").filter(line => /^\s*[-+] /.test(line)).map(line => line.trim().replace(/\s+/g, " "));
 const seen = (page: Page) => page.evaluate(() => [...document.querySelectorAll<SVGElement>(".fl-node:not(.is-leaving)")].map(node => node.dataset.name).sort());

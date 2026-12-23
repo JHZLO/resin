@@ -1,7 +1,7 @@
 // The bar over what is selected: another kind of shape, its text, its service, or gone. It has only
 // what fits the selection, stands clear of the shape's dots, and keeps out of the way of the hand.
 
-import { NODE_KINDS, type NodeKind } from "../../src/flow/index.ts";
+import { NODE_KINDS, type NodeKind, type Outcome } from "../../src/flow/index.ts";
 import type { Board } from "./canvas.ts";
 import { ICONS, KIND_ICONS } from "./icons.ts";
 import { Pill } from "./pill.ts";
@@ -11,7 +11,7 @@ export const KIND_NAMES: Record<NodeKind, string> = { start: "Start", step: "Ste
 /** What the bar is about */
 export type Subject =
   | { is: "shapes"; count: number; /** Of the one shape selected */ kind: NodeKind | null; /** undefined: not all in one */ service: string | null | undefined; services: readonly { name: string; description: string | null }[]; note: string | null; back: Back }
-  | { is: "line"; async: boolean; back: Back };
+  | { is: "line"; async: boolean; outcome: Outcome | null; back: Back };
 
 /** What can be taken back to how it is: some of it ("changed"), or all of it because it is gone ("gone") */
 export type Back = "changed" | "gone" | null;
@@ -19,6 +19,8 @@ export type Back = "changed" | "gone" | null;
 export interface BarEvents {
   kind(kind: NodeKind): void;
   async(async: boolean): void;
+  /** null takes it off */
+  outcome(outcome: Outcome | null): void;
   write(): void;
   /** null takes the shapes out of their service, "" makes a new one */
   service(name: string | null): void;
@@ -61,7 +63,7 @@ export class Bar {
       const b = (e.target as Element).closest("button");
       this.press(b);
       // After a choice made with the pointer the keys are for the board again: Enter writes, Tab goes on
-      if (e.detail > 0 && b?.matches("[data-kind], [data-async]")) board.view.viewport.focus({ preventScroll: true });
+      if (e.detail > 0 && b?.matches("[data-kind], [data-async], [data-outcome]")) board.view.viewport.focus({ preventScroll: true });
     });
     this.menu.addEventListener("click", (e) => {
       const item = (e.target as Element).closest<HTMLElement>("[data-service]");
@@ -79,6 +81,7 @@ export class Bar {
     if (!b) return;
     if (b.dataset.kind) this.on.kind(b.dataset.kind as NodeKind);
     else if (b.dataset.async) this.on.async(b.dataset.async === "true");
+    else if (b.dataset.outcome) this.on.outcome(b.matches('[aria-pressed="true"]') ? null : (b.dataset.outcome as Outcome));
     else if (b.dataset.do === "write") this.on.write();
     else if (b.dataset.do === "remove") this.on.remove();
     else if (b.dataset.do === "restore") this.on.restore();
@@ -142,7 +145,7 @@ export class Bar {
       this.drawn = `${shape} ${gone}`;
       this.toggleMenu(false);
       const kinds = `<span class="pills" role="group" aria-label="Kind of shape">${NODE_KINDS.map((k) => button(`data-kind="${k}"`, KIND_NAMES[k], KIND_ICONS[k])).join("")}</span><span class="sep"></span>`;
-      const lines = `<span class="pills" role="group" aria-label="Kind of connection">${button('data-async="false"', "Waits for the next step", ICONS.solid)}${button('data-async="true"', "Does not wait", ICONS.dashed)}</span><span class="sep"></span>`;
+      const lines = `<span class="pills" role="group" aria-label="Kind of connection">${button('data-async="false"', "Waits for the next step", ICONS.solid)}${button('data-async="true"', "Does not wait", ICONS.dashed)}</span><span class="sep"></span>${button('data-outcome="pass"', "Good answer", ICONS.pass)}${button('data-outcome="fail"', "Bad answer", ICONS.fail)}<span class="sep"></span>`;
       const write = button('data-do="write"', shape === "line" ? "Label (Enter)" : "Text (Enter)", ICONS.text);
       const service = button('data-do="service" aria-haspopup="menu" aria-expanded="false"', "Service", ICONS.service, `<span class="ctx-service"></span>${ICONS.chevron}`);
       const restore = button('data-do="restore"', "Back to as is", ICONS.restore, gone ? "Restore" : "");
@@ -159,6 +162,7 @@ export class Bar {
     this.inner.querySelector<HTMLElement>('[data-do="restore"]')!.hidden = !subject.back;
     const on = subject.is === "line" ? `[data-async="${subject.async}"]` : `[data-kind="${subject.kind}"]`;
     for (const b of this.inner.querySelectorAll<HTMLElement>("[data-kind], [data-async]")) b.setAttribute("aria-pressed", String(b.matches(on)));
+    if (subject.is === "line") for (const b of this.inner.querySelectorAll<HTMLElement>("[data-outcome]")) b.setAttribute("aria-pressed", String(b.dataset.outcome === subject.outcome));
     const note = subject.is === "shapes" ? subject.note : null;
     this.note.hidden = !note;
     this.note.textContent = note ?? "";

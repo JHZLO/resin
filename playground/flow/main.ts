@@ -9,7 +9,7 @@ import { EditorView } from "@codemirror/view";
 import checkout from "../../examples/checkout.flow";
 import refund from "../../examples/refund.flow";
 import type { Diagnostic } from "../../src/diagnostics.ts";
-import { addShape, changesBetween, clearLayout, connect, freeServiceName, keepVersion, moveToService, nameFrom, place, reconnect, remove, renameService, renameShape, restore, setAsync, setConnectionLabel, setKind, setLabel } from "../../src/flow/edit.ts";
+import { addShape, changesBetween, clearLayout, connect, freeServiceName, keepVersion, moveToService, nameFrom, place, reconnect, remove, renameService, renameShape, restore, setAsync, setConnectionLabel, setKind, setLabel, setOutcome } from "../../src/flow/edit.ts";
 import { STEP, beside, layoutFlow, placeFlow } from "../../src/flow/geometry.ts";
 import { type CompileFlowResult, type Direction, type FlowLink, type FlowModel, type FlowNode, type FlowPoint, type FlowVersion, type FlowView, NODE_KINDS, type NodeKind, compileFlow, diffFlowMarkdown, flowVersion, lintFlow } from "../../src/flow/index.ts";
 import { AS_IS, type FlowScene, flowScene, lineKeys, ownName, viewScene } from "../../src/flow/scene.ts";
@@ -526,6 +526,10 @@ const bar = new Bar(byId("ctx"), board, {
     const { line } = board.selection;
     if (line) apply(setAsync(source(), indexOf(line), async, tracked()));
   },
+  outcome(outcome) {
+    const { line } = board.selection;
+    if (line) apply(setOutcome(source(), indexOf(line), outcome, tracked()));
+  },
   write: () => writeSelected(),
   service(choice) {
     const names = [...board.selection.shapes];
@@ -567,7 +571,7 @@ function syncBar(): void {
   const picked = [...shapes].flatMap((n) => shapeOf(n) ?? []);
   if (line) {
     const l = board.scene.lines.find((x) => x.key === line);
-    return bar.show(l ? { is: "line", async: l.async, back: backOf([l.change]) } : null);
+    return bar.show(l ? { is: "line", async: l.async, outcome: l.outcome, back: backOf([l.change]) } : null);
   }
   if (!picked.length) return bar.show(null);
   const services = new Set(picked.map((s) => s.service));

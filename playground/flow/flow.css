@@ -190,11 +190,12 @@ p { margin: 0; }
 .fl-node.is-writing .fl-text, .fl-line.is-writing .fl-label, .fl-service.is-writing .fl-area-name { visibility: hidden; }
 .fl-flag { fill: var(--g-warn); stroke: var(--fl-stage); stroke-width: 2; animation: fade .2s ease; }
 
-/* what differs between as is and to be: a connector takes its color as its own, a badge lands on its corner */
-[data-change="added"] { --fl-hue: var(--fl-added); }
-[data-change="removed"] { --fl-hue: var(--fl-removed); }
-[data-change="changed"] { --fl-hue: var(--fl-changed); }
-.fl-line[data-change] { --fl-line: var(--fl-hue); }
+/* what differs between as is and to be, and what an answer means: a connector takes the color as its own.
+   The badge of a shape that differs lands on its corner */
+:is([data-change="added"], [data-hue="added"], [data-hue="pass"]) { --fl-hue: var(--fl-added); }
+:is([data-change="removed"], [data-hue="removed"], [data-hue="fail"]) { --fl-hue: var(--fl-removed); }
+:is([data-change="changed"], [data-hue="changed"]) { --fl-hue: var(--fl-changed); }
+.fl-line[data-hue] { --fl-line: var(--fl-hue); }
 .fl-line.is-gone :is(.fl-stroke, .fl-head) { opacity: .6; }
 .is-marked .fl-badge > * { animation: land .3s var(--g-spring); }
 @keyframes land { from { opacity: 0; transform: scale(.5); } }
@@ -205,16 +206,19 @@ p { margin: 0; }
 .fl-hit { fill: none; stroke: transparent; stroke-width: calc(16px * var(--inv, 1)); pointer-events: stroke; }
 .fl-stroke { fill: none; stroke: var(--fl-line); stroke-width: 1.5; pointer-events: none; transition: stroke .14s ease; }
 .fl-head { fill: var(--fl-line); stroke: var(--fl-line); stroke-width: 1; stroke-linejoin: round; pointer-events: none; transition: fill .14s ease, stroke .14s ease; }
-.fl-label { fill: var(--fl-muted); stroke: var(--fl-stage); stroke-width: 4; stroke-linejoin: round; paint-order: stroke; }
+.fl-label { fill: var(--fl-muted); stroke: var(--fl-stage); stroke-width: 4; stroke-linejoin: round; paint-order: stroke; transition: fill .14s ease; }
+.fl-label[data-hue] { fill: var(--fl-hue); }
 @media (hover: hover) and (pointer: fine) { .viewport:not([data-gesture]) .fl-line:not(.is-selected):hover :is(.fl-stroke, .fl-head) { stroke: var(--fl-text); } .viewport:not([data-gesture]) .fl-line:not(.is-selected):hover .fl-head { fill: var(--fl-text); } }
 .fl-line.is-cued :is(.fl-stroke, .fl-head) { stroke: var(--fl-text); }
 .fl-line.is-cued .fl-head { fill: var(--fl-text); }
 .fl-line.is-selected :is(.fl-stroke, .fl-head) { stroke: var(--accent); }
 .fl-line.is-selected .fl-stroke { stroke-width: 2; }
 .fl-line.is-selected .fl-head { fill: var(--accent); }
-.is-plan .fl-line.is-selected :is(.fl-stroke, .fl-head) { stroke: var(--fl-hue, var(--fl-text)); }
-.is-plan .fl-line.is-selected .fl-head { fill: var(--fl-hue, var(--fl-text)); }
-.is-plan .fl-line.is-selected .fl-stroke { stroke-width: 2.8; }
+.is-plan .fl-line.is-selected :is(.fl-stroke, .fl-head) { stroke: var(--fl-text); }
+.is-plan .fl-line.is-selected .fl-head { fill: var(--fl-text); }
+.fl-line.is-selected[data-hue] :is(.fl-stroke, .fl-head) { stroke: var(--fl-hue); }
+.fl-line.is-selected[data-hue] .fl-head { fill: var(--fl-hue); }
+:is(.is-plan .fl-line, .fl-line[data-hue]).is-selected .fl-stroke { stroke-width: 2.8; }
 .fl-line.is-lifted { opacity: .25; }
 
 .fl-area { transition: stroke .14s ease, fill .14s ease; pointer-events: none; }
@@ -291,6 +295,9 @@ p { margin: 0; }
 .ctx-row button svg { width: 17px; height: 17px; flex: none; }
 .ctx-row button svg:last-child:not(:first-child) { width: 12px; height: 12px; margin-left: -2px; color: var(--g-t3); }
 .ctx-row button[aria-pressed="true"] { color: var(--g-text); }
+.ctx-row [data-outcome="pass"] { --hue: var(--fl-added); }
+.ctx-row [data-outcome="fail"] { --hue: var(--fl-removed); }
+.ctx-row [data-outcome][aria-pressed="true"], .ctx-row [data-outcome][aria-pressed="true"]:hover { background: color-mix(in srgb, var(--hue) 14%, transparent); color: var(--hue); }
 @media (hover: hover) and (pointer: fine) { .ctx-row button:hover { color: var(--g-text); } .ctx-row > button:hover { background: var(--g-hair); } }
 /* as is, to be: what the board shows of a flow with two versions */
 .views { position: absolute; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 64px); translate: -50% 0; z-index: 7; transition: opacity .15s ease, transform .2s var(--ease-out); }
