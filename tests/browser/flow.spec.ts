@@ -7,8 +7,8 @@ const flow = 'start cart "Cart is ready"\nstep pay "Pay"\nend done "Receipt"\n\n
 test.beforeEach(async ({ page }) => {
   await page.route(/https:\/\/(fonts\.(googleapis|gstatic)|api\.github)\.com\//, route => route.abort());
 });
-async function open(page: Page, source = flow) {
-  await page.goto(`/playground/flow/#flow:${await pack({ v: 1, title: "Orders", source, direction: "right" })}`);
+async function open(page: Page, source = flow, view?: string) {
+  await page.goto(`/playground/flow/#flow:${await pack({ v: 1, title: "Orders", source, direction: "right", view })}`);
   await expect(page.locator("#document-name")).toHaveText("Orders");
 }
 const shape = (page: Page, name: string) => page.locator(`.fl-node[data-name="${name}"] .fl-shape`);
@@ -273,6 +273,103 @@ test("changes a shape and a connection from the bar", async ({ page }) => {
   await expect.poll(() => code(page)).toMatch(/service payments \{\n {2}choice pay/);
 });
 
+const planned = 'start cart "Cart is ready"\n- step pay "Pay by invoice"\n+ step pay "Pay by card"\n- step wait "Wait for the money"\nend done "Receipt"\n\ncart -> pay\npay -> wait\nwait -> done\n+ pay -> done\n';
+const marks = async (page: Page) => (await code(page)).split("\n").filter(line => /^\s*[-+] /.test(line)).map(line => line.trim().replace(/\s+/g, " "));
+const seen = (page: Page) => page.evaluate(() => [...document.querySelectorAll<SVGElement>(".fl-node:not(.is-leaving)")].map(node => node.dataset.name).sort());
+
+test("marks what is edited in a plan and keeps the flow as it is", async ({ page }) => {
+  await open(page);
+  await page.getByRole("button", { name: "Plan a change: as is and to be" }).click();
+  await expect(page.locator('[data-view="changes"]')).toHaveAttribute("aria-pressed", "true");
+  const pay = await middle(page, "pay");
+  await page.mouse.dblclick(pay.x, pay.y);
+  await page.keyboard.type("Pay by card");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => marks(page)).toEqual(['- step pay "Pay"', '+ step pay "Pay by card"']);
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("Ship");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => marks(page)).toContain('+ step ship "Ship"');
+  await page.locator('.fl-node[data-name="done"]').click();
+  await page.keyboard.press("Delete");
+  await expect.poll(() => marks(page)).toContain('- end done "Receipt"');
+  await expect(page.locator('.fl-node[data-name="done"]')).toHaveAttribute("data-change", "removed");
+  const views = page.getByRole("toolbar", { name: "Versions" });
+  await views.getByRole("button", { name: "As is" }).click();
+  await expect.poll(() => seen(page)).toEqual(["cart", "done", "pay"]);
+  await expect(page.locator('.fl-node[data-name="pay"]')).toHaveText("Pay");
+  await views.getByRole("button", { name: "To be" }).click();
+  await expect.poll(() => seen(page)).toEqual(["cart", "pay", "ship"]);
+  await expect(page.locator('.fl-node[data-name="pay"]')).toHaveText("Pay by card");
+});
+
+test("shows the two versions next to each other, to be looked at", async ({ page }) => {
+  await open(page, planned, "both");
+  await expect(page.locator('[data-view="both"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".fl-node")).toHaveCount(7);
+  await expect(page.locator("#content")).toContainText("As is");
+  await expect(page.locator("#content")).toContainText("To be");
+  const before = await code(page);
+  const cart = await middle(page, "cart");
+  await drag(page, cart, { x: cart.x, y: cart.y + 120 });
+  await page.keyboard.press("Delete");
+  expect(await code(page)).toBe(before);
+  await expect(page.locator("#save-status")).toHaveText("Saved locally");
+  await page.reload();
+  await expect(page.locator('[data-view="both"]')).toHaveAttribute("aria-pressed", "true");
+});
+
+test("takes a change back, finishes the plan and undoes that", async ({ page }) => {
+  await open(page, planned);
+  await page.locator('.fl-node[data-name="pay"]').click();
+  await page.locator("#ctx").getByRole("button", { name: "Back to as is" }).click();
+  await expect.poll(() => marks(page)).toEqual(['- step wait "Wait for the money"', "+ pay -> done"]);
+  const plan = await code(page);
+  await page.getByRole("button", { name: "Finish the plan" }).click();
+  await page.getByRole("menuitem", { name: /^To be becomes the flow/ }).click();
+  await expect.poll(() => marks(page)).toEqual([]);
+  expect(await code(page)).not.toContain("wait");
+  await expect(page.locator("#views")).toBeHidden();
+  await page.locator("#toast").getByRole("button", { name: "Undo" }).click();
+  await expect.poll(() => code(page)).toBe(plan);
+  await expect(page.locator("#views")).toBeVisible();
+});
+
+test("does not finish a plan while the text has an error, and knows a plan that opens with one", async ({ page }) => {
+  await open(page, `${planned}pay -> nowhere\n`);
+  await expect(page.locator("#views")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Finish the plan" })).toBeDisabled();
+  await page.locator("#plan").click();
+  await expect(page.locator("#plan-menu")).toBeHidden();
+});
+
+test("lets go of a connection when the view changes, for another one has its place there", async ({ page }) => {
+  await open(page, 'start a\nend b\n- a -> b "old"\na -> b "kept"\n', "changes");
+  const before = await code(page);
+  // Playwright's own click misses text in a moved SVG in WebKit
+  const at = await page.locator(".fl-label", { hasText: "old" }).evaluate(label => { const r = label.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+  await page.mouse.click(at.x, at.y);
+  await expect(page.locator(".fl-line.is-selected")).toHaveCount(1);
+  await page.locator('[data-view="to-be"]').click();
+  await expect(page.locator(".fl-line")).toHaveCount(1);
+  await page.keyboard.press("Delete");
+  expect(await code(page)).toBe(before);
+});
+
+test("keeps the name of a shape that is there as is", async ({ page }) => {
+  await open(page, "step step1\n", "changes");
+  const step = await middle(page, "step1");
+  await page.mouse.dblclick(step.x, step.y);
+  await page.keyboard.type("Pay by card");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => marks(page)).toEqual(["- step step1", '+ step step1 "Pay by card"']);
+});
+
+test("says when nothing is in the version that is shown", async ({ page }) => {
+  await open(page, "+ step a\n", "as-is");
+  await expect(page.locator("#empty-view")).toBeVisible();
+});
+
 test("keeps the flowchart after a reload and exports it", async ({ page }) => {
   await open(page);
   const pay = await middle(page, "pay");
@@ -294,10 +391,10 @@ test("keeps the flowchart after a reload and exports it", async ({ page }) => {
 
 test("keeps every control on a 375px screen", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
-  await open(page, 'service payments_and_refunds {\n  step pay "Pay"\n}\nend done "Receipt"\n\npay -> done\n');
+  await open(page, 'service payments_and_refunds {\n- step pay "Pay"\n+ step pay "Pay by card"\n}\nend done "Receipt"\n\npay -> done\n');
   await page.locator('.fl-node[data-name="pay"]').click();
   await expect(page.locator("#ctx")).toBeVisible();
-  const outside = await page.evaluate(() => [...document.querySelectorAll("header button, header a, .docks button, #ctx button")]
+  const outside = await page.evaluate(() => [...document.querySelectorAll("header button, header a, .views button, .docks button, #ctx button")]
     .filter(el => el.getClientRects().length).filter(el => { const r = el.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth || r.bottom > innerHeight; }).map(el => el.id || el.textContent));
   expect(outside).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);

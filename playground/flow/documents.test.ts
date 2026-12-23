@@ -74,6 +74,13 @@ describe("the flowcharts of this browser", () => {
     expect(files.list().map((f) => f.direction)).toEqual(["right", "right"]);
   });
 
+  it("keeps the view of a flow as is and to be, and passes over one it does not know", () => {
+    const { values, files } = setup();
+    files.save(file("a", { view: "both" }));
+    values.set(FlowFiles.key(file("b")), JSON.stringify({ ...file("b"), view: "sideways" }));
+    expect(files.list().map((f) => f.view)).toEqual(["both", undefined]);
+  });
+
   it("says so when the browser does not keep a file, and leaves the version it has", () => {
     const { storage, files } = setup();
     files.save(file("a", { source: "step kept" }));

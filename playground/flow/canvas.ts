@@ -9,7 +9,7 @@
 import type { FlowPoint, NodeKind } from "../../src/flow/index.ts";
 import { AREA, type Direction, labelWidth, snap } from "../../src/flow/geometry.ts";
 import { type FlowScene, type SceneArea, type SceneLine, type SceneShape, routeTo } from "../../src/flow/scene.ts";
-import { DASH, type FlowInk, areaMarkup, arrival, headPath, linePath, outline, shapeMarkup, strokes } from "../../src/flow/svg.ts";
+import { DASH, type FlowInk, areaMarkup, arrival, headPath, labelMarkup, linePath, outline, painted, shapeMarkup, strokes, titleMarkup } from "../../src/flow/svg.ts";
 import { SANS } from "../../src/svg.ts";
 import { PanZoom, placeGrid } from "../../viewer/view.ts";
 import { DRAW, LAYOUT_MS, LEAN, type Motion, POP, REROUTE_MS, SETTLE, Spring, chase, spring, still, tween } from "./motion.ts";
@@ -27,6 +27,8 @@ const INK: FlowInk = {
   wash: ["var(--fl-wash)", 1],
   edge: ["var(--fl-rim)", 1],
   board: ["var(--fl-stage)", 1],
+  change: { added: ["var(--fl-added)", 1], removed: ["var(--fl-removed)", 1], changed: ["var(--fl-changed)", 1] },
+  onChange: ["var(--fl-stage)", 1],
 };
 
 /** 0 right, 1 down, 2 left, 3 up */
@@ -169,16 +171,17 @@ const READABLE = 0.75;
 
 export class Board {
   readonly view: PanZoom;
-  scene: FlowScene = { shapes: [], lines: [], areas: [], bounds: { x: 0, y: 0, w: 0, h: 0 } };
+  scene: FlowScene = { shapes: [], lines: [], areas: [], titles: [], bounds: { x: 0, y: 0, w: 0, h: 0 } };
   selection: Selection = NOTHING;
-  /** Editing is off while the text has errors: the drawing then shows an older version of it */
+  /** Editing is off while the text has errors, when the drawing shows an older version of it, and while
+   *  two versions stand next to each other */
   locked = false;
   private direction: Direction = "right";
   /** A text on the board is being written: the hand is on the keys, the dots stay away */
   private writing = false;
   private readonly on: BoardEvents;
   private readonly svg: SVGSVGElement;
-  private readonly layers: { areas: SVGGElement; lines: SVGGElement; shapes: SVGGElement; over: SVGGElement };
+  private readonly layers: { titles: SVGGElement; areas: SVGGElement; lines: SVGGElement; shapes: SVGGElement; over: SVGGElement };
   private readonly shapes = new Map<string, ShapeView>();
   private readonly lines = new Map<string, LineView>();
   private readonly areas = new Map<string, AreaView>();
@@ -214,7 +217,7 @@ export class Board {
     set(this.svg, { class: "fl", width: 1, height: 1, overflow: "visible", "font-family": SANS });
     content.append(this.svg);
     this.room = make("rect", "fl-room", this.svg);
-    this.layers = { areas: make("g", "fl-areas", this.svg), lines: make("g", "fl-lines", this.svg), shapes: make("g", "fl-shapes", this.svg), over: make("g", "fl-over", this.svg) };
+    this.layers = { titles: make("g", "fl-titles", this.svg), areas: make("g", "fl-areas", this.svg), lines: make("g", "fl-lines", this.svg), shapes: make("g", "fl-shapes", this.svg), over: make("g", "fl-over", this.svg) };
     const over = this.layers.over;
     this.guides = make("path", "fl-guides", over);
     this.band = make("rect", "fl-band", over);
@@ -292,10 +295,13 @@ export class Board {
     const keys = new Set(scene.lines.map((l) => l.key));
     for (const [key, v] of this.lines) if (!keys.has(key)) this.leave(this.lines, key, v.g);
     for (const line of scene.lines) this.showLine(line, now, animate);
+    if (scene.lines.some((l) => l.change)) for (const l of painted(scene.lines)) this.layers.lines.append(this.lines.get(l.key)!.g);
 
     const services = new Set(scene.areas.map((a) => a.name));
     for (const [name, v] of this.areas) if (!services.has(name)) this.leave(this.areas, name, v.g);
     for (const area of scene.areas) this.showArea(area, areas.get(area.name), now, animate);
+
+    this.layers.titles.innerHTML = scene.titles.map((t) => titleMarkup(t, INK)).join("");
 
     // Painted in the order of the document, except for what is under the hand
     for (const s of scene.shapes) if (!this.shapes.get(s.name)!.held) this.layers.shapes.append(this.shapes.get(s.name)!.g);
@@ -360,11 +366,16 @@ export class Board {
     } else [v.dx, v.dy] = [v.shape.x + v.dx - shape.x, v.shape.y + v.dy - shape.y];
     v.shape = shape;
     v.g.dataset.name = shape.name;
-    const drawn = JSON.stringify([shape.kind, shape.lines]);
+    const drawn = JSON.stringify([shape.kind, shape.lines, shape.was, shape.change, shape.gone]);
     if (v.drawn !== drawn) {
+      // The badge lands only when the shape gets another one
+      v.g.classList.toggle("is-marked", animate && (v.g.dataset.change ?? null) !== shape.change);
       v.drawn = drawn;
       v.body.innerHTML = shapeMarkup(shape, INK);
       v.g.classList.toggle("is-solid", shape.kind === "start");
+      if (shape.change) v.g.dataset.change = shape.change;
+      else delete v.g.dataset.change;
+      delete v.g.dataset.size;
     }
   }
 
@@ -389,7 +400,10 @@ export class Board {
     }
     v.line = line;
     v.g.dataset.key = line.key;
-    v.label.textContent = line.label ?? "";
+    v.label.innerHTML = labelMarkup(line);
+    if (line.change) v.g.dataset.change = line.change;
+    else delete v.g.dataset.change;
+    v.g.classList.toggle("is-gone", line.gone);
     if (line.async) v.stroke.setAttribute("stroke-dasharray", DASH);
     else v.stroke.removeAttribute("stroke-dasharray");
   }
@@ -496,7 +510,7 @@ export class Board {
       if (v.motion || v.pop) busy = true;
       const left = v.held ? 1 : (v.motion?.left(now) ?? 0);
       const scale = v.pop ? 1 - 0.08 * v.pop.left(now) : 1;
-      const { x, y, w, h, kind } = v.shape;
+      const { x, y, w, h } = v.shape;
       v.g.setAttribute("transform", `translate(${r1(x + v.dx * left)} ${r1(y + v.dy * left)})`);
       v.body.setAttribute("transform", scale === 1 ? "" : `scale(${scale.toFixed(4)})`);
       v.g.style.opacity = v.pop ? String(Math.min(1, 1 - v.pop.left(now) ** 2 + 0.2)) : "";
@@ -506,9 +520,11 @@ export class Board {
         const [sw, sh] = size.split(" ").map(Number);
         // The outline only: what the shape says does not change with its size
         const next = document.createElementNS(SVG, "g");
-        next.innerHTML = shapeMarkup({ kind, w: sw, h: sh, lines: [] }, INK);
-        const [mine, theirs] = [v.body.querySelectorAll("path"), next.querySelectorAll("path")];
-        mine.forEach((p, i) => p.setAttribute("d", theirs[i]?.getAttribute("d") ?? ""));
+        next.innerHTML = shapeMarkup({ ...v.shape, w: sw, h: sh, lines: [], was: [] }, INK);
+        const [mine, theirs] = [v.body, next].map((g) => [...g.querySelectorAll("path, .fl-badge")]);
+        mine.forEach((el, i) => {
+          for (const name of ["d", "transform"]) if (el.hasAttribute(name)) el.setAttribute(name, theirs[i].getAttribute(name)!);
+        });
       }
     }
     for (const v of this.lines.values()) busy = this.paintLine(v, now) || busy;
@@ -534,7 +550,7 @@ export class Board {
     if (v.draw && share > 0.97 && !v.pop && !v.head.dataset.on) v.pop = spring(now, ...POP);
     const visible = share > 0.97;
     if (visible) v.head.dataset.on = "1";
-    const d = share < 0.97 ? linePath(part(v.points, share)) : strokes(v.points, line.label, { ...v.at, horizontal: line.at.horizontal }).map(linePath).join("");
+    const d = share < 0.97 ? linePath(part(v.points, share)) : strokes(v.points, labelWidth(line), { ...v.at, horizontal: line.at.horizontal }).map(linePath).join("");
     const end = v.points[v.points.length - 1];
     // The arrowhead stands square on the shape, whatever its line is doing on the way
     const [dx, dy] = arrival(line.points);
@@ -561,7 +577,9 @@ export class Board {
     this.hovered = this.gesture || this.tool || this.locked || this.writing || !this.pointer.inside ? null : this.shapeNear(this.at(), TOUCH * inv, this.hovered, REACH * inv);
     const selected = this.selection.shapes.size === 1 ? [...this.selection.shapes][0] : null;
     const owner = this.gesture || this.tool || this.locked || this.writing ? null : (this.hovered ?? selected);
-    const v = owner === null ? undefined : this.shapes.get(owner);
+    const own = owner === null ? undefined : this.shapes.get(owner);
+    // Nothing follows a shape that is gone
+    const v = own?.shape.gone ? undefined : own;
     // They fade away where they are, unless their shape is leaving that place
     this.dotLayer.classList.toggle("is-cut", !v && Boolean(this.shapes.get(this.dotLayer.dataset.name ?? "")?.motion));
     this.dotLayer.classList.toggle("is-on", v !== undefined);
@@ -588,8 +606,9 @@ export class Board {
     }
 
     const line = this.selection.line === null || this.locked || this.gesture ? undefined : this.lines.get(this.selection.line);
-    this.ends.g.classList.toggle("is-on", line !== undefined);
-    if (line) {
+    const loose = line !== undefined && !line.line.gone;
+    this.ends.g.classList.toggle("is-on", loose);
+    if (loose) {
       const [from, to] = [line.points[0], line.points[line.points.length - 1]];
       set(this.ends.from, { cx: r1(from.x), cy: r1(from.y), r: 5 * inv });
       set(this.ends.to, { cx: r1(to.x), cy: r1(to.y), r: 5 * inv });
@@ -638,11 +657,12 @@ export class Board {
     return { x: snap(p.x), y: snap(p.y) };
   }
 
-  /** The shape nearest to a point, no farther than `reach` from it; `keep` counts up to `hold` */
+  /** The shape nearest to a point that is there to be connected, no farther than `reach` from it; `keep` counts up to `hold` */
   private shapeNear(p: FlowPoint, reach: number, keep: string | null = null, hold = reach): string | null {
     let best: string | null = null;
     let near = Infinity;
     for (const s of this.scene.shapes) {
+      if (s.gone) continue;
       const d = Math.max(Math.abs(p.x - s.x) - s.w / 2, Math.abs(p.y - s.y) - s.h / 2);
       if (d < near && d <= (s.name === keep ? hold : reach)) [best, near] = [s.name, d];
     }
@@ -684,13 +704,13 @@ export class Board {
     if (shapes.length) return { box: this.onScreen(around(shapes.map((v) => this.boxOf(v, this.time)))), sides: [3, 1, 0, 2] };
     const line = this.selection.line === null ? undefined : this.lines.get(this.selection.line);
     if (!line) return null;
-    const { from, to, label, at } = line.line;
+    const { from, to, at } = line.line;
     // Between two shapes in a row there is room over the shapes, not over the connector
     const ends = [from, to].flatMap((n) => this.shapes.get(n)?.shape ?? []).filter((s) => at.horizontal && Math.abs(s.y - at.y) < s.h / 2);
     const top = Math.min(line.at.y - 10, ...ends.map((s) => s.y - s.h / 2));
     const bottom = Math.max(line.at.y + 10, ...ends.map((s) => s.y + s.h / 2));
     // One that runs up or down has the shape it comes from over it: there the sides come first
-    const half = !at.horizontal && label ? labelWidth(label) / 2 : 0;
+    const half = at.horizontal ? 0 : labelWidth(line.line) / 2;
     return { box: this.onScreen([line.at.x - half, top, line.at.x + half, bottom]), sides: at.horizontal ? [3, 1] : [0, 2, 3, 1] };
   }
 
@@ -698,7 +718,8 @@ export class Board {
   overview(animate: boolean): void {
     const { view, direction } = this;
     const { x, y, w, h } = this.scene.bounds;
-    if (view.scaleFor(w, h) >= SMALL) return view.fit(animate);
+    // Two versions next to each other are only of use when both are in view
+    if (this.scene.titles.length || view.scaleFor(w, h) >= SMALL) return view.fit(animate);
     const s = this.scene.shapes.find((shape) => shape.kind === "start") ?? this.scene.shapes[0];
     const { inset, viewport } = view;
     // Along the way it is read the start comes first, across it in the middle; no empty ground on either side
@@ -895,7 +916,7 @@ export class Board {
     this.hold(g, dx, dy, next);
     const own = this.shapes.get(g.grabbed)!.shape.service;
     const held = g.names.map((n) => this.shapes.get(n)!);
-    if (held.some((v) => v.shape.service !== own)) return void (g.into = null);
+    if (held.some((v) => v.shape.gone || v.shape.service !== own)) return void (g.into = null);
     g.into = this.areaAt(p, own);
     if (own === null) return;
     if (this.within(own, p)) g.into = null;
@@ -972,7 +993,7 @@ export class Board {
     const left = w.motion?.left(now) ?? 0;
     w.points = w.motion ? between(route, w.rest, left) : route;
     const [dx, dy] = arrival(route);
-    w.stroke.setAttribute("d", strokes(w.points, null, { x: 0, y: 0, horizontal: true }).map(linePath).join(""));
+    w.stroke.setAttribute("d", strokes(w.points, 0, { x: 0, y: 0, horizontal: true }).map(linePath).join(""));
     w.head.setAttribute("d", headPath(w.points[w.points.length - 1], dx, dy));
     w.ghost.classList.toggle("is-on", open);
     w.ghost.setAttribute("d", outline("step", size.w, size.h));

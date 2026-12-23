@@ -2,7 +2,7 @@
 // two of them never write over each other. A file the browser does not keep stays here as long as the
 // page is open.
 
-import type { Direction } from "../../src/flow/index.ts";
+import { type Direction, FLOW_VIEWS, type FlowView } from "../../src/flow/index.ts";
 
 export interface FlowFile {
   id: string;
@@ -10,12 +10,18 @@ export interface FlowFile {
   source: string;
   /** Which way it is read while it is laid out for you */
   direction: Direction;
+  /** What is shown of a flow as is and to be. Without one a file with marks shows its changes, and
+   *  any other file is one flow */
+  view?: FlowView;
   /** When it last changed, in milliseconds */
   at: number;
 }
 
 const FILE = "resin.flow.file.";
 const ACTIVE = "resin.flow.active";
+
+/** A view that was stored or shared, when there is one of that name */
+export const viewOf = (view: unknown): FlowView | undefined => FLOW_VIEWS.find((v) => v === view);
 
 const isFile = (v: unknown): v is FlowFile => {
   const f = v as Partial<FlowFile> | null;
@@ -45,7 +51,7 @@ export class FlowFiles {
   private read(key: string): FlowFile | null {
     try {
       const file: unknown = JSON.parse(this.storage!.getItem(key)!);
-      return isFile(file) ? { ...file, direction: file.direction === "down" ? "down" : "right" } : null;
+      return isFile(file) ? { ...file, direction: file.direction === "down" ? "down" : "right", view: viewOf(file.view) } : null;
     } catch {
       return null;
     }

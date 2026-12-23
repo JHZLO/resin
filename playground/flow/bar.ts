@@ -10,8 +10,11 @@ export const KIND_NAMES: Record<NodeKind, string> = { start: "Start", step: "Ste
 
 /** What the bar is about */
 export type Subject =
-  | { is: "shapes"; count: number; /** Of the one shape selected */ kind: NodeKind | null; /** undefined: not all in one */ service: string | null | undefined; services: readonly { name: string; description: string | null }[]; note: string | null }
-  | { is: "line"; async: boolean; label: boolean };
+  | { is: "shapes"; count: number; /** Of the one shape selected */ kind: NodeKind | null; /** undefined: not all in one */ service: string | null | undefined; services: readonly { name: string; description: string | null }[]; note: string | null; back: Back }
+  | { is: "line"; async: boolean; back: Back };
+
+/** What can be taken back to how it is: some of it ("changed"), or all of it because it is gone ("gone") */
+export type Back = "changed" | "gone" | null;
 
 export interface BarEvents {
   kind(kind: NodeKind): void;
@@ -19,6 +22,8 @@ export interface BarEvents {
   write(): void;
   /** null takes the shapes out of their service, "" makes a new one */
   service(name: string | null): void;
+  /** Take back what a plan does to them */
+  restore(): void;
   remove(): void;
 }
 
@@ -76,6 +81,7 @@ export class Bar {
     else if (b.dataset.async) this.on.async(b.dataset.async === "true");
     else if (b.dataset.do === "write") this.on.write();
     else if (b.dataset.do === "remove") this.on.remove();
+    else if (b.dataset.do === "restore") this.on.restore();
     else if (b.dataset.do === "service") this.toggleMenu(this.menu.hidden === true);
   }
 
@@ -131,24 +137,26 @@ export class Bar {
     const button = (attrs: string, label: string, icon: string, text = "") => `<button type="button" ${attrs} aria-label="${label}" title="${label}">${icon}${text}</button>`;
     // The same row stays for the same kind of selection, so its highlight can glide
     const shape = subject.is === "line" ? "line" : subject.kind ? "shape" : "shapes";
-    if (this.drawn !== shape) {
-      this.drawn = shape;
+    const gone = subject.back === "gone";
+    if (this.drawn !== `${shape} ${gone}`) {
+      this.drawn = `${shape} ${gone}`;
       this.toggleMenu(false);
       const kinds = `<span class="pills" role="group" aria-label="Kind of shape">${NODE_KINDS.map((k) => button(`data-kind="${k}"`, KIND_NAMES[k], KIND_ICONS[k])).join("")}</span><span class="sep"></span>`;
       const lines = `<span class="pills" role="group" aria-label="Kind of connection">${button('data-async="false"', "Waits for the next step", ICONS.solid)}${button('data-async="true"', "Does not wait", ICONS.dashed)}</span><span class="sep"></span>`;
       const write = button('data-do="write"', shape === "line" ? "Label (Enter)" : "Text (Enter)", ICONS.text);
       const service = button('data-do="service" aria-haspopup="menu" aria-expanded="false"', "Service", ICONS.service, `<span class="ctx-service"></span>${ICONS.chevron}`);
-      const remove = button('data-do="remove"', "Delete (Backspace)", ICONS.remove);
-      this.inner.innerHTML = shape === "line" ? lines + write + remove : shape === "shape" ? kinds + write + service + remove : `<span class="ctx-count"></span>${service}${remove}`;
+      const restore = button('data-do="restore"', "Back to as is", ICONS.restore, gone ? "Restore" : "");
+      const end = restore + button('data-do="remove"', "Delete (Backspace)", ICONS.remove);
+      if (gone) this.inner.innerHTML = `<span class="ctx-count"></span>${restore}`;
+      else this.inner.innerHTML = shape === "line" ? lines + write + end : shape === "shape" ? kinds + write + service + end : `<span class="ctx-count"></span>${service}${end}`;
       const row = this.inner.querySelector<HTMLElement>(".pills");
       this.pill = row && new Pill(row);
     }
-    if (subject.is === "shapes") {
-      const { service, count } = subject;
-      this.inner.querySelector(".ctx-service")!.textContent = service === undefined ? "Several" : (service ?? "No service");
-      const n = this.inner.querySelector(".ctx-count");
-      if (n) n.textContent = `${count} shapes`;
-    }
+    const name = this.inner.querySelector(".ctx-service");
+    if (name && subject.is === "shapes") name.textContent = subject.service === undefined ? "Several" : (subject.service ?? "No service");
+    const n = this.inner.querySelector(".ctx-count");
+    if (n) n.textContent = `${subject.is === "shapes" && subject.count > 1 ? `${subject.count} shapes` : ""}${gone ? " Only as is" : ""}`.trim();
+    this.inner.querySelector<HTMLElement>('[data-do="restore"]')!.hidden = !subject.back;
     const on = subject.is === "line" ? `[data-async="${subject.async}"]` : `[data-kind="${subject.kind}"]`;
     for (const b of this.inner.querySelectorAll<HTMLElement>("[data-kind], [data-async]")) b.setAttribute("aria-pressed", String(b.matches(on)));
     const note = subject.is === "shapes" ? subject.note : null;

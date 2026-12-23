@@ -7,12 +7,14 @@ import { invertedEffects, isolateHistory, redo, redoDepth, undo, undoDepth } fro
 import { StateEffect } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import checkout from "../../examples/checkout.flow";
+import refund from "../../examples/refund.flow";
 import type { Diagnostic } from "../../src/diagnostics.ts";
-import { addShape, changesBetween, clearLayout, connect, freeServiceName, moveToService, nameFrom, place, reconnect, remove, renameService, renameShape, setAsync, setConnectionLabel, setKind, setLabel } from "../../src/flow/edit.ts";
+import { addShape, changesBetween, clearLayout, connect, freeServiceName, keepVersion, moveToService, nameFrom, place, reconnect, remove, renameService, renameShape, restore, setAsync, setConnectionLabel, setKind, setLabel } from "../../src/flow/edit.ts";
 import { STEP, beside, layoutFlow, placeFlow } from "../../src/flow/geometry.ts";
-import { type CompileFlowResult, type Direction, type FlowModel, type FlowPoint, NODE_KINDS, type NodeKind, compileFlow, lintFlow } from "../../src/flow/index.ts";
-import { type FlowScene, flowScene, lineKeys } from "../../src/flow/scene.ts";
+import { type CompileFlowResult, type Direction, type FlowLink, type FlowModel, type FlowNode, type FlowPoint, type FlowVersion, type FlowView, NODE_KINDS, type NodeKind, compileFlow, diffFlowMarkdown, flowVersion, lintFlow } from "../../src/flow/index.ts";
+import { AS_IS, type FlowScene, flowScene, lineKeys, ownName, viewScene } from "../../src/flow/scene.ts";
 import { sceneSvg } from "../../src/flow/svg.ts";
+import { hasMarks, isIn } from "../../src/flow/versions.ts";
 import type { SvgLook } from "../../src/svg.ts";
 import { createEditor } from "../editor.ts";
 import { fileName, saveFile, svgToPng } from "../files.ts";
@@ -20,9 +22,9 @@ import { RenderClient } from "../render-client.ts";
 import { pack, unpack } from "../share.ts";
 import { showStars } from "../stars.ts";
 import { isDark, themeButton } from "../theme.ts";
-import { Bar, KIND_NAMES, walk } from "./bar.ts";
+import { type Back, Bar, KIND_NAMES, walk } from "./bar.ts";
 import { Board, type Part, type Selection, type ShowOptions, type Side } from "./canvas.ts";
-import { type FlowFile, FlowFiles } from "./documents.ts";
+import { type FlowFile, FlowFiles, viewOf } from "./documents.ts";
 import { KIND_ICONS } from "./icons.ts";
 import { FLOW, type Marks, mark } from "./language.ts";
 import { Pill } from "./pill.ts";
@@ -97,12 +99,22 @@ interface Draw extends ShowOptions {
 }
 
 const client = new RenderClient();
+/** Its model holds both versions of a flow with marks */
 let compiled: CompileFlowResult = compileFlow("");
+/** The model as the board shows it: one version, or both over each other */
+let shown: FlowModel | null = null;
+/** The text has marks, or had them before the error in it */
+let marked = false;
+/** What is shown of a flow as is and to be; null when the file is one flow */
+const view = (): FlowView | null => file.view ?? (marked ? "changes" : null);
+/** Edits on the board are of what is to be, and leave the flow as it is */
+const tracked = (): boolean => view() === "to-be" || view() === "changes";
 let findings: Diagnostic[] = [];
 /** The findings that are told: they wait until the drawing rests */
 let told: Diagnostic[] = [];
-/** Where every shape is, as the board shows it */
+/** Where every shape is, as the board shows it, and what that was laid out for */
 let at = new Map<string, FlowPoint>();
+let laid: { model: FlowModel; direction: Direction } | null = null;
 let turn = 0;
 let running: Promise<unknown> | null = null;
 
@@ -141,18 +153,24 @@ function draw(options: Draw = {}): void {
   if (!model) return;
   const show = (positions: Map<string, FlowPoint>) => {
     at = positions;
+    laid = { model, direction: file.direction };
     const refit = options.fit === "always" || (options.fit === "typed" && (first || (!model.placed && board.view.fitted)));
     board.show(sceneOf(model), file.direction, options);
-    if (refit && model.shapes.length) board.overview(options.animate !== false && !first);
+    const drawn = board.scene.shapes.length;
+    if (refit && drawn) board.overview(options.animate !== false && !first);
     else if (refit) board.view.actualSize(false);
     first &&= !model.shapes.length;
     byId("empty").hidden = model.shapes.length > 0;
+    byId("empty-view").hidden = drawn > 0 || !model.shapes.length;
+    byId("empty-view").textContent = view() === "as-is" ? "Every shape here is new: nothing is there as is." : "Every shape here is removed: nothing is left to be.";
     const mine = turn;
     options.then?.();
     if (mine === turn) writer.rest();
     if (!board.busy) point({ on: selectedLines(board.selection) });
     syncBar();
   };
+  // Another view of the same flow, or the same one again
+  if (laid?.model === model && laid.direction === file.direction && !running) return show(at);
   if (model.placed || !model.shapes.length) {
     turn++;
     return show(placeFlow(model, file.direction));
@@ -170,9 +188,10 @@ let effort = 0;
  *  connectors are led anew, and the others make way once the shapes are let go */
 const spared = (): boolean => held !== null && effort > 8;
 function sceneOf(model: FlowModel): FlowScene {
-  if (spared()) return flowScene(model, at, file.direction, new Map(board.scene.lines.flatMap((l) => (held!.has(l.from) || held!.has(l.to) ? [] : [[l.key, l.points] as const]))));
+  const what = view() ?? "changes";
+  if (spared()) return viewScene(model, at, file.direction, what, new Map(board.scene.lines.flatMap((l) => (held!.has(l.from) || held!.has(l.to) ? [] : [[l.key, l.points] as const]))));
   const start = performance.now();
-  const scene = flowScene(model, at, file.direction);
+  const scene = viewScene(model, at, file.direction, what);
   effort = performance.now() - start;
   return scene;
 }
@@ -187,11 +206,11 @@ let typing = 0;
  *  pause; editing on the board is off at once, and on again at once */
 function read(text: string, typed = false): void {
   compiled = compileFlow(text);
+  if (compiled.model || first) marked = hasMarks(compiled.doc);
   findings = compiled.model ? lintFlow(compiled.doc) : [];
   waitToTell();
   const locked = !compiled.model;
-  if (locked && !board.locked) setTool(null, false);
-  board.locked = locked;
+  look();
   const tellLock = () => {
     document.body.classList.toggle("is-locked", locked);
     syncStatus();
@@ -202,6 +221,19 @@ function read(text: string, typed = false): void {
   syncHistory();
 }
 let lockTimer = 0;
+
+/** The view that is chosen, on what the text says now */
+function look(): void {
+  const { model } = compiled;
+  const what = view();
+  shown = model && (what === "as-is" || what === "to-be") ? flowVersion(model, what) : model;
+  const locked = !model || what === "both";
+  if (locked && !board.locked) setTool(null, false);
+  board.locked = locked;
+  document.body.classList.toggle("is-apart", what === "both");
+  byId<HTMLButtonElement>("plan-more").disabled = !model;
+  syncViews();
+}
 
 function onText(text: string): void {
   const how = edit;
@@ -271,13 +303,22 @@ function linesOf(after: string, before: string): number[] {
 }
 
 const source = (): string => editor.getText();
-const shapeOf = (name: string) => compiled.model?.shapes.find((s) => s.name === name);
-const nodeOf = (name: string) => compiled.doc.nodes.find((n) => n.name.text === name);
-const positionOf = (name: string) => compiled.doc.layout?.positions.find((p) => p.name.text === name);
-/** What the connections of the document are called on the board, in their order. The board itself may
- *  still show the text before this one */
-const keys = (): string[] => lineKeys(compiled.doc.connections.map((c) => ({ from: c.from.text, to: c.to.text })));
-const indexOf = (key: string): number => keys().indexOf(key);
+const shapeOf = (name: string) => shown?.shapes.find((s) => s.name === name);
+/** The lines of a shape, the one that is shown first */
+function nodesOf(name: string): FlowNode[] {
+  const version: FlowVersion = view() === "as-is" || name.endsWith(AS_IS) ? "as-is" : "to-be";
+  return compiled.doc.nodes.filter((n) => n.name.text === ownName(name)).sort((a, b) => Number(isIn(b.mark, version)) - Number(isIn(a.mark, version)));
+}
+const nodeOf = (name: string): FlowNode | undefined => nodesOf(name)[0];
+const positionOf = (name: string) => compiled.doc.layout?.positions.find((p) => p.name.text === ownName(name));
+/** What the connections are called on the board. The board itself may still show the text before this one */
+function links(): { key: string; link: FlowLink }[] {
+  const named = (model: FlowModel, end = "") => lineKeys(model.connections).map((key, i) => ({ key: key + end, link: model.connections[i] }));
+  if (!shown) return [];
+  return view() === "both" ? [...named(flowVersion(shown, "as-is"), AS_IS), ...named(flowVersion(shown, "to-be"))] : named(shown);
+}
+const linkOf = (key: string): FlowLink | undefined => links().find((l) => l.key === key)?.link;
+const indexOf = (key: string): number => linkOf(key)?.index ?? -1;
 
 /** The text with every shape where it is now, and some of them elsewhere */
 function placed(text: string, positions: Iterable<[string, FlowPoint]>): string {
@@ -287,7 +328,7 @@ function placed(text: string, positions: Iterable<[string, FlowPoint]>): string 
 /** What a connection out of a shape says before anyone has said it: the answers of a choice */
 function answer(from: string): string | null {
   if (shapeOf(from)?.kind !== "choice") return null;
-  const said = new Set(compiled.model!.connections.filter((c) => c.from === from).map((c) => c.label));
+  const said = new Set(shown!.connections.filter((c) => c.from === from && c.change?.kind !== "removed").map((c) => c.label));
   return said.size === 0 ? "yes" : said.size === 1 && said.has("yes") ? "no" : null;
 }
 
@@ -308,13 +349,13 @@ const board = new Board(byId("viewport"), byId("content"), {
   },
   leave(names) {
     drawing = true;
-    apply(moveToService(source(), names, null), { join: true, quiet: true });
+    apply(moveToService(source(), names, null, tracked()), { join: true, quiet: true });
     drawing = false;
   },
   moved(names, into) {
     const rest = spared();
     held = null;
-    if (into !== null) apply(moveToService(source(), names, into), { join: true, animate: true });
+    if (into !== null) apply(moveToService(source(), names, into, tracked()), { join: true, animate: true });
     else if (rest) draw();
     if (into === null) point({ on: selectedLines(board.selection), flash: names.flatMap((n) => positionOf(n)?.span.line ?? []) });
     say(into !== null ? `Moved into ${into}` : "Moved");
@@ -324,7 +365,7 @@ const board = new Board(byId("viewport"), byId("content"), {
     step(true, true);
   },
   connect(from, to) {
-    apply(connect(source(), { from, to, label: answer(from) }), { then: () => selectLine(from, to) });
+    apply(connect(source(), { from, to, label: answer(from) }, tracked()), { then: () => selectLine(from, to) });
     say(`Connected ${labelOf(from)} to ${labelOf(to)}`);
   },
   extend(from, spot) {
@@ -332,12 +373,13 @@ const board = new Board(byId("viewport"), byId("content"), {
   },
   next: (from, side) => next(from, side, true),
   reconnect(key, end, name) {
-    const index = indexOf(key);
-    if (index < 0) return draw();
-    apply(reconnect(source(), index, end, name), { then: () => board.select({ shapes: new Set(), line: board.scene.lines[index]?.key ?? null }) });
+    const link = linkOf(key);
+    if (!link) return draw();
+    const [from, to] = end === "from" ? [name, link.to] : [link.from, name];
+    apply(reconnect(source(), link.index, end, name, tracked()), { then: () => selectLine(from, to, link.index) });
   },
   place(kind, spot, service) {
-    const added = addShape(source(), kind, { service });
+    const added = addShape(source(), kind, { service, tracked: tracked() });
     setTool(null);
     apply(placed(added.source, [[added.name, spot]]), { then: () => writeNew(added.name) });
     say(`${KIND_NAMES[kind]} added`);
@@ -354,16 +396,18 @@ let drawing = false;
 const labelOf = (name: string): string => shapeOf(name)?.label ?? name;
 const only = (selection: Selection = board.selection): string | null => (selection.shapes.size === 1 ? [...selection.shapes][0] : null);
 
-function selectLine(from: string, to: string): void {
-  const line = board.scene.lines.filter((l) => l.from === from && l.to === to).pop();
+/** Select the connection between two shapes, the last one or the one closest to a line of the text */
+function selectLine(from: string, to: string, near = Infinity): void {
+  const far = (key: string) => Math.abs(Math.min(near, compiled.doc.connections.length) - indexOf(key));
+  const line = board.scene.lines.filter((l) => l.from === from && l.to === to && !l.gone).sort((a, b) => far(a.key) - far(b.key))[0];
   if (line) board.select({ shapes: new Set(), line: line.key });
 }
 
 /** A new shape that follows another one */
 function follow(from: string, kind: NodeKind, service: string | null, where: ((name: string) => FlowPoint) | null, animate = true): void {
-  const added = addShape(source(), kind, { service });
+  const added = addShape(source(), kind, { service, tracked: tracked() });
   const text = where ? placed(added.source, [[added.name, where(added.name)]]) : added.source;
-  const joined = connect(text, { from, to: added.name, label: answer(from) });
+  const joined = connect(text, { from, to: added.name, label: answer(from) }, tracked());
   writer.ready();
   apply(joined, { animate, then: () => writeNew(added.name) });
   say(`${KIND_NAMES[kind]} added after ${labelOf(from)}`);
@@ -373,7 +417,7 @@ function follow(from: string, kind: NodeKind, service: string | null, where: ((n
 function next(from: string, side: Side, animate: boolean): void {
   const model = compiled.model;
   const shape = shapeOf(from);
-  if (!model || !shape) return;
+  if (!model || !shape || shape.change?.kind === "removed") return;
   const auto = !model.placed && side === FORWARD[file.direction];
   follow(from, "step", shape.service, auto ? null : () => beside(model, at, { kind: "step", label: "" }, shape, SIDES[side]), animate);
 }
@@ -384,21 +428,23 @@ let writing: (Part & { fresh?: boolean }) | null = null;
 
 const writer = new Writer(
   byId("content"),
-  (text) => {
-    const model = compiled.model;
-    if (!writing || !model || "service" in writing) return;
-    // The shape grows with its text, where it stands: the text of the document waits for the end
-    const part = writing;
-    const line = "line" in part ? indexOf(part.line) : -1;
-    const shown: FlowModel = {
-      ...model,
-      shapes: model.shapes.map((s) => ("shape" in part && s.name === part.shape ? { ...s, label: text || " " } : s)),
-      connections: model.connections.map((c, i) => (i === line ? { ...c, label: text || null } : c)),
-    };
-    board.show(flowScene(shown, at, file.direction), file.direction);
-  },
+  (text) => preview(text),
   (text, how) => finish(text, how),
 );
+
+/** The shape grows with its text, where it stands: the text of the document waits for the end. What the
+ *  shape said before is back once this is written */
+function preview(text: string): void {
+  if (!writing || !shown || "service" in writing) return;
+  const part = writing;
+  const line = "line" in part ? linkOf(part.line) : undefined;
+  const written = <T extends { label: string | null; change?: { kind: string; details: string[] } }>(item: T, label: T["label"]): T => ({ ...item, label, change: item.change && { kind: item.change.kind, details: [] } });
+  board.show(flowScene({
+    ...shown,
+    shapes: shown.shapes.map((s) => ("shape" in part && s.name === part.shape ? written(s, text || " ") : s)),
+    connections: shown.connections.map((c) => (c === line ? written(c, text || null) : c)),
+  }, at, file.direction), file.direction);
+}
 
 const WRAP: Record<NodeKind, number> = { start: 172, step: 172, choice: 116, store: 148, end: 172 };
 
@@ -407,14 +453,14 @@ function write(part: Part, fresh = false): void {
   writing = { ...part, fresh };
   if ("shape" in part) {
     const s = board.scene.shapes.find((shape) => shape.name === part.shape);
-    if (!s) return;
+    if (!s || s.gone) return;
     const label = nodeOf(s.name)?.label?.text ?? "";
     board.reveal(s.name);
     // A little room to spare, but not in a choice: there the text would reach its edges
     writer.start({ at: { x: s.x, y: s.y + (s.kind === "store" ? 7 : 0) }, width: WRAP[s.kind] + (s.kind === "choice" ? 0 : 8), text: label, hint: KIND_NAMES[s.kind], label: `Text of the ${s.kind} shape`, look: s.kind === "start" ? "solid" : "shape" });
   } else if ("line" in part) {
     const l = board.scene.lines.find((line) => line.key === part.line);
-    if (!l) return;
+    if (!l || l.gone) return;
     writer.start({ at: l.at, width: 160, text: l.label ?? "", hint: "Label", label: "Label of the connection", look: "line" });
   } else {
     const a = board.scene.areas.find((area) => area.name === part.service);
@@ -422,6 +468,7 @@ function write(part: Part, fresh = false): void {
     writer.start({ at: { x: a.x + 16, y: a.y + 23 }, width: Math.max(120, a.w - 32), text: a.name, hint: "Service", label: "Name of the service", look: "service", align: "left" });
   }
   board.hideText(part);
+  if ("shape" in part && shapeOf(part.shape)?.change?.was) preview(nodeOf(part.shape)?.label?.text ?? part.shape);
   syncBar();
 }
 
@@ -448,9 +495,10 @@ function finish(text: string, how: Ending): void {
     let out = source();
     let renamed: string | undefined;
     if (text !== (nodeOf(name)?.label?.text ?? "")) {
-      out = setLabel(out, name, text);
-      // A shape that has only a number is called what it says from now on
-      const given = /^(?:start|step|choice|store|end)\d+$/.test(name) ? nameFrom(text, new Set(compiled.doc.nodes.map((n) => n.name.text).filter((n) => n !== name))) : null;
+      out = setLabel(out, name, text, tracked());
+      // A shape that has only a number is called what it says from now on, unless it is there as is
+      const free = !tracked() || nodesOf(name).every((n) => n.mark?.version === "to-be");
+      const given = free && /^(?:start|step|choice|store|end)\d+$/.test(name) ? nameFrom(text, new Set(compiled.doc.nodes.map((n) => n.name.text).filter((n) => n !== name))) : null;
       if (given && given !== name) {
         out = renameShape(out, name, given);
         renamed = given;
@@ -458,10 +506,11 @@ function finish(text: string, how: Ending): void {
     }
     apply(out, { join: fresh, animate, then, ...(renamed ? { renamed: { from: name, to: renamed } } : {}) });
   } else if ("line" in part) {
-    apply(setConnectionLabel(source(), indexOf(part.line), text), { animate });
+    apply(setConnectionLabel(source(), indexOf(part.line), text, tracked()), { animate });
   } else {
     const taken = text !== part.service && compiled.doc.services.some((s) => s.name.text === text);
     if (taken) toast(`There is already a service called ${text}`);
+    else if (tracked() && !part.fresh && text && text !== part.service) toast("Renamed as is and to be: a service has one name");
     apply(!taken ? renameService(source(), part.service, text) : source(), { join: part.fresh, animate });
   }
 }
@@ -471,11 +520,11 @@ function finish(text: string, how: Ending): void {
 const bar = new Bar(byId("ctx"), board, {
   kind(kind) {
     const name = only();
-    if (name) apply(setKind(source(), name, kind));
+    if (name && kind !== shapeOf(name)?.kind) apply(setKind(source(), name, kind, tracked()));
   },
   async(async) {
     const { line } = board.selection;
-    if (line) apply(setAsync(source(), indexOf(line), async));
+    if (line) apply(setAsync(source(), indexOf(line), async, tracked()));
   },
   write: () => writeSelected(),
   service(choice) {
@@ -483,7 +532,12 @@ const bar = new Bar(byId("ctx"), board, {
     const name = choice === "" ? freeServiceName(compiled.doc) : choice;
     // A new service gets its name right away, as a new shape gets its text
     if (choice === "") writer.ready();
-    apply(moveToService(source(), names, name), { then: choice === "" ? () => write({ service: name! }, true) : undefined });
+    apply(moveToService(source(), names, name, tracked()), { then: choice === "" ? () => write({ service: name! }, true) : undefined });
+  },
+  restore() {
+    const { shapes, line } = board.selection;
+    apply(restore(source(), { shapes, connection: line ? linkOf(line) : undefined }));
+    say("Back to as is");
   },
   remove: () => removeSelected(true),
 });
@@ -497,11 +551,13 @@ function writeSelected(): void {
 
 function removeSelected(animate: boolean): void {
   const { shapes, line } = board.selection;
-  if (!shapes.size && !line) return;
+  // What is gone already stays where it is
+  const there = [...shapes].filter((name) => shapeOf(name)?.change?.kind !== "removed");
+  if (line ? linkOf(line)?.change?.kind === "removed" : !there.length) return;
   // At once: until the drawing follows, the same key pressed again must not find it a second time
   board.select({ shapes: new Set(), line: null });
-  apply(remove(source(), { shapes, connections: line ? [indexOf(line)] : [] }), { animate });
-  say(line ? "Connection deleted" : shapes.size === 1 ? "Shape deleted" : `${shapes.size} shapes deleted`);
+  apply(remove(source(), { shapes: there, connections: line ? [indexOf(line)] : [] }, tracked()), { animate });
+  say(line ? "Connection deleted" : there.length === 1 ? "Shape deleted" : `${there.length} shapes deleted`);
 }
 
 const plain = (message: string): string => message.replace(/`/g, "");
@@ -511,27 +567,33 @@ function syncBar(): void {
   const picked = [...shapes].flatMap((n) => shapeOf(n) ?? []);
   if (line) {
     const l = board.scene.lines.find((x) => x.key === line);
-    return bar.show(l ? { is: "line", async: l.async, label: l.label !== null } : null);
+    return bar.show(l ? { is: "line", async: l.async, back: backOf([l.change]) } : null);
   }
   if (!picked.length) return bar.show(null);
   const services = new Set(picked.map((s) => s.service));
   const own = picked.length === 1 ? nodeOf(picked[0].name) : undefined;
-  const note = own && told.find((d) => d.span.line === own.name.span.line);
+  const note = own && inView(told).find((d) => d.span.line === own.name.span.line)?.hint;
+  // What it said before is in the shape; what else changed is not
+  const details = picked.length === 1 ? picked[0].change?.details.filter((d) => !d.startsWith("text ")).join(", ") : "";
   bar.show({
     is: "shapes",
     count: picked.length,
     kind: picked.length === 1 ? picked[0].kind : null,
     service: services.size === 1 ? picked[0].service : undefined,
     services: compiled.model?.services ?? [],
-    note: note?.hint ? plain(note.hint.replace(/^./, (c) => c.toUpperCase())) : null,
+    note: plain((note || details || "").replace(/^./, (c) => c.toUpperCase())) || null,
+    back: backOf(picked.map((s) => s.change?.kind ?? null)),
   });
 }
+/** What there is to take back in a selection */
+const backOf = (changes: readonly FlowScene["shapes"][number]["change"][]): Back => (changes.every((c) => c === "removed") ? "gone" : changes.some((c) => c === "removed" || c === "changed") ? "changed" : null);
 
 /** The lines that write what is selected */
 function selectedLines(selection: Selection): number[] {
-  const lines = [...selection.shapes].flatMap((n) => [nodeOf(n)?.span.line ?? 0, positionOf(n)?.span.line ?? 0]);
-  const connection = selection.line ? compiled.doc.connections[indexOf(selection.line)] : undefined;
-  return connection ? [...lines, connection.span.line] : lines;
+  const both = view() === "changes";
+  const lines = [...selection.shapes].flatMap((n) => [...(both ? nodesOf(n) : [nodeOf(n)]).map((node) => node?.span.line ?? 0), positionOf(n)?.span.line ?? 0]);
+  const link = selection.line ? linkOf(selection.line) : undefined;
+  return [...lines, ...[link, link?.change?.was].flatMap((l) => (l ? compiled.doc.connections[l.index].span.line : []))];
 }
 
 /** What is selected on the board is marked in the text, and brought into view there */
@@ -562,7 +624,13 @@ function waitToTell(): void {
 function tell(next: Diagnostic[]): void {
   told = next;
   editor.showDiagnostics([...compiled.diagnostics, ...told]);
-  board.flag(new Set(told.flatMap((d) => (d.rule === "choice-label" ? [] : (compiled.doc.nodes.find((n) => n.name.span.line === d.span.line)?.name.text ?? [])))));
+  board.flag(new Set((view() === "both" ? [] : inView(told)).flatMap((d) => (d.rule === "choice-label" ? [] : (compiled.doc.nodes.find((n) => n.name.span.line === d.span.line)?.name.text ?? [])))));
+}
+
+/** Without what is said about the version that is not shown */
+function inView(list: readonly Diagnostic[]): readonly Diagnostic[] {
+  const other = view() === "as-is" ? "to be, " : view() === "to-be" ? "as is, " : null;
+  return other ? list.filter((d) => !d.message.startsWith(other)) : list;
 }
 
 function syncStatus(): void {
@@ -576,8 +644,10 @@ function syncStatus(): void {
   isle.dataset.state = errors.length ? "error" : "ok";
   if (errors.length) isle.querySelector("b")!.textContent = `${many(errors.length, "error")} in the text`;
   isle.toggleAttribute("inert", !errors.length);
-  const { nodes, connections } = compiled.doc;
-  byId("stats").textContent = nodes.length ? `${many(nodes.length, "shape")}, ${many(connections.length, "connection")}` : "";
+  // A shape that changes has two lines and is one shape
+  const shapes = new Set(compiled.doc.nodes.map((n) => n.name.text)).size;
+  const connections = (compiled.model ?? compiled.doc).connections.length;
+  byId("stats").textContent = shapes ? `${many(shapes, "shape")}, ${many(connections, "connection")}` : "";
   if (!problems.length) openProblems = false;
   const list = byId("problems");
   list.hidden = !(errors.length || openProblems);
@@ -627,7 +697,9 @@ function cue(line: number | null): void {
   const node = compiled.doc.nodes.find((n) => n.span.line === line);
   const position = compiled.doc.layout?.positions.find((p) => p.span.line === line);
   const connection = compiled.doc.connections.findIndex((c) => c.span.line === line);
-  board.cue(new Set([node?.name.text ?? position?.name.text ?? []].flat()), keys()[connection] ?? null);
+  const name = node?.name.text ?? position?.name.text;
+  const names = name === undefined ? [] : view() !== "both" ? [name] : [...(isIn(node?.mark ?? null, "as-is") ? [name + AS_IS] : []), ...(isIn(node?.mark ?? null, "to-be") ? [name] : [])];
+  board.cue(new Set(names), links().find(({ link }) => link.index === connection || link.change?.was?.index === connection)?.key ?? null);
 }
 byId("editor").addEventListener("focusout", () => cue(null));
 byId("editor").addEventListener("focusin", () => {
@@ -636,7 +708,7 @@ byId("editor").addEventListener("focusin", () => {
 
 function step(back: boolean, animate: boolean): void {
   if (!(back ? undoDepth : redoDepth)(editor.view.state)) return;
-  const had = new Set(compiled.model?.shapes.map((s) => s.name));
+  const had = new Set(board.scene.shapes.map((s) => s.name));
   edit = {
     animate,
     // What comes back is what the eye and the keys go to
@@ -741,7 +813,7 @@ function placeInMiddle(kind: NodeKind): void {
   const model = compiled.model;
   if (!model || board.locked) return;
   const spot = model.shapes.length ? beside(model, at, { kind, label: "" }, null, file.direction) : board.center();
-  const added = addShape(source(), kind);
+  const added = addShape(source(), kind, { tracked: tracked() });
   setTool(null, false);
   apply(placed(added.source, [[added.name, spot]]), { animate: false, then: () => writeNew(added.name) });
 }
@@ -838,7 +910,7 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault();
     return writeSelected();
   }
-  if (free && e.key === "Tab" && !e.shiftKey && only()) {
+  if (free && e.key === "Tab" && !e.shiftKey && only() && shapeOf(only()!)?.change?.kind !== "removed") {
     e.preventDefault();
     return next(only()!, FORWARD[file.direction], false);
   }
@@ -853,10 +925,74 @@ document.addEventListener("keydown", (e) => {
   if (kind) setTool(kind, false);
 });
 
+// ---- as is and to be ----
+
+const views = byId("views");
+const viewPill = new Pill(byId("view-row"));
+
+/** Choose what is shown; null is one flow without versions */
+function setView(next: FlowView | null, animate = true): void {
+  const before = view();
+  file.view = next ?? undefined;
+  save();
+  look();
+  // Next to each other the shapes have other names, and a connection has one of its own in every view
+  if (before === "both" || next === "both" || board.selection.line) board.select({ shapes: new Set(), line: null });
+  // Two next to each other need another view of the board, and the row over it takes some of its room
+  const other = (before === "both") !== (next === "both") || ((before === null) !== (next === null) && board.view.fitted);
+  draw({ animate, fit: other ? "always" : undefined });
+  tell(told);
+  if (next === "as-is" && !warned) toast("An edit in As is goes into both versions");
+  warned ||= next === "as-is";
+}
+let warned = false;
+function syncViews(): void {
+  const now = view();
+  const had = views.hidden;
+  views.hidden = now === null;
+  document.body.classList.toggle("is-plan", now !== null);
+  syncInset();
+  byId("plan").setAttribute("aria-pressed", String(now !== null));
+  if (now === null) return;
+  for (const b of views.querySelectorAll<HTMLElement>("[data-view]")) b.setAttribute("aria-pressed", String(b.dataset.view === now));
+  const { model } = compiled;
+  if (model) {
+    const count = [...model.shapes, ...model.connections].filter((x) => x.change).length;
+    byId("change-count").textContent = count ? String(count) : "";
+    byId("change-count").setAttribute("aria-label", count === 1 ? "1 change" : `${count} changes`);
+  }
+  viewPill.to(views.querySelector(`[data-view="${now}"]`), !had);
+}
+views.addEventListener("click", (e) => {
+  const next = viewOf((e.target as Element).closest<HTMLElement>("[data-view]")?.dataset.view);
+  if (next && next !== view()) setView(next, e.detail > 0);
+});
+const setPlan: (open: boolean, focus?: boolean) => void = menu(byId("plan-more"), byId("plan-menu"));
+byId("plan").addEventListener("click", () => {
+  if (view() === null) {
+    setView("changes");
+    toast("The board now edits what is to be");
+  } else if (!marked) setView(null);
+  else if (compiled.model) setPlan(true, true);
+});
+byId("plan-menu").addEventListener("click", (e) => {
+  const what = (e.target as Element).closest<HTMLElement>("[data-plan]")?.dataset.plan;
+  if (!what || !compiled.model) return;
+  setPlan(false);
+  if (what === "copy") return void copy(diffFlowMarkdown(compiled.model), "Changes copied");
+  if (!marked) return setView(null);
+  const keep = what as FlowVersion;
+  // The marks go with the text, and so they come back with it
+  file.view = undefined;
+  apply(keepVersion(source(), keep), { fit: "always" });
+  toast(keep === "to-be" ? "What was to be is the flow now" : "Every change was dropped", { label: "Undo", run: () => step(true, true) });
+});
+
 // ---- the view ----
 
 function syncInset(): void {
-  board.view.inset = phone.matches ? { top: 72, right: 20, bottom: 144, left: 20 } : { top: 76, right: 44, bottom: 96, left: 44 };
+  const row = view() === null ? 0 : 46;
+  board.view.inset = phone.matches ? { top: 72 + row, right: 20, bottom: 144, left: 20 } : { top: 76 + row, right: 44, bottom: 96, left: 44 };
 }
 phone.addEventListener("change", () => {
   syncInset();
@@ -938,7 +1074,7 @@ function open(next: FlowFile, choose = false): void {
   if (!compiled.model) {
     turn++;
     board.show(flowScene(compileFlow("").model!, new Map(), file.direction), file.direction, { animate: false });
-    byId("empty").hidden = true;
+    byId("empty").hidden = byId("empty-view").hidden = true;
   }
   draw({ animate: false, fit: "typed" });
   syncTitle();
@@ -969,7 +1105,7 @@ const setFiles: (open: boolean, focus?: boolean) => void = menu(byId("workspace-
     go.className = "file-open";
     go.innerHTML = '<span class="menu-title"></span><span class="menu-sub"></span>';
     go.firstElementChild!.textContent = f.title;
-    const shapes = compileFlow(f.source).doc.nodes.length;
+    const shapes = new Set(compileFlow(f.source).doc.nodes.map((n) => n.name.text)).size;
     go.lastElementChild!.textContent = `${shapes} ${shapes === 1 ? "shape" : "shapes"}, ${new Date(f.at).toLocaleDateString("en", { month: "short", day: "numeric" })}`;
     go.addEventListener("click", () => {
       setFiles(false);
@@ -1001,6 +1137,10 @@ byId("new-file").addEventListener("click", () => {
 byId("new-example").addEventListener("click", () => {
   setFiles(false);
   open(newFile("Checkout", checkout), true);
+});
+byId("new-plan").addEventListener("click", () => {
+  setFiles(false);
+  open(newFile("Refund", refund), true);
 });
 byId("empty-example").addEventListener("click", () => {
   undecided = true;
@@ -1043,19 +1183,19 @@ byId("copy-source").addEventListener("click", () => void copy(source(), "Source 
 
 const LINK = "#flow:";
 byId("share").addEventListener("click", async () => {
-  const link = `${location.origin}${location.pathname}${LINK}${await pack({ v: 1, title: file.title, source: source(), direction: file.direction })}`;
+  const link = `${location.origin}${location.pathname}${LINK}${await pack({ v: 1, title: file.title, source: source(), direction: file.direction, view: file.view })}`;
   await copy(link, "Link copied");
 });
 /** Open the flowchart a link carries. It becomes a file of this browser; the same link again opens that */
 async function openLink(): Promise<boolean> {
   if (!location.hash.startsWith(LINK)) return false;
   try {
-    const shared = (await unpack(location.hash.slice(LINK.length))) as { title?: unknown; source?: unknown; direction?: unknown } | null;
+    const shared = (await unpack(location.hash.slice(LINK.length))) as { title?: unknown; source?: unknown; direction?: unknown; view?: unknown } | null;
     if (typeof shared?.source !== "string") throw new Error("no source");
     const name = typeof shared.title === "string" ? shared.title.slice(0, 120) : "Shared flowchart";
     const direction = shared.direction === "down" ? "down" : "right";
     const had = files.list().find((f) => f.title === name && f.source === shared.source && f.direction === direction);
-    open(had ?? newFile(name, shared.source, direction));
+    open({ ...(had ?? newFile(name, shared.source, direction)), view: viewOf(shared.view) });
     save();
     history.replaceState(null, "", location.pathname);
     return true;
@@ -1070,7 +1210,7 @@ window.addEventListener("hashchange", () => void openLink());
 window.addEventListener("storage", (e) => {
   if (e.key !== FlowFiles.key(file) || !e.newValue || document.hasFocus()) return;
   const other = files.list().find((f) => f.id === file.id);
-  if (other && (other.source !== source() || other.title !== file.title || other.direction !== file.direction)) open(other);
+  if (other && (other.source !== source() || other.title !== file.title || other.direction !== file.direction || other.view !== file.view)) open(other);
 });
 
 // ---- start ----

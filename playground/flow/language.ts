@@ -1,7 +1,7 @@
 // The flowchart language in the editor: its colors, and the lines the board points at.
 
 import { StreamLanguage } from "@codemirror/language";
-import { type Extension, StateEffect, StateField } from "@codemirror/state";
+import { type Extension, type Range, StateEffect, StateField, type Text } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView } from "@codemirror/view";
 import type { EditorLanguage } from "../editor.ts";
 
@@ -22,6 +22,10 @@ const flow = StreamLanguage.define<{ first: boolean }>({
     if (stream.match(/^"(?:[^"\\]|\\.)*"?/)) return "string";
     if (stream.match("->") || stream.match("~>")) return "operator";
     if (stream.match(/^-?\d+/)) return "number";
+    if (first && stream.match(/^[-+](?=\s|[A-Za-z_`])/)) {
+      state.first = true;
+      return "punctuation";
+    }
     if (first && stream.match(KEYWORDS)) return "keyword";
     if (stream.match(/^`[^`]*`?/) || stream.match(/^[A-Za-z_][A-Za-z0-9_]*/)) return "variableName";
     // A shape may follow the brace that opens a service on the same line
@@ -63,6 +67,24 @@ export function mark(view: EditorView, { reveal, ...what }: Marks & { /** A line
   view.dispatch({ effects });
 }
 
+/** The lines of a flow as is and to be that are in one version */
+const versions = StateField.define<DecorationSet>({
+  create: ({ doc }) => markVersions(doc),
+  update: (value, tr) => (tr.docChanged ? markVersions(tr.newDoc) : value),
+  provide: (field) => EditorView.decorations.from(field),
+});
+function markVersions(doc: Text): DecorationSet {
+  const out: Range<Decoration>[] = [];
+  let at = 0;
+  for (const line of doc.iterLines()) {
+    const [, before, sign] = /^(\s*)([-+])(?=\s|[A-Za-z_`])/.exec(line) ?? [];
+    const cls = sign === "+" ? "cm-to-be" : "cm-as-is";
+    if (sign) out.push(Decoration.line({ class: cls }).range(at), Decoration.mark({ class: `${cls}-mark` }).range(at + before.length, at + before.length + 1));
+    at += line.length + 1;
+  }
+  return Decoration.set(out);
+}
+
 function hint(): HTMLElement {
   const el = document.createElement("span");
   el.style.whiteSpace = "pre";
@@ -70,5 +92,5 @@ function hint(): HTMLElement {
   return el;
 }
 
-const language: Extension = [flow, marks];
+const language: Extension = [flow, marks, versions];
 export const FLOW: EditorLanguage = { language, label: "flowchart source", hint };
