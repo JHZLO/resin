@@ -1,0 +1,11 @@
+table users "Accounts" {
+  id     bigint        pk
+  email  varchar(255)  uk
+}
+
+table orders "Customer orders" {
+  id       bigint   pk
+  user_id  bigint   -> users  index
+  status   varchar  enum(PENDING, PAID)
+  memo     text?
+}

@@ -1,0 +1,9 @@
+start   cart    "Cart is ready"
+choice  paid    "Payment accepted?"
+end     thanks  "Show the receipt"
+step    retry   "Ask for another card"
+
+cart  -> paid
+paid  -> thanks  "yes"
+paid  -> retry   "no"
+retry -> paid

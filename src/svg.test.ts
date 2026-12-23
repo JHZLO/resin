@@ -273,8 +273,8 @@ describe("toSvg", () => {
   });
 });
 
-// Golden files: examples/<name>.erd → examples/<name>.svg (graphite, standalone), plus the order example
-// in light and dark, which the README shows. Changing the drawing breaks these; open the SVG, check
+// Golden files: examples/<name>.erd → examples/<name>.svg (graphite, standalone), plus two of them in
+// light and dark: the README shows the account example. Changing the drawing breaks these; open the SVG, check
 // it by eye and update with `pnpm test -u` only when the change is intended.
 describe("table names only", () => {
   it("draws headers alone, with every connector between them", async () => {
@@ -514,6 +514,10 @@ describe("golden svg", () => {
     });
   }
   for (const look of ["light", "dark"] as const) {
+    it(`account.erd (${look})`, async () => {
+      const { svg } = await toSvg(modelOf(readFileSync(join(EXAMPLES, "account.erd"), "utf8")), elk, { look });
+      await expect(svg + "\n").toMatchFileSnapshot(join(EXAMPLES, `account.${look}.svg`));
+    });
     it(`order.erd (${look})`, async () => {
       const { svg } = await toSvg(modelOf(ORDER), elk, { look });
       await expect(svg + "\n").toMatchFileSnapshot(join(EXAMPLES, `order.${look}.svg`));

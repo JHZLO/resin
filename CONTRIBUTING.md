@@ -43,7 +43,7 @@ source ──lex──> tokens ──parse──> syntax tree ──check──>
 | `docs/guide/` | The docs, one Markdown page each. `` ```erd example `` blocks are drawn by resin when the site is built |
 | `website/` | The landing page's and the docs' style and script, the code highlighter, the logo (`brand/mark.svg`), and the prompt for AI chats (`llms.md`), which takes both languages from `skills/` |
 | `scripts/build-site.mjs` | Builds `site/`: the landing page, the docs and the playground, for GitHub Pages |
-| `examples/` | Example schemas and their golden output (`order.light.svg` and `order.dark.svg` cover the whiteboard). A new `.erd` file gets golden tests automatically |
+| `examples/` | Example schemas and their golden output (the `.light.svg` and `.dark.svg` ones cover the whiteboard; the README shows `account` and `payment`). A new `.erd` file gets golden tests automatically |
 | `examples/sql/` | SQL in each dialect and the resin it converts to. A new `.sql` file gets a golden test automatically |
 
 ## Changing the grammar

@@ -215,6 +215,11 @@ describe("golden svg", () => {
       const { svg } = await draw(CHECKOUT, { look });
       await expect(svg + "\n").toMatchFileSnapshot(join(EXAMPLES, `checkout.${look}.svg`));
     });
+    // The README shows this one
+    it(`payment.flow (${look})`, async () => {
+      const { svg } = await draw(readFileSync(join(EXAMPLES, "payment.flow"), "utf8"), { look });
+      await expect(svg + "\n").toMatchFileSnapshot(join(EXAMPLES, `payment.${look}.svg`));
+    });
   }
   it("refund.flow", async () => {
     const { svg } = await draw(REFUND, { standalone: true });
