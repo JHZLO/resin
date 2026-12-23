@@ -156,7 +156,143 @@ test("keeps a flowchart from a link, once", async ({ page }) => {
   await expect(page.locator(".fl-node")).toHaveCount(3);
   await open(page);
   await page.locator("#workspace-open").click();
-  await expect(page.locator(".file-row")).toHaveCount(0);
+  await expect(page.locator("#files [data-file]")).toHaveCount(1);
+});
+
+/** Orders is open, Refund and a flowchart with an error are the other two */
+async function openThree(page: Page) {
+  await page.addInitScript(flow => {
+    if (localStorage.length) return;
+    [["Orders", flow], ["Refund", 'step ask "Ask"\n'], ["Draft", "ask -> \n"]].forEach(([title, source], i) =>
+      localStorage.setItem(`resin.flow.file.${title}`, JSON.stringify({ id: title, title, source, direction: "right", at: Date.now() - i * 60_000 })));
+    localStorage.setItem("resin.flow.active", "Orders");
+  }, flow);
+  await page.goto("/playground/flow/");
+  await expect(page.locator("#document-name")).toHaveText("Orders");
+}
+const cards = (page: Page) => page.locator("#files span.card-name");
+const card = (page: Page, title: string) => page.locator("#files .card").filter({ has: page.getByRole("button", { name: title, exact: true }) });
+
+test("shows every flowchart as a card with its drawing, and opens one", async ({ page }) => {
+  await openThree(page);
+  await page.locator("#workspace-open").click();
+  await expect(cards(page)).toHaveText(["New flowchart", "Orders", "Refund", "Draft"]);
+  await expect(page.locator("#files .card-sub")).toHaveText(["Just now, 3 shapes", "1 min ago, 1 shape", "2 min ago, has an error"]);
+  await expect(card(page, "Orders").locator(".sk-shape")).toHaveCount(3);
+  await expect(card(page, "Draft").locator("svg.sketch")).toHaveCount(0);
+  await expect(page.locator(".examples .sketch")).toHaveCount(2);
+  await expect(card(page, "Orders").locator(".card-open")).toHaveAttribute("aria-current", "true");
+  await card(page, "Refund").locator(".card-open").click();
+  await expect(page.locator("#files-menu")).toBeHidden();
+  await expect(page.locator("#document-name")).toHaveText("Refund");
+  await expect(page.locator(".fl-node")).toHaveCount(1);
+});
+
+test("renames a flowchart on its card, the open one and another", async ({ page }) => {
+  await openThree(page);
+  await page.locator("#workspace-open").click();
+  const field = page.getByRole("textbox", { name: "Name", exact: true });
+  await card(page, "Orders").hover();
+  await card(page, "Orders").getByRole("button", { name: "Rename" }).click();
+  await field.fill("Order flow");
+  await expect(page.locator("#document-name")).toHaveText("Order flow");
+  await field.press("Escape");
+  await expect(page.locator("#document-name")).toHaveText("Orders");
+  await expect(page.locator("#files-menu")).toBeVisible();
+  await card(page, "Refund").hover();
+  await card(page, "Refund").getByRole("button", { name: "Rename" }).click();
+  await field.fill("Returns");
+  await field.press("Enter");
+  await expect(cards(page)).toHaveText(["New flowchart", "Orders", "Returns", "Draft"]);
+  await expect(card(page, "Returns").locator(".card-open")).toBeFocused();
+  await expect(page.locator("#document-name")).toHaveText("Orders");
+  await page.reload();
+  await expect(page.locator("#document-name")).toHaveText("Orders");
+  await page.locator("#workspace-open").click();
+  await expect(cards(page)).toHaveText(["New flowchart", "Orders", "Returns", "Draft"]);
+});
+
+test("duplicates a flowchart, and brings a deleted one back, also the open one", async ({ page }) => {
+  await openThree(page);
+  await page.locator("#workspace-open").click();
+  const press = async (title: string, what: string) => {
+    await card(page, title).hover();
+    await card(page, title).getByRole("button", { name: what }).click();
+  };
+  await press("Refund", "Duplicate");
+  await expect(cards(page)).toHaveText(["New flowchart", "Refund copy", "Orders", "Refund", "Draft"]);
+  await expect(page.locator("#document-name")).toHaveText("Orders");
+  // Three cards and two examples are drawn. They do not fade in again when another card goes
+  await expect(page.locator("#files-menu .sketch")).toHaveCount(5);
+  await press("Draft", "Delete");
+  await expect(page.locator("#files-menu .sketch.is-new")).toHaveCount(0);
+  await expect(page.locator("#files-menu .sketch")).toHaveCount(5);
+  await press("Orders", "Delete");
+  await expect(cards(page)).toHaveText(["New flowchart", "Refund copy", "Refund"]);
+  await expect(page.locator("#document-name")).toHaveText("Refund copy");
+  await page.locator("#toast").getByRole("button", { name: "Undo" }).click();
+  await expect(cards(page)).toHaveText(["New flowchart", "Refund copy", "Orders", "Refund"]);
+  await expect(page.locator("#document-name")).toHaveText("Orders");
+  await expect(page.locator(".fl-node:not(.is-leaving)")).toHaveCount(3);
+  await expect(card(page, "Orders").locator(".card-open")).toBeFocused();
+});
+
+test("keeps the keys from the board while the cards lie over it", async ({ page }) => {
+  await openThree(page);
+  await page.locator('.fl-node[data-name="pay"]').click();
+  await expect(page.locator("#ctx")).toBeVisible();
+  await page.locator("#workspace-open").click();
+  await expect(cards(page)).toHaveCount(4);
+  for (const key of ["Delete", "Backspace", "ArrowDown", "ControlOrMeta+\\"]) await page.keyboard.press(key);
+  await expect(page.locator("#files-menu")).toBeVisible();
+  await expect(page.locator(".work")).not.toHaveClass(/is-folded/);
+  expect(await code(page)).toBe(flow);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#files-menu")).toBeHidden();
+  await expect(page.locator(".fl-node")).toHaveCount(3);
+});
+
+test("deletes a card and brings it back with the keyboard", async ({ page }) => {
+  await openThree(page);
+  await page.locator("#workspace-open").focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("ArrowRight");
+  await card(page, "Refund").getByRole("button", { name: "Delete" }).press("Enter");
+  await expect(cards(page)).toHaveText(["New flowchart", "Orders", "Draft"]);
+  await expect(card(page, "Draft").locator(".card-open")).toBeFocused();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(cards(page)).toHaveText(["New flowchart", "Orders", "Refund", "Draft"]);
+  await expect(card(page, "Refund").locator(".card-open")).toBeFocused();
+  expect(await code(page)).toBe(flow);
+});
+
+test("opens what another tab has made of a flowchart by now", async ({ page }) => {
+  await openThree(page);
+  await page.locator("#workspace-open").click();
+  await expect(cards(page)).toHaveCount(4);
+  await page.evaluate(() => {
+    const key = "resin.flow.file.Refund";
+    localStorage.setItem(key, JSON.stringify({ ...JSON.parse(localStorage.getItem(key)!), source: "step ask\nstep pay\n" }));
+  });
+  await card(page, "Refund").locator(".card-open").click();
+  await expect(page.locator(".fl-node:not(.is-leaving)")).toHaveCount(2);
+});
+
+test("goes through the cards with the keyboard", async ({ page }) => {
+  await openThree(page);
+  await page.locator("#workspace-open").focus();
+  await page.keyboard.press("Enter");
+  await expect(card(page, "Orders").locator(".card-open")).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(card(page, "Refund").locator(".card-open")).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(card(page, "Refund").locator(".card-open")).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(card(page, "Refund").locator(".card-open")).not.toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#files-menu")).toBeHidden();
+  await expect(page.locator("#workspace-open")).toBeFocused();
 });
 
 test("gives a move up with Escape", async ({ page }) => {
@@ -574,5 +710,15 @@ test("keeps every control on a 375px screen", async ({ page }) => {
   const outside = await page.evaluate(() => [...document.querySelectorAll("header button, header a, .views button, .docks button, #ctx button")]
     .filter(el => el.getClientRects().length).filter(el => { const r = el.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth || r.bottom > innerHeight; }).map(el => el.id || el.textContent));
   expect(outside).toEqual([]);
+  await page.locator("#workspace-open").click();
+  const menu = (await page.locator("#files-menu").boundingBox())!;
+  expect([menu.x, menu.x + menu.width]).toEqual([10, 365]);
+  await card(page, "Orders").hover();
+  await card(page, "Orders").getByRole("button", { name: "Rename" }).click();
+  await page.getByRole("textbox", { name: "Name", exact: true }).fill("Orders and refunds ".repeat(6));
+  await page.keyboard.press("Enter");
+  await page.locator('#files [data-file] [data-do="remove"]').click();
+  const undo = (await page.locator("#toast button").boundingBox())!;
+  expect(undo.x + undo.width).toBeLessThan(365);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
 });

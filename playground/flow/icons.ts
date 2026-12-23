@@ -23,6 +23,8 @@ export const ICONS = {
   pass: svg('<circle cx="12" cy="12" r="8.5"/><path d="m8.4 12.3 2.5 2.5 4.7-5.2"/>'),
   fail: svg('<circle cx="12" cy="12" r="8.5"/><path d="m9.2 9.2 5.6 5.6M14.8 9.2l-5.6 5.6"/>'),
   restore: svg('<path d="M4 5v5h5"/><path d="M4.6 10A8 8 0 1 1 4 13.5"/>'),
+  rename: svg('<path d="m5 19 .9-3.8L16.4 4.7a1.8 1.8 0 0 1 2.6 0l.3.3a1.8 1.8 0 0 1 0 2.6L8.8 18.1Z"/><path d="m14.6 6.6 2.8 2.8"/>'),
+  copy: svg('<rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2.4"/><path d="M15.5 5.2A2.4 2.4 0 0 0 13.3 4H6.4A2.4 2.4 0 0 0 4 6.4v6.9c0 1 .5 1.8 1.2 2.2"/>'),
   check: svg('<path d="m5 12.5 4.5 4.5L19 7.5"/>'),
   chevron: svg('<path d="m6 9 6 6 6-6"/>'),
 };
