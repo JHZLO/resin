@@ -7,6 +7,8 @@ const KEYWORDS = new Set(["service", "table", "external", "pk", "uk", "enc", "en
 const LINE_KEYWORDS = new Set(["service", "table", "external", "unique", "index", "audit"]);
 /** What opens a statement of a flowchart: a keyword only when a name or a brace follows, not in `start -> pay` */
 const FLOW_KEYWORD = /^(?:service|layout|start|step|choice|store|end)(?:\s*[{`]|\s+[A-Za-z_])/;
+/** What stands before `pass` or `fail`: an arrow and the shape it leads to */
+const FLOW_LED = /[-~]>\s*(?:`[^`]*`|\w+)\s*$/;
 
 const esc = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const span = (cls: string, text: string): string => `<span class="${cls}">${esc(text)}</span>`;
@@ -52,7 +54,7 @@ export function highlightResin(source: string, flow = false): string {
           if (first && LINE_KEYWORDS.has(word)) keywordLine = true;
           // On a column line the second word is the type: `name type ...`
           if (!keywordLine && idents === 2) out += span("t", word);
-          else if (flow ? first && FLOW_KEYWORD.test(rest) : KEYWORDS.has(word)) out += span("k", word);
+          else if (flow ? (first && FLOW_KEYWORD.test(rest)) || (/^(?:pass|fail)$/.test(word) && FLOW_LED.test(line.slice(0, i))) : KEYWORDS.has(word)) out += span("k", word);
           else out += esc(word);
         } else {
           m = [rest[0]] as RegExpMatchArray;

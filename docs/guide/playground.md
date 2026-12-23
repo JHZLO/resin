@@ -148,7 +148,7 @@ SQL DDL, at the end of the Export menu, shows the document as SQL in the side pa
 - **Move to a service**: drop a shape on the service's area. To take it out, drag it well away from the rest of its service: the area lets go of it on the way.
 - **Change your mind**: press Esc while you drag, and everything goes back to where it was.
 
-The bar over a selection changes what is selected: the kind of a shape, the service it belongs to, or whether a connection is solid (`->`) or dashed (`~>`).
+The bar over a selection changes what is selected: the kind of a shape, the service it belongs to, or whether a connection is solid (`->`) or dashed (`~>`). The check and the cross make a connection a [good or a bad answer](flowcharts.md#good-and-bad-answers), in green or red. Press the same one again to take the color off.
 
 ### As is and to be
 

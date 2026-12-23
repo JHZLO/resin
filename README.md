@@ -164,9 +164,11 @@ end     thanks  "Show the receipt"
 end     retry   "Ask for another card"
 
 cart -> paid
-paid -> thanks  "yes"
-paid -> retry   "no"
+paid -> thanks  pass "yes"
+paid -> retry   fail "no"
 ```
+
+`pass` and `fail` say what an answer means for the flow, and draw its arrow in green or red.
 
 One file can hold a flow as it is and as it is to be: `-` marks a line that is only in the first, `+`
 one that is only in the second. resin draws the two over each other with what changes marked, next to

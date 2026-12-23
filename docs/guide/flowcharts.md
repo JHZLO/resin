@@ -45,7 +45,7 @@ create -> users
 create -> welcome
 ```
 
-Names work as they do in a schema: letters, digits and underscores, or anything else in backticks, as in `` step `send-mail` ``. Each name is used once in a document. Words such as `step` and `end` are keywords only at the start of a shape's line, so a shape may be called `start`, and `start -> pay` is a connection.
+Names work as they do in a schema: letters, digits and underscores, or anything else in backticks, as in `` step `send-mail` ``. Each name is used once in a document. Words such as `step` and `end` are keywords only at the start of a shape's line, so a shape may be called `start`, and `start -> pay` is a connection. In the same way `a -> pass` leads to a shape called `pass`.
 
 `%%` starts a comment that runs to the end of the line.
 
@@ -74,6 +74,32 @@ resize -> photos
 ```
 
 A connection joins two shapes, so a chain is written one line per arrow. Two shapes may be connected more than once when the arrow or the string differs, and a shape may be connected to itself.
+
+## Good and bad answers
+
+Write `pass` or `fail` in front of the string to say what an answer means for the flow. The arrow and what it says are then drawn in green or in red, so the way that works out can be followed at a glance.
+
+| You write | It means | Drawn |
+|---|---|---|
+| `a -> b pass "yes"` | The flow goes on as it should | Green |
+| `a -> b fail "no"` | It does not: something is missing, refused or broken | Red |
+| `a -> b "maybe"` | Neither, or it does not matter | Gray |
+
+```flow example file=parcel.flow direction=down "Here yes is the bad answer"
+start   packed   "Parcel is packed"
+choice  missing  "Is anything missing?"
+choice  address  "Is the address complete?"
+end     sent     "Hand it to the courier"
+end     hold     "Put it on hold"
+
+packed  -> missing
+missing -> address  pass "no"
+missing -> hold     fail "yes"
+address -> sent     pass "yes"
+address -> hold     fail "no"
+```
+
+resin does not guess this from the string, because whether `yes` is good news depends on the question: after "Is anything missing?" it is not. Any arrow may have one of the two words, not only those out of a `choice`. Color alone does not say which answer an arrow is, so keep the string next to it.
 
 ## Services
 
@@ -301,7 +327,7 @@ A flowchart has the looks of a schema: `graphite`, with no background, and the w
 
 Connectors run at right angles around the shapes and leave a shape in the middle of a side. What a connector says stands in a gap cut into its line, so the drawing reads on any background. The same rules draw a flow laid out for you and one laid out by hand. The same document always gives the same SVG.
 
-In the `changes` view an added shape is green with a `+` badge, a removed one red, faded and struck through with a `-` badge, and a changed one amber with a `~` badge, with what it said struck through above what it says. Connectors take the same colors.
+In the `changes` view an added shape is green with a `+` badge, a removed one red, faded and struck through with a `-` badge, and a changed one amber with a `~` badge, with what it said struck through above what it says. Connectors take the same colors. Where something differs, `pass` and `fail` color only what an arrow says, and only on arrows that are in both versions: a green line then always means an added one. The `both` view does the same.
 
 ## Grammar
 
@@ -310,7 +336,8 @@ document   = { NEWLINE | service | shape | connection | layout }
 service    = "service" name [ STRING ] "{" { NEWLINE | shape } "}"
 shape      = [ mark ] kind name [ STRING ]
 kind       = "start" | "step" | "choice" | "store" | "end"
-connection = [ mark ] name ( "->" | "~>" ) name [ STRING ]
+connection = [ mark ] name ( "->" | "~>" ) name [ outcome ] [ STRING ]
+outcome    = "pass" | "fail"
 mark       = "-" | "+"
 layout     = "layout" "{" { NEWLINE | position } "}"
 position   = name NUMBER "," NUMBER
