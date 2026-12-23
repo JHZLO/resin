@@ -346,6 +346,40 @@ test("leaves the view alone while the hand draws", async ({ page }) => {
   expect(await view()).toBe(before);
 });
 
+test("starts a new line in a shape with Shift and Enter", async ({ page }) => {
+  await open(page);
+  const lines = page.locator('.fl-node[data-name="pay"] .fl-text text');
+  const pay = await middle(page, "pay");
+  await page.mouse.dblclick(pay.x, pay.y);
+  await page.keyboard.type("Take the money");
+  await page.keyboard.press("Shift+Enter");
+  // The shape grows with the empty line, before there is anything on it
+  await expect.poll(async () => (await middle(page, "pay")).height).toBeGreaterThan(pay.height + 10);
+  await page.keyboard.type("by card");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => code(page)).toContain('step pay "Take the money\\nby card"');
+  await expect(lines).toHaveText(["Take the money", "by card"]);
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".fl-write textarea")).toHaveValue("Take the money\nby card");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Shift+Enter");
+  await page.keyboard.press("Enter");
+  await expect(lines).toHaveCount(2);
+  expect(await code(page)).toContain('step pay "Take the money\\nby card"');
+});
+
+test("keeps the label of a connection on one line", async ({ page }) => {
+  await open(page);
+  const [cart, pay] = [await middle(page, "cart"), await middle(page, "pay")];
+  await page.mouse.click((cart.x + cart.width / 2 + pay.x - pay.width / 2) / 2, cart.y);
+  await expect(page.locator(".fl-line.is-selected")).toHaveCount(1);
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("when paid");
+  await page.keyboard.press("Shift+Enter");
+  await expect(page.locator(".fl-write")).toBeHidden();
+  await expect.poll(() => code(page)).toContain('cart -> pay "when paid"');
+});
+
 test("connects shapes by hand, and makes the next step where there is none", async ({ page }) => {
   await open(page, 'start cart "Cart is ready"\nstep pay "Pay"\n');
   await pull(page, "cart", await middle(page, "pay"));

@@ -49,7 +49,8 @@ const SINGLE: Record<string, TokenKind> = {
 const isIdentStart = (c: string): boolean => /[A-Za-z_]/.test(c);
 const isIdentPart = (c: string): boolean => /[A-Za-z0-9_]/.test(c);
 
-/** `flow`: read a flowchart, which has marks (`+`, `-`) and signed numbers (`-12` in its layout) */
+/** `flow`: read a flowchart, which has marks (`+`, `-`), signed numbers (`-12` in its layout) and line
+ *  breaks in its strings (`\n`) */
 export function lex(source: string, flow = false): { tokens: Token[]; diagnostics: Diagnostic[] } {
   const tokens: Token[] = [];
   const diagnostics: Diagnostic[] = [];
@@ -139,6 +140,11 @@ export function lex(source: string, flow = false): { tokens: Token[]; diagnostic
         }
         if (ch === "\\" && (source[i + 1] === '"' || source[i + 1] === "\\")) {
           value += source[i + 1];
+          i += 2;
+          continue;
+        }
+        if (flow && ch === "\\" && source[i + 1] === "n") {
+          value += "\n";
           i += 2;
           continue;
         }

@@ -7,7 +7,7 @@ service desk "Help desk" {
 }
 service lab "Not staffed yet" {
 }
-end  done  "Call them back"
+end  done  "Call them back\nand close the case"
 
 call  -> note
 note  -> solve

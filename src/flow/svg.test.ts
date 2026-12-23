@@ -40,6 +40,14 @@ describe("toFlowSvg", () => {
     expect(svg).not.toMatch(/<i>|<b>|&(?!amp;|lt;|gt;|quot;)/);
   });
 
+  it("starts a new line where a shape has a line break, and draws what is on a line on one", async () => {
+    const { svg, scene } = await draw('service s "Our\\nshop" {\n  step a "Pay\\n\\nby card or in cash, whichever is there"\n}\na -> a "one\\ntwo"');
+    expect(scene.shapes[0].lines).toEqual(["Pay", "", "by card or in cash,", "whichever is there"]);
+    expect(scene.shapes[0].h).toBe(4 * 18 + 30);
+    expect(svg).toContain(">Our shop</tspan>");
+    expect(svg).toContain(">one two</text>");
+  });
+
   it("paints no background in graphite, and a file of its own follows the reader's theme", async () => {
     const plain = CHECKOUT.replace(/(?:pass|fail) "(?:yes|no)"/g, '"maybe"');
     const inline = (await draw(plain)).svg;

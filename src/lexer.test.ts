@@ -33,6 +33,12 @@ describe("lex", () => {
     expect(tokens[0].value).toBe('a "b" \\ \\n');
   });
 
+  it("reads \\n as a line break in the strings of a flowchart only", () => {
+    const { tokens, diagnostics } = lex('"a\\nb \\\\n"', true);
+    expect(diagnostics).toEqual([]);
+    expect(tokens[0]).toMatchObject({ value: "a\nb \\n", span: { line: 1, col: 1, len: 10 } });
+  });
+
   it("reports an unterminated string and carries on with the next line", () => {
     const { tokens, diagnostics } = lex('"abc\nnext');
     expect(diagnostics.map((d) => d.message)).toEqual(["unterminated string"]);

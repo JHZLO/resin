@@ -18,7 +18,7 @@ import { isIn, versionsOf } from "./versions.ts";
 /** Keywords that may start a line; a shape of that name is fine, but reads badly */
 const WORDS = new Set(["service", "layout", "start", "step", "choice", "store", "end"]);
 
-const quote = (text: string): string => `"${text.replace(/\s+/g, " ").trim().replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+const quote = (text: string): string => `"${text.replace(/[^\S\n]+/g, " ").replace(/ ?\n ?/g, "\n").trim().replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, "\\n")}"`;
 const written = (name: string): string => (/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) ? name : `\`${name.replace(/`/g, "")}\``);
 const spelled = (id: Ident): string => (id.quoted ? `\`${id.text}\`` : id.text);
 
@@ -304,7 +304,7 @@ const SMALL = new Set(["a", "an", "and", "are", "as", "at", "for", "from", "in",
 /** A name for a shape from what it says: `Charge the card` is `charge_card`. Null when there is
  *  nothing to make one from without backticks */
 export function nameFrom(label: string, taken: ReadonlySet<string>): string | null {
-  if (/[^\x20-\x7E]/.test(label)) return null;
+  if (/[^\n\x20-\x7E]/.test(label)) return null;
   const words = label.toLowerCase().match(/[a-z0-9]+/g) ?? [];
   const telling = words.filter((w) => !SMALL.has(w));
   let base = "";

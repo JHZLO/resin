@@ -64,6 +64,12 @@ describe("changing", () => {
     expect(setLabel(flow, "nobody", "x")).toBe(flow);
   });
 
+  it("keeps the lines a shape's text is written in", () => {
+    const lines = setLabel("step a", "a", " Take  the money \n\nC:\\new\n");
+    expect(lines).toBe('step a "Take the money\\n\\nC:\\\\new"');
+    expect(compileFlow(lines).model!.shapes[0].label).toBe("Take the money\n\nC:\\new");
+  });
+
   it("sets what a connection says", () => {
     expect(setConnectionLabel(flow, 0, "go")).toContain('cart -> pay   "go"\n');
     expect(setConnectionLabel(flow, 1, "")).toContain("pay  -> ship\n");
@@ -145,6 +151,7 @@ describe("changing", () => {
     expect(nameFrom("Send everyone an email about it", none)).toBe("send_everyone");
     expect(nameFrom("Internationalization", none)).toBe("internationalization");
     expect(nameFrom("Is it on?", none)).toBe("is_it_on");
+    expect(nameFrom("Charge\nthe card", none)).toBe("charge_card");
     expect([nameFrom("결제", none), nameFrom("3 tries", none), nameFrom("?!", none)]).toEqual([null, null, null]);
   });
 

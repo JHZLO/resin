@@ -131,5 +131,7 @@ describe("diffFlowMarkdown", () => {
 `);
     expect(diffFlowMarkdown(model('choice a\nstep b\n+ a -> b fail "no"'))).toBe("- + connection `a -> b` added: fail; no\n");
     expect(diffFlowMarkdown(model("step a"))).toBe("No changes to the flow.\n");
+    expect(diffFlowMarkdown(model('- step a "Pay\\nby hand"\n+ step a "Pay\\nby card"\n+ step b "Send\\nit"'))).toBe("- ~ step `a` changed: text Pay by hand → Pay by card\n- + step `b` added: Send it\n");
+    expect(diffFlowMarkdown(model('- step a "Pay now"\n+ step a "Pay\\nnow"'))).toBe("- ~ step `a` changed: line breaks in the text\n");
   });
 });

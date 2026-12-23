@@ -29,6 +29,9 @@ export class Writer {
   open = false;
   /** What is written now is for a shape that is still being laid out; and how that writing ended */
   private early: { how: Ending | null } | null = null;
+  /** The text can have lines of its own */
+  private lines = true;
+  private shift = false;
 
   constructor(content: HTMLElement, input: (text: string) => void, done: (text: string, how: Ending) => void) {
     this.input = input;
@@ -46,25 +49,33 @@ export class Writer {
     });
     this.field.addEventListener("keydown", (e) => {
       e.stopPropagation();
+      this.shift = e.shiftKey;
       // The key that ends a composition is for the input method, not for the field
       if (e.isComposing || e.keyCode === 229) return;
+      if (e.key === "Enter" && e.shiftKey && this.lines) return;
       if (e.key === "Enter" || e.key === "Tab" || e.key === "Escape") {
         e.preventDefault();
         this.end(e.key.toLowerCase() as Ending);
       }
     });
+    // An Enter that ends a composition can still reach the field: a line break takes Shift
+    this.field.addEventListener("beforeinput", (e) => {
+      if (e.inputType === "insertLineBreak" && !this.shift) e.preventDefault();
+    });
     this.field.addEventListener("blur", () => this.end("blur"));
   }
 
-  /** On one line: the drawing breaks the text where it needs to */
+  /** What is drawn: the drawing breaks a line where it needs to, and only a shape has lines of its own */
   private get text(): string {
-    return this.field.value.replace(/\s+/g, " ").trim();
+    const { value } = this.field;
+    return this.lines ? value : value.replace(/\s+/g, " ").trim();
   }
 
   /** Take what is typed from now on, for a shape that comes in a moment */
   ready(): void {
     if (this.early) return;
     this.early = { how: null };
+    this.lines = true;
     this.open = true;
     this.box.hidden = false;
     this.box.classList.add("is-early");
@@ -80,6 +91,7 @@ export class Writer {
   start(page: Page): void {
     const { early } = this;
     this.early = null;
+    this.lines = page.look === "shape" || page.look === "solid";
     this.open = true;
     this.box.hidden = false;
     this.box.classList.remove("is-early");
@@ -107,7 +119,7 @@ export class Writer {
       return;
     }
     if (!this.open) return;
-    const text = this.text;
+    const text = this.text.trim();
     this.close();
     this.done(text, how);
   }

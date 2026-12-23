@@ -40,8 +40,11 @@ export const snap = (v: number): number => Math.round(v / STEP) * STEP;
 export const snapEdge = (v: number): number => snap(v - STEP / 2) + STEP / 2;
 const wide = (v: number): number => Math.ceil(v / (2 * STEP)) * 2 * STEP;
 
-/** Break a text at spaces into lines no wider than `max`; a word that is wider breaks inside */
-export function wrap(text: string, max: number, size = FONT): string[] {
+/** Break a text where it has a line break, and at spaces into lines no wider than `max`; a word that is
+ *  wider breaks inside */
+export const wrap = (text: string, max: number, size = FONT): string[] => text.split("\n").flatMap((line) => wrapLine(line, max, size));
+
+function wrapLine(text: string, max: number, size: number): string[] {
   const lines: string[] = [];
   let line = "";
   for (const word of text.trim().split(/\s+/)) {

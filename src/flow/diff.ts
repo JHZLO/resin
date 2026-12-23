@@ -6,10 +6,14 @@ import { type Change, type ChangeKind, merge } from "../diff.ts";
 import type { FlowVersion } from "./ast.ts";
 import type { FlowChange, FlowLink, FlowModel, FlowShape } from "./model.ts";
 
+/** A text for where there is room for one line */
+export const oneLine = (text: string): string => text.replace(/\s*\n\s*/g, " ");
+
 function shapeDetails(a: FlowShape, b: FlowShape): string[] {
   const out: string[] = [];
   if (a.kind !== b.kind) out.push(`${a.kind} → ${b.kind}`);
-  if (a.label !== b.label) out.push(`text ${a.label} → ${b.label}`);
+  const [was, now] = [oneLine(a.label), oneLine(b.label)];
+  if (a.label !== b.label) out.push(was === now ? "line breaks in the text" : `text ${was} → ${now}`);
   if (a.service !== b.service)
     out.push(!a.service ? `now in service ${b.service}` : !b.service ? `no longer in service ${a.service}` : `moved from service ${a.service} to ${b.service}`);
   return out;
@@ -93,7 +97,7 @@ export function diffFlowMarkdown(model: FlowModel): string {
   const sign = { added: "+", removed: "-", changed: "~" } as const;
   const line = (what: string, { kind, details }: Change) => `- ${sign[kind]} ${what} ${kind}${details.length ? `: ${details.join("; ")}` : ""}\n`;
   const lines = [
-    ...model.shapes.flatMap((s) => (s.change ? [line(`${s.kind} \`${s.name}\``, s.change.kind === "changed" || s.label === s.name ? s.change : { ...s.change, details: [s.label] })] : [])),
+    ...model.shapes.flatMap((s) => (s.change ? [line(`${s.kind} \`${s.name}\``, s.change.kind === "changed" || s.label === s.name ? s.change : { ...s.change, details: [oneLine(s.label)] })] : [])),
     ...model.connections.flatMap((c) => (c.change ? [line(`connection \`${c.from} ${c.async ? "~>" : "->"} ${c.to}\``, c.change.kind === "changed" ? c.change : { ...c.change, details: [c.outcome, c.label].filter((said) => said !== null) })] : [])),
   ];
   return lines.join("") || "No changes to the flow.\n";

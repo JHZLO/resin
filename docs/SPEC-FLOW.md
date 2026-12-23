@@ -23,6 +23,8 @@ Not goals: free drawing, colors, text boxes, images, sequence diagrams.
 
 As in SPEC.md §2: `%%` starts a comment, a name is `[A-Za-z_][A-Za-z0-9_]*` or anything in backticks,
 a string is on one line with `\"` and `\\` as escapes, and a statement ends at the end of its line.
+A flowchart has one more escape, `\n`, a line break. It starts a new line in what a shape says (§4.1);
+anywhere else it reads as a space.
 
 Numbers appear in `layout` only. There they may be negative: `-` directly followed by a digit.
 
@@ -57,7 +59,8 @@ area       = "service" name NUMBER "," NUMBER NUMBER "," NUMBER
 | `store` | data that is kept: a table, a queue, a cache | cylinder |
 | `end` | where the flow stops | heavy pill |
 
-The string is what the shape says. Without one it says its name.
+The string is what the shape says. Without one it says its name. Long text wraps by itself, and `\n`
+starts a new line where the writer wants one.
 
 ### 4.2 Connections
 
