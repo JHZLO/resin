@@ -16,11 +16,11 @@ accepted -> charge  "no"
 
 A document has no colors, sizes or line styles. It says what is true about the flow, so the flow can be checked as well as drawn. Draw it on the [command line](cli.md#flowcharts), with the [library](library.md#flowcharts), or in the [playground](playground.md#flowcharts), where you can also draw by hand and let resin write the text.
 
-The npm package reads flowcharts from version 1.1.0 on.
+The npm package reads flowcharts from version 1.1.0 on, and `\n` in their text from the version after that.
 
 ## Shapes
 
-A shape is its kind, its name and, in double quotes, what it says. Without a string it says its name.
+A shape is its kind, its name and, in double quotes, what it says. Without a string it says its name. Long text wraps by itself; `\n` starts a new line where you want one, as in `end done "Call them back\nand close the case"`. What an arrow or a service says stays on one line.
 
 | Kind | Means | Drawn as |
 |---|---|---|
@@ -371,4 +371,4 @@ position   = name NUMBER "," NUMBER
 area       = "service" name NUMBER "," NUMBER NUMBER "," NUMBER
 ```
 
-Names, strings and comments are those of the [schema language](grammar.md). The [flowchart specification](https://github.com/JHZLO/resin/blob/main/docs/SPEC-FLOW.md) in the repository is the definition.
+Names, strings and comments are those of the [schema language](grammar.md), with one more escape in strings: `\n`, a line break. A backslash before an `n` is written `\\n`. The [flowchart specification](https://github.com/JHZLO/resin/blob/main/docs/SPEC-FLOW.md) in the repository is the definition.

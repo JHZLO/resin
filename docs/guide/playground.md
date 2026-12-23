@@ -146,7 +146,7 @@ SQL DDL, at the end of the Export menu, shows the document as SQL in the side pa
 
 - **Add a shape**: drag it out of the dock, or click it there and then click the board. Double-click the board for a step.
 - **Connect**: hover over a shape and pull one of its four dots onto another shape. Pull it onto the empty board to make a new step there, or press the dot for the next step. In a service that is selected, click the shape first: until then the edges of the service take the place of the dots.
-- **Write**: double-click a shape, or select it and press Enter. A connection takes a label the same way.
+- **Write**: double-click a shape, or select it and press Enter. Shift + Enter starts a new line in a shape, which the text keeps as `\n`. A connection takes a label the same way, on one line.
 - **Keep going**: with a shape selected, Tab adds the next step and lets you write it.
 - **Select several**: hold Shift and drag around them.
 - **Change your mind**: press Esc while you drag, and everything goes back to where it was.
@@ -192,7 +192,8 @@ Share copies a link that carries the whole flowchart, and anyone with the link c
 |---|---|
 | 1 to 5 | Take a start, step, choice, store or end; the next click places it |
 | Tab | Add the next step after the selected shape |
-| Enter | Write the text of what is selected |
+| Enter | Write the text of what is selected; while you write, finish it |
+| Shift + Enter | While you write in a shape: start a new line |
 | Arrow keys | Move the selected shapes or service; with Shift, farther; with Alt, go to the next shape instead |
 | Delete or Backspace | Delete what is selected, a service with its shapes |
 | Ctrl or Cmd + A | Select every shape |

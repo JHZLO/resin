@@ -9,6 +9,7 @@ the grammar; the parser then points old syntax at its new form.
 ### Added
 
 - A prompt that teaches an AI chat without skills to write resin, at [llms.txt](https://jhzlo.github.io/resin/llms.txt), with buttons on the site to copy it. See [In a chat without skills](https://jhzlo.github.io/resin/docs/agent-skills/#in-a-chat-without-skills).
+- What a shape of a flowchart says can have lines of its own: `\n` in its text starts a new one, and so does Shift + Enter while you write on the board. A backslash before an `n` that is meant as one is now written `\\n`.
 
 ### Changed
 
