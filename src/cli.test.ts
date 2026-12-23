@@ -33,7 +33,7 @@ describe("the command line", () => {
     expect(result.stdout.trim()).toBe(/```text\n([\s\S]*?)\n```/.exec(docs)![1]);
   });
 
-  it.each([[], [valid, "--unknown"], [valid, "--look"], [valid, "--look", "wrong"], [valid, "extra.erd"], ["diff", valid], [valid, "--model", "--ast"], [valid, "--keys", "--names"], [valid, "--names", "--services"], [valid, "--services", "--model"], [valid, "--infer-refs"], [valid, "--markdown"], [valid, "--from-sql", "--curved"], ["diff", valid, valid, "--lint"], [valid, "--look", "graphite", "--look", "dark"], ["fmt"], ["fmt", valid, "--model"], ["fmt", valid, "--curved"], [valid, "--check"], ["diff", valid, valid, "--check"], [valid, "--to-sql"], [valid, "--to-sql", "db2"], [valid, "--service", "a"], [valid, "--to-sql", "mysql", "--curved"], [valid, "--to-sql", "mysql", "--model"], ["fmt", valid, "--to-sql", "mysql"], [flow, "--look", "wrong"], [flow, "--model", "--lint"], [flow, "--model", "--down"], [flow, flow]])("rejects invalid arguments: %j", (...args) => {
+  it.each([[], [valid, "--unknown"], [valid, "--look"], [valid, "--look", "wrong"], [valid, "extra.erd"], ["diff", valid], [valid, "--model", "--ast"], [valid, "--keys", "--names"], [valid, "--names", "--services"], [valid, "--services", "--model"], [valid, "--infer-refs"], [valid, "--markdown"], [valid, "--from-sql", "--curved"], ["diff", valid, valid, "--lint"], [valid, "--look", "graphite", "--look", "dark"], ["fmt"], ["fmt", valid, "--model"], ["fmt", valid, "--curved"], [valid, "--check"], ["diff", valid, valid, "--check"], [valid, "--to-sql"], [valid, "--to-sql", "db2"], [valid, "--service", "a"], [valid, "--to-sql", "mysql", "--curved"], [valid, "--to-sql", "mysql", "--model"], ["fmt", valid, "--to-sql", "mysql"], [flow, "--look", "wrong"], [flow, "--model", "--lint"], [flow, "--model", "--down"], [flow, flow], [flow, "--view"], [flow, "--view", "before"], [flow, "--view", "both", "--model"], [flow, "--markdown", "--lint"], [flow, "--markdown", "--view", "as-is"], [valid, "--view", "both"], ["diff", valid, valid, "--view", "both"], ["diff", flow, flow, "--lint"]])("rejects invalid arguments: %j", (...args) => {
     const result = run(...args);
     expect(result.status).toBe(2);
     expect(result.stdout).toBe("");
@@ -219,7 +219,7 @@ describe("flowcharts on the command line", () => {
   it("prints the model and the syntax tree of a flowchart as JSON", () => {
     const model = run(flow, "--model");
     expect(model.status).toBe(0);
-    expect(JSON.parse(model.stdout).connections).toEqual([{ from: "cart", to: "pay", async: false, label: null }, { from: "pay", to: "done", async: true, label: "receipt" }]);
+    expect(JSON.parse(model.stdout).connections).toEqual([{ from: "cart", to: "pay", async: false, label: null, index: 0 }, { from: "pay", to: "done", async: true, label: "receipt", index: 1 }]);
     const ast = run(flow, "--ast");
     expect(ast.status).toBe(0);
     expect(JSON.parse(ast.stdout).nodes).toHaveLength(3);
@@ -243,19 +243,57 @@ describe("flowcharts on the command line", () => {
     expect(result.stderr).toContain("broken.flow:3:9: error: no shape is called `pay`");
   });
 
-  it.each([["--curved"], ["--keys"], ["--names"], ["--services"], ["--hide", "types"], ["--expand-audit"], ["--from-sql"], ["--to-sql", "mysql"], ["--markdown"], ["--check"]])("says that a schema option is not for flowcharts: %j", (...args) => {
+  it.each([["--curved"], ["--keys"], ["--names"], ["--services"], ["--hide", "types"], ["--expand-audit"], ["--from-sql"], ["--to-sql", "mysql"], ["--check"]])("says that a schema option is not for flowcharts: %j", (...args) => {
     const result = run(flow, ...args);
     expect(result.status).toBe(2);
     expect(result.stdout).toBe("");
-    expect(result.stderr).toMatch(`resin: ${args[0]} is not for flowcharts, which take --look, --down, --model, --ast, --lint\n`);
+    expect(result.stderr).toMatch(`resin: ${args[0]} is not for flowcharts, which take --look, --down, --view, --model, --ast, --lint, --markdown\n`);
   });
 
-  it.each([["fmt", flow], ["diff", flow, flow]])("does not run a schema command on a flowchart: %s", (...args) => {
+  it("does not format a flowchart", () => {
     const before = readFileSync(flow, "utf8");
-    const result = run(...args);
+    const result = run("fmt", flow);
     expect(result.status).toBe(2);
     expect(result.stdout).toBe("");
-    expect(result.stderr).toMatch(`resin: ${args[0]} reads schemas, not flowcharts\n`);
+    expect(result.stderr).toMatch("resin: fmt reads schemas, not flowcharts\n");
     expect(readFileSync(flow, "utf8")).toBe(before);
+  });
+
+  const names = (svg: string) => [...svg.matchAll(/data-name="(\w+)"/g)].map((m) => m[1]);
+  const plan = join(dir, "plan.flow");
+  writeFileSync(plan, 'start cart\n- step pay "By hand"\n+ step pay "By card"\n- end done\n\ncart -> pay\npay -> done\n');
+
+  it("draws the version asked for of a flowchart that holds two", () => {
+    expect(names(run(plan).stdout)).toEqual(["cart", "pay", "done"]);
+    expect(run(plan).stdout).toBe(run(plan, "--view", "changes").stdout);
+    expect(names(run(plan, "--view", "as-is").stdout)).toEqual(["cart", "pay", "done"]);
+    expect(names(run(plan, "--view", "to-be").stdout)).toEqual(["cart", "pay"]);
+    expect(names(run(plan, "--view", "both", "--look", "light").stdout)).toEqual(["cart", "pay", "done", "cart", "pay"]);
+  });
+
+  it("lists what changes between the two versions, and between two files", () => {
+    const own = run(plan, "--markdown");
+    expect([own.status, own.stderr]).toEqual([0, ""]);
+    expect(own.stdout).toBe("- ~ step `pay` changed: text By hand → By card\n- - end `done` removed\n- - connection `pay -> done` removed\n");
+    const after = join(dir, "after.flow");
+    writeFileSync(after, 'start cart\nstep pay "Charge the card"\n\ncart ~> pay\n');
+    expect(run("diff", flow, after, "--markdown").stdout).toBe("- ~ start `cart` changed: text Cart is ready → cart\n- - end `done` removed\n- ~ connection `cart ~> pay` changed: now does not wait\n- - connection `pay ~> done` removed: receipt\n");
+    expect(names(run("diff", flow, after).stdout)).toEqual(["cart", "pay", "done"]);
+    expect(names(run("diff", flow, after, "--view", "to-be").stdout)).toEqual(["cart", "pay"]);
+  });
+
+  it("reads an empty file as an empty flowchart, and compares nothing when one has an error", () => {
+    const nothing = join(dir, "empty.flow");
+    writeFileSync(nothing, "");
+    expect(run("diff", nothing, flow, "--markdown").stdout).toContain("- + start `cart` added: Cart is ready\n");
+    const broken = run("diff", flow, brokenFlow);
+    expect([broken.status, broken.stdout]).toEqual([1, ""]);
+    expect(broken.stderr).toContain("broken.flow:3:9: error: no shape is called `pay`");
+  });
+
+  it("does not compare a flowchart with a schema", () => {
+    const result = run("diff", valid, flow);
+    expect(result.status).toBe(2);
+    expect(result.stderr).toMatch("resin: diff compares two schemas or two flowcharts, not one with the other\n");
   });
 });

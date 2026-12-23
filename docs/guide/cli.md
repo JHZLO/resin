@@ -8,8 +8,9 @@ usage: resin <file.erd> [options]
        resin fmt <file.erd>... [--check]
        resin <file.sql> --from-sql [--infer-refs]
        resin <file.erd> --to-sql <db> [--service <s>]
-       resin <file.flow> [--look <look>] [--down]
-       resin <file.flow> --model | --ast | --lint
+       resin <file.flow> [--look <look>] [--down] [--view <view>]
+       resin <file.flow> --model | --ast | --lint | --markdown
+       resin diff <before.flow> <after.flow> [--markdown] [drawing options]
 
   (no option)      print the diagram as SVG (needs elkjs)
     --look <look>  graphite (default, no background), light or dark (a
@@ -44,6 +45,10 @@ usage: resin <file.erd> [options]
   <file.flow>      a file with this ending is a flowchart. --look, --model,
                    --ast and --lint do the same for it; --down lays its
                    shapes out top to bottom
+    --view <view>  of a flowchart that holds two versions, or of a diff:
+                   changes (default, both over each other with what differs
+                   marked), both (next to each other), as-is or to-be
+    --markdown     print the changes between its two versions as Markdown
 
   --help           print this help and exit
   --               treat the remaining arguments as file names
@@ -131,10 +136,19 @@ npx resin checkout.flow --down --look dark > checkout.dark.svg
 npx resin checkout.flow --lint
 ```
 
-The other options are for schemas. With a flowchart they are an error, and so are `diff` and `fmt`:
+A flowchart that holds a flow [as is and to be](flowcharts.md#as-is-and-to-be) is drawn with its changes marked. `--view` draws the two next to each other or one of them, and `--markdown` lists the changes. `diff` does the same for two files:
+
+```bash
+npx resin refund.flow > refund.changes.svg
+npx resin refund.flow --view both > refund.svg
+npx resin refund.flow --markdown > refund.md
+npx resin diff before.flow after.flow --view both > refund.svg
+```
+
+The other options are for schemas. With a flowchart they are an error, and so is `fmt`:
 
 ```text
-resin: --curved is not for flowcharts, which take --look, --down, --model, --ast, --lint
+resin: --curved is not for flowcharts, which take --look, --down, --view, --model, --ast, --lint, --markdown
 ```
 
 ## Exit status

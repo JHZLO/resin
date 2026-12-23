@@ -2,12 +2,13 @@
 // Command-line entry: `resin <file.erd> [--look <look>] [--curved] [--down] [--hide <parts>] [--keys | --names | --services] [--expand-audit] | --model | --ast | --lint`,
 // `resin diff <before.erd> <after.erd> [--markdown]`, `resin fmt <file.erd>... [--check]`, or
 // `resin <file.sql> --from-sql [--infer-refs]`, or `resin <file.erd> --to-sql <db> [--service <s>]`.
-// A file that ends in .flow is a flowchart: `resin <file.flow> [--look <look>] [--down] | --model | --ast | --lint`.
+// A file that ends in .flow is a flowchart: `resin <file.flow> [--look <look>] [--down] [--view <view>] | --model | --ast | --lint | --markdown`
+// or `resin diff <before.flow> <after.flow> [--view <view>] [--markdown]`.
 // Diagnostics go to stderr in compiler format; the result (the SVG, model JSON, syntax tree JSON or,
 // from SQL, resin source) goes to stdout. Exits with 1 when there are errors.
 
 import { readFileSync, writeFileSync } from "node:fs";
-import { type FlowModel, compileFlow, lintFlow, toFlowSvg } from "./flow/index.ts";
+import { type FlowModel, type FlowView, FLOW_VIEWS, compileFlow, diffFlow, diffFlowMarkdown, lintFlow, toFlowSvg } from "./flow/index.ts";
 import { type CardPart, type Diagnostic, type ElkLike, type Model, type SqlDialect, type SvgLook, CARD_PARTS, SQL_DIALECTS, compile, diff, diffMarkdown, format, formatDiagnostic, fromSql, lint, toSql, toSvg } from "./index.ts";
 
 const USAGE = `usage: resin <file.erd> [options]
@@ -15,8 +16,9 @@ const USAGE = `usage: resin <file.erd> [options]
        resin fmt <file.erd>... [--check]
        resin <file.sql> --from-sql [--infer-refs]
        resin <file.erd> --to-sql <db> [--service <s>]
-       resin <file.flow> [--look <look>] [--down]
-       resin <file.flow> --model | --ast | --lint
+       resin <file.flow> [--look <look>] [--down] [--view <view>]
+       resin <file.flow> --model | --ast | --lint | --markdown
+       resin diff <before.flow> <after.flow> [--markdown] [drawing options]
 
   (no option)      print the diagram as SVG (needs elkjs)
     --look <look>  graphite (default, no background), light or dark (a
@@ -51,6 +53,10 @@ const USAGE = `usage: resin <file.erd> [options]
   <file.flow>      a file with this ending is a flowchart. --look, --model,
                    --ast and --lint do the same for it; --down lays its
                    shapes out top to bottom
+    --view <view>  of a flowchart that holds two versions, or of a diff:
+                   changes (default, both over each other with what differs
+                   marked), both (next to each other), as-is or to-be
+    --markdown     print the changes between its two versions as Markdown
 
   --help           print this help and exit
   --               treat the remaining arguments as file names`;
@@ -64,8 +70,9 @@ let look = "graphite";
 let dialect = "";
 let service: string | undefined;
 let hide: string[] = [];
+let view = "changes";
 let positional = false;
-const OPTIONS = new Set(["--look", "--curved", "--down", "--hide", "--keys", "--names", "--services", "--expand-audit", "--model", "--ast", "--lint", "--from-sql", "--infer-refs", "--markdown", "--check", "--to-sql", "--service"]);
+const OPTIONS = new Set(["--look", "--curved", "--down", "--hide", "--keys", "--names", "--services", "--expand-audit", "--model", "--ast", "--lint", "--from-sql", "--infer-refs", "--markdown", "--check", "--to-sql", "--service", "--view"]);
 function usageError(message: string): never {
   console.error(`resin: ${message}\n\n${USAGE}`);
   process.exit(2);
@@ -93,15 +100,20 @@ for (let i = 0; i < args.length; i++) {
     } else if (arg === "--service") {
       if (!args[i + 1] || args[i + 1].startsWith("-")) usageError("--service needs a service name");
       service = args[++i];
+    } else if (arg === "--view") {
+      if (!args[i + 1] || args[i + 1].startsWith("-")) usageError("--view needs a view name");
+      view = args[++i];
     }
   } else files.push(arg);
 }
 const command = files[0] === "diff" || files[0] === "fmt" ? files[0] : null;
 const file = command ? files[1] : files[0];
 const isFlow = (path: string): boolean => path.endsWith(".flow");
-if (command && files.slice(1).some(isFlow)) usageError(`${command} reads schemas, not flowcharts`);
-const FLOW_OPTIONS = ["--look", "--down", "--model", "--ast", "--lint"];
-const schemaOnly = !command && file && isFlow(file) ? [...flags].find((flag) => !FLOW_OPTIONS.includes(flag)) : undefined;
+const flow = files.slice(command ? 1 : 0).some(isFlow);
+if (command === "fmt" && flow) usageError("fmt reads schemas, not flowcharts");
+if (command === "diff" && flow && !files.slice(1).every(isFlow)) usageError("diff compares two schemas or two flowcharts, not one with the other");
+const FLOW_OPTIONS = ["--look", "--down", "--view", "--model", "--ast", "--lint", "--markdown"];
+const schemaOnly = flow ? [...flags].find((flag) => !FLOW_OPTIONS.includes(flag)) : undefined;
 if (schemaOnly) usageError(`${schemaOnly} is not for flowcharts, which take ${FLOW_OPTIONS.join(", ")}`);
 if (command === "fmt") {
   if (!file) usageError("fmt needs at least one file");
@@ -109,16 +121,19 @@ if (command === "fmt") {
 } else if (!file || files.length !== (command ? 3 : 1)) usageError(command ? "diff needs exactly two files" : "expected exactly one file");
 if (command !== "fmt" && flags.has("--check")) usageError("--check needs the fmt command");
 if (!LOOKS.includes(look as SvgLook)) usageError(`--look takes ${LOOKS.join(", ")}`);
+if (!FLOW_VIEWS.includes(view as FlowView)) usageError(`--view takes ${FLOW_VIEWS.join(", ")}`);
+if (flags.has("--view") && !flow) usageError("--view is for flowcharts");
 if (hide.some((part) => !CARD_PARTS.includes(part as CardPart))) usageError(`--hide takes ${CARD_PARTS.join(", ")}`);
 const modes = ["--model", "--ast", "--lint", "--from-sql", "--to-sql"].filter((flag) => flags.has(flag));
 if (modes.length > 1) usageError("choose only one output mode: --model, --ast, --lint, --from-sql or --to-sql");
+if (modes.length && flags.has("--markdown") && !command) usageError(`choose only one output mode: ${modes[0]} or --markdown`);
 if (flags.has("--to-sql") && !SQL_DIALECTS.includes(dialect as SqlDialect)) usageError(`--to-sql takes ${SQL_DIALECTS.join(", ")}`);
 if (flags.has("--service") && !flags.has("--to-sql")) usageError("--service needs --to-sql");
 if (command && modes.length) usageError("diff accepts --markdown and drawing options only");
-if (!command && flags.has("--markdown")) usageError("--markdown needs the diff command");
+if (!command && !flow && flags.has("--markdown")) usageError("--markdown needs the diff command");
 if (flags.has("--infer-refs") && !flags.has("--from-sql")) usageError("--infer-refs needs --from-sql");
 if (["--keys", "--names", "--services"].filter((flag) => flags.has(flag)).length > 1) usageError("choose one of --keys, --names or --services");
-const drawingFlags = ["--look", "--curved", "--down", "--hide", "--keys", "--names", "--services", "--expand-audit"];
+const drawingFlags = ["--look", "--curved", "--down", "--view", "--hide", "--keys", "--names", "--services", "--expand-audit"];
 if ((modes.length || flags.has("--markdown")) && drawingFlags.some((flag) => flags.has(flag))) usageError("drawing options need SVG output");
 
 const drawing = {
@@ -149,7 +164,7 @@ async function draw(model: Model): Promise<string> {
 async function drawFlow(model: FlowModel): Promise<string> {
   // A flowchart with a layout of its own is drawn without elkjs
   const elk: ElkLike = { layout: async (graph) => (await loadElk()).layout(graph) };
-  return (await toFlowSvg(model, elk, drawing)).svg + "\n";
+  return (await toFlowSvg(model, elk, { ...drawing, view: view as FlowView })).svg + "\n";
 }
 
 /** Print what the options ask for, of a schema or a flowchart, and its problems */
@@ -190,16 +205,24 @@ try {
   }
 
   if (command === "diff") {
-    // Both versions must compile; an empty file is an empty schema, as for a file a change adds
-    const models = files.slice(1, 3).map((path) => {
-      const text = readFileSync(path, "utf8");
-      const r = compile(text);
-      for (const d of r.diagnostics) console.error(formatDiagnostic(d, text, path) + "\n");
-      return r.model;
-    });
-    if (!models[0] || !models[1]) process.exit(1);
-    const changed = diff(models[0], models[1]);
-    process.stdout.write(flags.has("--markdown") ? diffMarkdown(changed.changes) : await draw(changed.model));
+    // Both versions must compile; an empty file is an empty document, as for a file a change adds
+    const both = <M>(read: (source: string) => { model: M | null; diagnostics: Diagnostic[] }): [M, M] => {
+      const models = files.slice(1, 3).map((path) => {
+        const text = readFileSync(path, "utf8");
+        const r = read(text);
+        for (const d of r.diagnostics) console.error(formatDiagnostic(d, text, path) + "\n");
+        return r.model;
+      });
+      if (!models[0] || !models[1]) process.exit(1);
+      return [models[0], models[1]];
+    };
+    if (flow) {
+      const changed = diffFlow(...both(compileFlow));
+      process.stdout.write(flags.has("--markdown") ? diffFlowMarkdown(changed) : await drawFlow(changed));
+    } else {
+      const changed = diff(...both(compile));
+      process.stdout.write(flags.has("--markdown") ? diffMarkdown(changed.changes) : await draw(changed.model));
+    }
     process.exit(0);
   }
 
@@ -226,7 +249,7 @@ try {
     process.exit(0);
   }
 
-  if (isFlow(file)) await print(source, compileFlow(source), lintFlow, drawFlow);
+  if (flow) await print(source, compileFlow(source), lintFlow, flags.has("--markdown") ? async (model) => diffFlowMarkdown(model) : drawFlow);
   else await print(source, compile(source), lint, draw);
 } catch (error) {
   console.error(`resin: ${(error as Error).message}`);
