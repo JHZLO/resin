@@ -1,0 +1,99 @@
+// The flowcharts kept in this browser: one entry of local storage for each, so two tabs that work on
+// two of them never write over each other. A file the browser does not keep stays here as long as the
+// page is open.
+
+import type { Direction } from "../../src/flow/index.ts";
+
+export interface FlowFile {
+  id: string;
+  title: string;
+  source: string;
+  /** Which way it is read while it is laid out for you */
+  direction: Direction;
+  /** When it last changed, in milliseconds */
+  at: number;
+}
+
+const FILE = "resin.flow.file.";
+const ACTIVE = "resin.flow.active";
+
+const isFile = (v: unknown): v is FlowFile => {
+  const f = v as Partial<FlowFile> | null;
+  return typeof f === "object" && f !== null && typeof f.id === "string" && typeof f.title === "string" && typeof f.source === "string" && typeof f.at === "number";
+};
+
+export class FlowFiles {
+  private readonly storage: Storage | null;
+  /** The last state of the files that could not be stored */
+  private readonly loose = new Map<string, FlowFile>();
+  constructor(storage: Storage | null) {
+    this.storage = storage;
+  }
+
+  /** Every file, the one that changed last first */
+  list(): FlowFile[] {
+    const files: FlowFile[] = [];
+    for (let i = 0; i < (this.storage?.length ?? 0); i++) {
+      const key = this.storage!.key(i);
+      const file = key?.startsWith(FILE) ? this.read(key) : null;
+      if (file && !this.loose.has(file.id)) files.push(file);
+    }
+    files.push(...this.loose.values());
+    return files.sort((a, b) => b.at - a.at || (a.id < b.id ? -1 : 1));
+  }
+
+  private read(key: string): FlowFile | null {
+    try {
+      const file: unknown = JSON.parse(this.storage!.getItem(key)!);
+      return isFile(file) ? { ...file, direction: file.direction === "down" ? "down" : "right" } : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** The file that was open last */
+  active(): FlowFile | null {
+    const id = this.storage?.getItem(ACTIVE);
+    return id ? this.read(FILE + id) : null;
+  }
+
+  /** False when this browser does not keep it: storage is full or turned off */
+  save(file: FlowFile): boolean {
+    try {
+      this.storage!.setItem(FILE + file.id, JSON.stringify(file));
+      this.storage!.setItem(ACTIVE, file.id);
+      this.loose.delete(file.id);
+      return true;
+    } catch {
+      this.loose.set(file.id, { ...file });
+      return false;
+    }
+  }
+
+  open(file: FlowFile): void {
+    try {
+      this.storage?.setItem(ACTIVE, file.id);
+    } catch {
+      /* the next visit opens the one before it */
+    }
+  }
+
+  remove(id: string): void {
+    this.loose.delete(id);
+    this.storage?.removeItem(FILE + id);
+  }
+
+  /** The storage key another tab writes when it changes this file */
+  static key(file: FlowFile): string {
+    return FILE + file.id;
+  }
+
+  /** A title no file has: `Untitled`, then `Untitled 2` */
+  free(title: string): string {
+    const taken = new Set(this.list().map((f) => f.title));
+    for (let i = 1; ; i++) {
+      const next = i === 1 ? title : `${title} ${i}`;
+      if (!taken.has(next)) return next;
+    }
+  }
+}

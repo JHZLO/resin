@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>resin flowchart</title>
+<meta name="description" content="Draw a flowchart by hand or write it as text. Both are the same flowchart, and each follows the other.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" type="image/svg+xml" href="%FAVICON%">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
+<script>
+  // Apply a saved theme before the first paint
+  try {
+    var saved = localStorage.getItem("resin.theme");
+    if (saved === "light" || saved === "dark") document.documentElement.dataset.theme = saved;
+  } catch (e) {}
+</script>
+<style>
+/*TOKENS*/
+/*FLOW-CSS*/
+</style>
+</head>
+<body>
+<header class="bar">
+  <div class="corner-group corner-left">
+    <div class="corner">
+      <a class="brand" href="../../" aria-label="resin home">%MARK%<span class="brand-name">resin</span></a>
+      <span class="corner-sep" aria-hidden="true"></span>
+      <nav class="kinds" aria-label="Kind of diagram"><a href="../">ERD</a><a href="./" aria-label="Flowchart" aria-current="page"><i></i><span>Flow</span><span class="long">chart</span></a></nav>
+    </div>
+    <div class="corner menu-wrap">
+      <button type="button" class="btn doc-pick" id="workspace-open" aria-label="Flowcharts" aria-haspopup="true" aria-expanded="false" aria-controls="files-menu" title="Flowcharts"><span id="document-name">Untitled</span><small><i aria-hidden="true"></i><span id="save-status">Saved locally</span></small><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+      <div class="menu files-menu" id="files-menu" aria-label="Flowcharts" hidden>
+        <label class="file-title"><span class="sr-only">Title</span><input type="text" id="title" maxlength="120" autocomplete="off" spellcheck="false"></label>
+        <div id="files"></div>
+        <button type="button" id="new-file"><span class="menu-title">New flowchart</span></button>
+        <button type="button" id="new-example"><span class="menu-title">New from the example</span></button>
+      </div>
+    </div>
+    <div class="corner corner-edit"><button type="button" class="btn ghost icon" id="editor-show" aria-label="Show the editor" title="Show the editor (Ctrl or Cmd + \)" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M13.5 10l2 2-2 2"/></svg></button></div>
+  </div>
+  <div class="corner-group corner-right">
+    <div class="corner">
+      <button type="button" class="btn ghost icon" id="theme" aria-label="Theme: auto" title="Theme: auto" data-mode="auto">
+      <svg class="i i-auto" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17a8.5 8.5 0 0 0 0-17Z" fill="currentColor" stroke="none"/></svg>
+      <svg class="i i-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></svg>
+      <svg class="i i-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/></svg>
+    </button>
+      <a class="btn ghost icon link-docs" href="../../docs/" aria-label="Docs" title="Docs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h12v16H6a2 2 0 0 0-2 2Z"/><path d="M4 19V5M8 7h6"/></svg></a>
+      <a class="btn link-source" href="https://github.com/JHZLO/resin" target="_blank" rel="noopener" aria-label="Star resin on GitHub" title="Star resin on GitHub">
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.46-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.61.07-.61 1 .07 1.53 1.03 1.53 1.03.89 1.53 2.34 1.09 2.91.83.09-.65.35-1.09.63-1.34-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.65 0 0 .84-.27 2.75 1.02a9.6 9.6 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.38.2 2.4.1 2.65.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.68-4.57 4.93.36.31.68.92.68 1.85v2.74c0 .27.18.58.69.48A10 10 0 0 0 12 2Z"/></svg>
+      <span class="star-label"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true"><path d="m12 3.6 2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.2-4.1 5.8-.8Z"/></svg><span class="link-label">Star</span></span>
+      <span class="star-count" data-stars hidden></span>
+    </a>
+    </div>
+    <div class="corner">
+      <button type="button" class="btn" id="share"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>Share</button>
+      <span class="menu-wrap">
+        <button type="button" class="btn" id="download" aria-haspopup="menu" aria-expanded="false" aria-controls="download-menu" title="Export"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg><span>Export</span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+        <div class="menu menu-right" id="download-menu" role="menu" aria-label="Export" hidden>
+          <button type="button" role="menuitem" data-export="png"><span class="menu-title">PNG image</span><span class="menu-sub">Current theme, up to 2x resolution</span></button>
+          <button type="button" role="menuitem" data-export="plain"><span class="menu-title">Plain</span><span class="menu-sub">No background, fits any page</span></button>
+          <button type="button" role="menuitem" data-export="dark"><span class="menu-title">Dark</span><span class="menu-sub">Shapes on a dotted dark board</span></button>
+          <button type="button" role="menuitem" data-export="light"><span class="menu-title">Light</span><span class="menu-sub">White shapes on a dotted gray board</span></button>
+          <button type="button" role="menuitem" data-export="copy"><span class="menu-title">Copy SVG</span><span class="menu-sub">Paste the drawing anywhere</span></button>
+          <button type="button" role="menuitem" data-export="source"><span class="menu-title">resin source</span><span class="menu-sub">The .flow file you are editing</span></button>
+        </div>
+      </span>
+    </div>
+  </div>
+</header>
+
+<main class="work" id="work">
+  <section class="pane-source" id="source" aria-label="Source">
+    <div class="pane-head">
+      <span class="tab" id="file-name">untitled.flow</span>
+      <span class="head-actions">
+        <button type="button" class="btn ghost icon" id="copy-source" aria-label="Copy the source" title="Copy the source"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></button>
+        <button type="button" class="btn ghost icon" id="editor-hide" aria-label="Hide the editor" title="Hide the editor (Ctrl or Cmd + \)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15.5 10 13.5 12l2 2"/></svg></button>
+      </span>
+    </div>
+    <div class="editor" id="editor"></div>
+    <ul class="problems" id="problems" hidden></ul>
+    <div class="status">
+      <span class="status-pos" id="cursor-pos">Ln 1, Col 1</span>
+      <button type="button" class="status-problems" id="problem-count" data-state="ok" aria-controls="problems" aria-expanded="false">No problems</button>
+      <span class="stats" id="stats"></span>
+    </div>
+  </section>
+  <section class="pane-board" aria-label="Board">
+    <div class="viewport rz-viewer is-grid" id="viewport" tabindex="0" role="application" aria-label="Flowchart board. Arrow keys move the selected shape, Alt with an arrow key goes to the next one, Enter writes, Tab adds the next step.">
+      <div class="rz-content" id="content"></div>
+    </div>
+    <div class="empty" id="empty" hidden>
+      <p><b>Drag a shape in, or double-click the board.</b><br>Tab adds the next step. Every shape you draw is written as text, and every line you write is drawn.</p>
+      <button type="button" class="btn" id="empty-example">Start from an example</button>
+    </div>
+    <button type="button" class="isle" id="isle" data-state="ok" inert><i aria-hidden="true"></i><b></b><span>Go to it</span></button>
+    <div class="ctx" id="ctx" hidden>
+      <div class="ctx-in">
+        <div class="ctx-row" role="toolbar" aria-label="Selection"></div>
+        <p class="ctx-note" hidden></p>
+      </div>
+      <div class="menu ctx-menu" role="menu" aria-label="Service" hidden></div>
+    </div>
+    <div class="docks">
+      <div class="dock tools" id="tools" role="toolbar" aria-label="Shapes">
+        <button type="button" data-tool="" title="Select and move (V)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="m6 4 13 7.2-5.8 1.6L10.3 18.5Z"/></svg><span>Select</span></button>
+      </div>
+      <div class="dock actions" role="toolbar" aria-label="Edit">
+        <button type="button" id="undo" aria-label="Undo" title="Undo (Ctrl or Cmd + Z)" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 7 4.5 11.5 9 16"/><path d="M5 11.5h9.5a5 5 0 0 1 0 10H12"/></svg></button>
+        <button type="button" id="redo" aria-label="Redo" title="Redo (Shift + Ctrl or Cmd + Z)" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 7 4.5 4.5L15 16"/><path d="M19 11.5H9.5a5 5 0 0 0 0 10H12"/></svg></button>
+        <span class="sep" aria-hidden="true"></span>
+        <button type="button" id="tidy" aria-label="Lay out again" title="Lay out again" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="6.5" height="5" rx="1.5"/><rect x="14.5" y="4" width="6.5" height="5" rx="1.5"/><rect x="14.5" y="15" width="6.5" height="5" rx="1.5"/><path d="M9.5 6.5h5M17.75 9v6"/></svg></button>
+        <button type="button" id="direction" aria-label="Read downward" title="Read downward"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h15M13.5 6.5 19 12l-5.5 5.5"/></svg></button>
+      </div>
+      <div class="dock zoom" role="toolbar" aria-label="Zoom">
+        <button type="button" id="zoom-out" aria-label="Zoom out" title="Zoom out"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 12h12"/></svg></button>
+        <button type="button" id="zoom-level" title="Actual size">100%</button>
+        <button type="button" id="zoom-in" aria-label="Zoom in" title="Zoom in"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg></button>
+        <button type="button" id="zoom-fit" aria-label="Fit the flowchart" title="Fit the flowchart"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9M20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15M9 20H5.5A1.5 1.5 0 0 1 4 18.5V15"/></svg></button>
+      </div>
+    </div>
+  </section>
+</main>
+<p class="toast" id="toast" role="status" hidden></p>
+<p class="sr-only" id="say" aria-live="polite"></p>
+<!--APP-->
+</body>
+</html>

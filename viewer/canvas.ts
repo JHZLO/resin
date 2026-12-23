@@ -5,8 +5,8 @@
 // a schema the way the playground does. The page keeps its own controls and panels; it learns what
 // was pressed from `onTap` and answers with the methods below.
 
-import { GRID_STEP, type SvgBox, type SvgOptions, type SvgResult, type SvgScene, moveCard, serviceCardId, stageOf } from "../src/svg.ts";
-import { type Focus, MOVE_MS, PanZoom, createFocus } from "./view.ts";
+import { type SvgBox, type SvgOptions, type SvgResult, type SvgScene, moveCard, serviceCardId, stageOf } from "../src/svg.ts";
+import { type Focus, PanZoom, createFocus, placeGrid } from "./view.ts";
 
 /** What a press on the canvas landed on */
 export interface CanvasHit {
@@ -83,14 +83,14 @@ export class Canvas {
       viewport,
       content,
       (animate) => {
-        this.placeGrid(animate);
+        placeGrid(this.view, animate);
         options.onView?.(animate);
       },
       (target, x, y) => options.onTap?.(hitOf(target), x, y),
       { start: (target) => this.grab(target), move: (dx, dy) => this.drag(dx, dy), end: () => (this.moving = null) },
     );
     this.setLook(false);
-    this.placeGrid(false);
+    placeGrid(this.view, false);
   }
 
   /** Light or dark. Draw with `drawOptions()` after changing it */
@@ -108,19 +108,6 @@ export class Canvas {
   /** What `toSvg` needs to draw for this canvas: its look without the stage, which the canvas paints */
   drawOptions(): Pick<SvgOptions, "look" | "stage"> {
     return { look: this.look(), stage: false };
-  }
-
-  /** The dot grid under the drawing, where the SVG's own pattern would put it: a dot at the drawing's
-   *  origin and every GRID_STEP units after it. A view zoomed far out keeps every fifth dot, so the
-   *  grid stays a grid instead of a haze. An animated move runs the same curve as the drawing */
-  private placeGrid(animate: boolean): void {
-    const step = GRID_STEP * this.view.scale;
-    const size = step < 10 ? step * 5 : step;
-    const style = this.viewport.style;
-    style.setProperty("--rz-grid-ms", animate ? `${MOVE_MS}ms` : "0ms");
-    style.setProperty("--rz-grid-size", `${size}px`);
-    style.setProperty("--rz-grid-x", `${this.view.x - size / 2}px`);
-    style.setProperty("--rz-grid-y", `${this.view.y - size / 2}px`);
   }
 
   /** Put a drawing on the canvas: a `toSvg` result drawn with `drawOptions()`, or one shown before */

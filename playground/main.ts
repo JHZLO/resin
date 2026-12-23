@@ -8,7 +8,9 @@ import { type CardPart, type Diagnostic, type Model, type SqlDdl, type SqlDialec
 import { Documents, type LocalDocument } from "./documents.ts";
 import { AnalysisClient } from "./analysis-client.ts";
 import { RenderClient } from "./render-client.ts";
-import { createWorkspace, saveFile, fileName } from "./workspace.ts";
+import { fileName, saveFile, svgToPng } from "./files.ts";
+import { isDark, themeButton } from "./theme.ts";
+import { createWorkspace } from "./workspace.ts";
 import { relatedModel, relationPath, serviceModel, subset } from "./schema-tools.ts";
 import { columnDetails, serviceDetails, sqlDetails, tableDetails } from "../viewer/details.ts";
 import { type PasteConverter, createEditor } from "./editor.ts";
@@ -25,7 +27,6 @@ const EXAMPLES: Record<string, string> = {
   shop: shopExample,
   blank: 'table things "Start here" {\n  id    bigint       pk\n  name  varchar(100)\n}\n',
 };
-const THEME_STORE = "resin.theme";
 const PANEL_STORE = "resin.panel";
 
 const byId = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -664,10 +665,6 @@ byId("inspector-close").addEventListener("click", () => {
   canvas.focus?.clear();
 });
 
-const isDark = (): boolean => {
-  const set = document.documentElement.dataset.theme;
-  return set ? set === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
-};
 /** The canvas is light or dark with the page */
 const canvasLook = (): SvgLook => (isDark() ? "dark" : "light");
 
@@ -1339,38 +1336,8 @@ document.addEventListener("pointerdown", (e) => {
   if (!downloadMenu.hidden && !downloadButton.parentElement!.contains(e.target as Node)) setMenu(false);
 });
 
-// Theme: auto → light → dark
-const THEMES = ["auto", "light", "dark"] as const;
-function applyTheme(theme: (typeof THEMES)[number]): void {
-  if (theme === "auto") delete document.documentElement.dataset.theme;
-  else document.documentElement.dataset.theme = theme;
-  const button = byId("theme");
-  button.dataset.mode = theme;
-  button.setAttribute("aria-label", `Theme: ${theme}`);
-  button.title = `Theme: ${theme}`;
-}
-let theme: (typeof THEMES)[number] = "auto";
-try {
-  const saved = localStorage.getItem(THEME_STORE);
-  if (saved === "light" || saved === "dark") theme = saved;
-} catch {
-  /* keep auto */
-}
-applyTheme(theme);
-byId("theme").addEventListener("click", () => {
-  theme = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length];
-  applyTheme(theme);
-  try {
-    if (theme === "auto") localStorage.removeItem(THEME_STORE);
-    else localStorage.setItem(THEME_STORE, theme);
-  } catch {
-    /* the choice lasts for this visit */
-  }
-  render(); // the canvas follows the theme
-});
-matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
-  if (theme === "auto") render();
-});
+// The canvas follows the theme
+themeButton(byId("theme"), () => render());
 
 // Splitter between the panes
 const work = byId("work");
@@ -1681,17 +1648,9 @@ byId("download-source").addEventListener("click", () => saveFile(state.code, `${
 byId("download-png").addEventListener("click", async () => {
   const svg = await exportSvg(canvasLook());
   if (!svg) return;
-  const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
   try {
-    const img = new Image(); img.src = url; await img.decode();
-    const scale = Math.min(2, 8192 / Math.max(img.width, img.height), Math.sqrt(32_000_000 / (img.width * img.height)));
-    const canvas = document.createElement("canvas"); canvas.width = Math.max(1, Math.round(img.width * scale)); canvas.height = Math.max(1, Math.round(img.height * scale));
-    const ctx = canvas.getContext("2d"); if (!ctx) throw new Error("PNG export is unavailable");
-    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(b => b ? resolve(b) : reject(new Error("PNG export failed")), "image/png"));
-    saveFile(blob, `${fileName(documents.activeInfo.title)}.png`, "image/png");
+    saveFile(await svgToPng(svg), `${fileName(documents.activeInfo.title)}.png`, "image/png");
   } catch { toast("Could not create the PNG. Try SVG instead."); }
-  finally { URL.revokeObjectURL(url); }
 });
 function syncReading(): void {
   byId("edit-copy").hidden = !state.reading;

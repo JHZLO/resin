@@ -26,123 +26,7 @@
    key colors match the cards'.
    Motion: nothing moves on its own. Everything moves only to answer the user, with the curves below,
    in under 300ms; keyboard actions land at once. Hover answers a real pointer only. */
-:root {
-  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
-  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
-  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
-  --bg: #F3F4F6;
-  --panel: #FFFFFF;
-  --canvas: #F7F8FA;
-  --ink: #181C21;
-  --muted: #586271;
-  --faint: #8A929E;
-  --rule: #DDE1E6;
-  --control: #FFFFFF;
-  --control-on: #E6E9ED;
-  --code: #EEF0F3;
-  --accent: #9A5A0C;
-  --accent-soft: rgba(205, 138, 30, 0.14);
-  --active-line: rgba(24, 28, 33, 0.035);
-  --selection: rgba(205, 138, 30, 0.22);
-  --stage: #F2F2F7;
-  --shadow: 0 1px 2px rgba(24, 28, 33, 0.08), 0 4px 12px rgba(24, 28, 33, 0.06);
-  --syn-kw: #1D57A3;
-  --syn-type: #0F6F74;
-  --syn-str: #2C7437;
-  --syn-num: #8A3FA0;
-  --danger: #B42318;
-  --warn: #9A6700;
-  --k-pk: #C27A1C;
-  --k-uk: #7C7C80;
-  --k-fk: #7C7C80;
-  --ok: #1A7F37;
-  --scroll: rgba(24, 28, 33, 0.16);
-  --scroll-hover: rgba(24, 28, 33, 0.3);
-  --font-body: "IBM Plex Sans KR", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  /* the canvas and the details (viewer/viewer.css) in this page's colors */
-  --rz-ink: var(--ink);
-  --rz-muted: var(--muted);
-  --rz-faint: var(--faint);
-  --rz-rule: var(--rule);
-  --rz-panel: var(--panel);
-  --rz-code: var(--code);
-  --rz-accent: var(--accent);
-  --rz-accent-soft: var(--accent-soft);
-  --rz-active-line: var(--active-line);
-  --rz-warn: var(--warn);
-  --rz-k-pk: var(--k-pk);
-  --rz-k-uk: var(--k-uk);
-  --rz-k-fk: var(--k-fk);
-  --rz-stage: var(--stage);
-  --rz-font-body: var(--font-body);
-  --rz-font-mono: var(--font-mono);
-  color-scheme: light;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg: #0E1013;
-    --panel: #15181C;
-    --canvas: #101215;
-    --ink: #E3E6EA;
-    --muted: #97A1AD;
-    --faint: #69727E;
-    --rule: #272C33;
-    --control: #1A1E23;
-    --control-on: #2C323A;
-    --code: #1B1F24;
-    --accent: #E2A64D;
-    --accent-soft: rgba(226, 166, 77, 0.14);
-    --active-line: rgba(236, 237, 239, 0.035);
-    --selection: rgba(226, 166, 77, 0.24);
-    --stage: #191919;
-    --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 12px rgba(0, 0, 0, 0.3);
-    --syn-kw: #86B4F2;
-    --syn-type: #6FD0C9;
-    --syn-str: #93CC92;
-    --syn-num: #D6A2E8;
-    --danger: #F97066;
-    --warn: #E3B341;
-    --k-pk: #E8B45A;
-    --k-uk: #98989D;
-    --k-fk: #98989D;
-    --ok: #3FB950;
-    --scroll: rgba(236, 237, 239, 0.16);
-    --scroll-hover: rgba(236, 237, 239, 0.3);
-    color-scheme: dark;
-  }
-}
-:root[data-theme="dark"] {
-  --bg: #0E1013;
-  --panel: #15181C;
-  --canvas: #101215;
-  --ink: #E3E6EA;
-  --muted: #97A1AD;
-  --faint: #69727E;
-  --rule: #272C33;
-  --control: #1A1E23;
-  --control-on: #2C323A;
-  --code: #1B1F24;
-  --accent: #E2A64D;
-  --accent-soft: rgba(226, 166, 77, 0.14);
-  --active-line: rgba(236, 237, 239, 0.035);
-  --selection: rgba(226, 166, 77, 0.24);
-  --stage: #191919;
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 12px rgba(0, 0, 0, 0.3);
-  --syn-kw: #86B4F2;
-  --syn-type: #6FD0C9;
-  --syn-str: #93CC92;
-  --syn-num: #D6A2E8;
-  --danger: #F97066;
-  --warn: #E3B341;
-  --k-pk: #E8B45A;
-  --k-uk: #98989D;
-  --k-fk: #98989D;
-  --ok: #3FB950;
-  --scroll: rgba(236, 237, 239, 0.16);
-  --scroll-hover: rgba(236, 237, 239, 0.3);
-  color-scheme: dark;
-}
+/*TOKENS*/
 
 * { box-sizing: border-box; }
 /* `hidden` always wins over a component's own display */
@@ -714,7 +598,7 @@ body.is-resizing { cursor: col-resize; user-select: none; }
 body { display: block; overflow: hidden; }
 .bar { position: fixed; inset: 0 0 auto 0; z-index: 8; min-height: 0; padding: calc(env(safe-area-inset-top, 0px) + 12px) 12px 0; border: 0; background: none; pointer-events: none; align-items: flex-start; }
 .corner { pointer-events: auto; display: inline-flex; align-items: center; gap: 4px; padding: 5px; border: 1px solid var(--rule); border-radius: 14px; background: color-mix(in srgb, var(--panel) 86%, transparent); box-shadow: var(--shadow); }
-.corner-left { padding-left: 12px; gap: 10px; }
+.corner-left { gap: 10px; }
 .bar-left { display: inline-flex; align-items: center; gap: 6px; }
 .bar-left .stats { white-space: nowrap; }
 .corner .btn { border-color: transparent; background: transparent; height: 30px; border-radius: 9px; }
@@ -775,18 +659,8 @@ body { display: block; overflow: hidden; }
   .corner-left { padding-left: 8px; }
   .brand-name { display: none; }
 }
-
-
-:root { --rz-fk: #2F6FC9; --rz-uk: #23885A; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --rz-fk: #7FB0F5; --rz-uk: #5CC98A; } }
-:root[data-theme="dark"] { --rz-fk: #7FB0F5; --rz-uk: #5CC98A; }
 .ins-body { padding: 4px 24px 28px; }
-/* ---- overhaul-v3 chrome: glass pills, a tabbed editor and the mockup's code colors */
-:root { --g-glass: var(--panel); --g-hair: rgba(0,0,0,.07); --g-hair2: rgba(0,0,0,.12); --g-text: #18191b; --g-t2: #5d6167; --g-t3: #9a9ea4; --g-amber: #f2b33d; --g-ok: #46c37b; --g-warn: #e5a23a;
-  --g-spring: linear(0,.009,.035 2.1%,.141 4.4%,.723 12.9%,.938 16.7%,1.017,1.077,1.121 24.4%,1.13,1.127 28.5%,1.093 33.3%,1.004 43.1%,.983 47.5%,.985 55.6%,1 66.7%,1.003 75%,1);
-  --syn-kw: #8a3fc4; --syn-type: #2b6fd6; --syn-str: #4f8a3f; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --g-glass: var(--panel); --g-hair: rgba(255,255,255,.07); --g-hair2: rgba(255,255,255,.12); --g-text: #ececee; --g-t2: #9a9fa6; --g-t3: #61666d; --syn-kw: #c48df0; --syn-type: #6aa5ff; --syn-str: #8fbf7f; } }
-:root[data-theme="dark"] { --g-glass: var(--panel); --g-hair: rgba(255,255,255,.07); --g-hair2: rgba(255,255,255,.12); --g-text: #ececee; --g-t2: #9a9fa6; --g-t3: #61666d; --syn-kw: #c48df0; --syn-type: #6aa5ff; --syn-str: #8fbf7f; }
+/* ---- overhaul-v3 chrome: glass pills, a tabbed editor */
 :is(.corner, .pane-source, .float.dock, .isle-problems, .float.related, .float.view.view-pop) { background: var(--g-glass); border: 1px solid var(--g-hair); box-shadow: 0 1px 0 rgba(255,255,255,.04) inset, 0 10px 30px rgba(0,0,0,.28); }
 .bar { padding: calc(env(safe-area-inset-top, 0px) + 14px) 14px 0; justify-content: space-between; }
 .corner-group { display: flex; gap: 8px; pointer-events: none; }
@@ -798,6 +672,14 @@ body { display: block; overflow: hidden; }
 .corner #download, .corner .ib-strong { background: transparent; color: var(--g-text); }
 .corner .brand { padding: 0 10px 0 8px; gap: 8px; font-weight: 650; font-size: 14px; letter-spacing: -.01em; color: var(--g-text); }
 .corner-sep { width: 1px; height: 16px; background: var(--g-hair2); margin: 0 4px; }
+/* which kind of diagram: the highlight slides from page to page (view transitions) */
+.kinds { display: inline-flex; gap: 2px; }
+.kinds a { position: relative; display: inline-flex; align-items: center; height: 30px; padding: 0 10px; border-radius: 8px; color: var(--g-t2); font-size: 13px; text-decoration: none; }
+.kinds a > span { position: relative; }
+.kinds [aria-current] { color: var(--g-text); font-weight: 550; }
+.kinds [aria-current] i { position: absolute; inset: 0; border-radius: 8px; background: var(--g-hair); view-transition-name: kind; }
+@media (hover: hover) and (pointer: fine) { .kinds a:not([aria-current]):hover { color: var(--g-text); } }
+@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }
 .doc-pick { color: var(--g-text) !important; font-weight: 500; }
 .doc-pick small { display: inline-flex; align-items: center; gap: 5px; color: var(--g-t3); font-weight: 400; font-size: 12px; }
 .doc-pick small i { width: 6px; height: 6px; border-radius: 50%; background: var(--g-ok); }
@@ -836,7 +718,11 @@ body { display: block; overflow: hidden; }
 .pane-source .status-pos { order: -1; margin: 0; color: var(--g-t3); }
 @media (max-width: 700px) {
   .doc-pick small, .link-source, .link-docs, .float.dock .kbd, .float.dock button > span { display: none !important; }
-  .doc-pick #document-name { max-width: 72px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .doc-pick #document-name { max-width: 60px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .corner .brand, .corner .brand + .corner-sep, .kinds .long, .corner:has(#edit-copy:not([hidden])) .kinds { display: none; }
+  .kinds a { padding: 0 7px; font-size: 12.5px; }
+  .corner-left { padding-left: 0; }
+  .corner-left .corner-sep { margin: 0 1px; }
   .corner-right #share, .corner-right #download { font-size: 0; gap: 0; padding: 0 7px; }
   .corner-right #download .chev { display: none; }
   .corner .brand-name { display: none; }
@@ -1084,6 +970,8 @@ body { display: block; overflow: hidden; }
   <a class="brand" href="../" aria-label="resin home">
     %MARK%<span class="brand-name">resin</span>
   </a>
+  <span class="corner-sep" aria-hidden="true"></span>
+  <nav class="kinds" aria-label="Kind of diagram"><a href="./" aria-current="page"><i></i><span>ERD</span></a><a href="flow/" aria-label="Flowchart"><span>Flow</span><span class="long">chart</span></a></nav>
   <span class="corner-sep" aria-hidden="true"></span>
   <button type="button" class="btn ghost doc-pick" id="workspace-open" aria-label="Documents" aria-haspopup="dialog" aria-controls="workspace" title="Documents"><span id="document-name">Untitled</span><small><i aria-hidden="true"></i><span id="save-status">Saved locally</span></small><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
   <button type="button" class="btn" id="edit-copy" hidden>Edit a copy</button>

@@ -1,0 +1,128 @@
+/* The colors, type and curves of both playground pages. The build puts this sheet into each page. */
+:root {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --bg: #F3F4F6;
+  --panel: #FFFFFF;
+  --canvas: #F7F8FA;
+  --ink: #181C21;
+  --muted: #586271;
+  --faint: #8A929E;
+  --rule: #DDE1E6;
+  --control: #FFFFFF;
+  --control-on: #E6E9ED;
+  --code: #EEF0F3;
+  --accent: #9A5A0C;
+  --accent-soft: rgba(205, 138, 30, 0.14);
+  --active-line: rgba(24, 28, 33, 0.035);
+  --selection: rgba(205, 138, 30, 0.22);
+  --stage: #F2F2F7;
+  --shadow: 0 1px 2px rgba(24, 28, 33, 0.08), 0 4px 12px rgba(24, 28, 33, 0.06);
+  --syn-kw: #1D57A3;
+  --syn-type: #0F6F74;
+  --syn-str: #2C7437;
+  --syn-num: #8A3FA0;
+  --danger: #B42318;
+  --warn: #9A6700;
+  --k-pk: #C27A1C;
+  --k-uk: #7C7C80;
+  --k-fk: #7C7C80;
+  --ok: #1A7F37;
+  --scroll: rgba(24, 28, 33, 0.16);
+  --scroll-hover: rgba(24, 28, 33, 0.3);
+  --font-body: "IBM Plex Sans KR", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  /* the canvas and the details (viewer/viewer.css) in this page's colors */
+  --rz-ink: var(--ink);
+  --rz-muted: var(--muted);
+  --rz-faint: var(--faint);
+  --rz-rule: var(--rule);
+  --rz-panel: var(--panel);
+  --rz-code: var(--code);
+  --rz-accent: var(--accent);
+  --rz-accent-soft: var(--accent-soft);
+  --rz-active-line: var(--active-line);
+  --rz-warn: var(--warn);
+  --rz-k-pk: var(--k-pk);
+  --rz-k-uk: var(--k-uk);
+  --rz-k-fk: var(--k-fk);
+  --rz-stage: var(--stage);
+  --rz-font-body: var(--font-body);
+  --rz-font-mono: var(--font-mono);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0E1013;
+    --panel: #15181C;
+    --canvas: #101215;
+    --ink: #E3E6EA;
+    --muted: #97A1AD;
+    --faint: #69727E;
+    --rule: #272C33;
+    --control: #1A1E23;
+    --control-on: #2C323A;
+    --code: #1B1F24;
+    --accent: #E2A64D;
+    --accent-soft: rgba(226, 166, 77, 0.14);
+    --active-line: rgba(236, 237, 239, 0.035);
+    --selection: rgba(226, 166, 77, 0.24);
+    --stage: #191919;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 12px rgba(0, 0, 0, 0.3);
+    --syn-kw: #86B4F2;
+    --syn-type: #6FD0C9;
+    --syn-str: #93CC92;
+    --syn-num: #D6A2E8;
+    --danger: #F97066;
+    --warn: #E3B341;
+    --k-pk: #E8B45A;
+    --k-uk: #98989D;
+    --k-fk: #98989D;
+    --ok: #3FB950;
+    --scroll: rgba(236, 237, 239, 0.16);
+    --scroll-hover: rgba(236, 237, 239, 0.3);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0E1013;
+  --panel: #15181C;
+  --canvas: #101215;
+  --ink: #E3E6EA;
+  --muted: #97A1AD;
+  --faint: #69727E;
+  --rule: #272C33;
+  --control: #1A1E23;
+  --control-on: #2C323A;
+  --code: #1B1F24;
+  --accent: #E2A64D;
+  --accent-soft: rgba(226, 166, 77, 0.14);
+  --active-line: rgba(236, 237, 239, 0.035);
+  --selection: rgba(226, 166, 77, 0.24);
+  --stage: #191919;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 12px rgba(0, 0, 0, 0.3);
+  --syn-kw: #86B4F2;
+  --syn-type: #6FD0C9;
+  --syn-str: #93CC92;
+  --syn-num: #D6A2E8;
+  --danger: #F97066;
+  --warn: #E3B341;
+  --k-pk: #E8B45A;
+  --k-uk: #98989D;
+  --k-fk: #98989D;
+  --ok: #3FB950;
+  --scroll: rgba(236, 237, 239, 0.16);
+  --scroll-hover: rgba(236, 237, 239, 0.3);
+  color-scheme: dark;
+}
+/* the key labels in the details */
+:root { --rz-fk: #2F6FC9; --rz-uk: #23885A; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --rz-fk: #7FB0F5; --rz-uk: #5CC98A; } }
+:root[data-theme="dark"] { --rz-fk: #7FB0F5; --rz-uk: #5CC98A; }
+/* the floating chrome, and the editor's code colors */
+:root { --g-glass: var(--panel); --g-hair: rgba(0,0,0,.07); --g-hair2: rgba(0,0,0,.12); --g-text: #18191b; --g-t2: #5d6167; --g-t3: #9a9ea4; --g-amber: #f2b33d; --g-ok: #46c37b; --g-warn: #e5a23a;
+  --g-spring: linear(0,.009,.035 2.1%,.141 4.4%,.723 12.9%,.938 16.7%,1.017,1.077,1.121 24.4%,1.13,1.127 28.5%,1.093 33.3%,1.004 43.1%,.983 47.5%,.985 55.6%,1 66.7%,1.003 75%,1);
+  --syn-kw: #8a3fc4; --syn-type: #2b6fd6; --syn-str: #4f8a3f; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --g-glass: var(--panel); --g-hair: rgba(255,255,255,.07); --g-hair2: rgba(255,255,255,.12); --g-text: #ececee; --g-t2: #9a9fa6; --g-t3: #61666d; --syn-kw: #c48df0; --syn-type: #6aa5ff; --syn-str: #8fbf7f; } }
+:root[data-theme="dark"] { --g-glass: var(--panel); --g-hair: rgba(255,255,255,.07); --g-hair2: rgba(255,255,255,.12); --g-text: #ececee; --g-t2: #9a9fa6; --g-t3: #61666d; --syn-kw: #c48df0; --syn-type: #6aa5ff; --syn-str: #8fbf7f; }

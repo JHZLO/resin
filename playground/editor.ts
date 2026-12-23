@@ -8,7 +8,7 @@
 import { defaultKeymap, history, historyKeymap, indentWithTab, isolateHistory, undo } from "@codemirror/commands";
 import { HighlightStyle, StreamLanguage, bracketMatching, indentOnInput, syntaxHighlighting } from "@codemirror/language";
 import { type Diagnostic as CmDiagnostic, lintGutter, setDiagnostics } from "@codemirror/lint";
-import { EditorState, type Text } from "@codemirror/state";
+import { EditorState, type Extension, type Text } from "@codemirror/state";
 import {
   EditorView,
   drawSelection,
@@ -138,12 +138,23 @@ export type PasteConverter = (
   rest: string,
 ) => { text: string; whole: boolean; applied?: (raw: string, converted: string) => void } | null;
 
+/** What tells one language's editor from another's */
+export interface EditorLanguage {
+  language: Extension;
+  /** What the editor is called to a screen reader */
+  label: string;
+  /** Shown while it is empty */
+  hint: () => HTMLElement;
+}
+const RESIN: EditorLanguage = { language: resin, label: "resin source", hint: emptyHint };
+
 export function createEditor(
   parent: HTMLElement,
   text: string,
   onChange: (text: string) => void,
   onCursor: (line: number, col: number) => void = () => {},
   convertPaste: PasteConverter = () => null,
+  { language, label, hint }: EditorLanguage = RESIN,
 ): Editor {
   const extensions = [
         lineNumbers(),
@@ -154,14 +165,14 @@ export function createEditor(
         indentOnInput(),
         bracketMatching(),
         lintGutter(),
-        resin,
+        language,
         syntaxHighlighting(highlight),
         theme,
         EditorView.lineWrapping,
         EditorState.tabSize.of(2),
         keymap.of([indentWithTab, ...defaultKeymap, ...historyKeymap]),
-        EditorView.contentAttributes.of({ "aria-label": "resin source" }),
-        placeholder(emptyHint()),
+        EditorView.contentAttributes.of({ "aria-label": label }),
+        placeholder(hint()),
         EditorView.domEventHandlers({
           paste(event, view) {
             const pasted = event.clipboardData?.getData("text/plain");

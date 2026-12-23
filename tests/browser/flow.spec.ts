@@ -1,0 +1,304 @@
+import { readFileSync } from "node:fs";
+import { expect, test, type Page } from "@playwright/test";
+import { pack } from "../../playground/share.ts";
+
+const flow = 'start cart "Cart is ready"\nstep pay "Pay"\nend done "Receipt"\n\ncart -> pay\npay -> done\n';
+
+test.beforeEach(async ({ page }) => {
+  await page.route(/https:\/\/(fonts\.(googleapis|gstatic)|api\.github)\.com\//, route => route.abort());
+});
+async function open(page: Page, source = flow) {
+  await page.goto(`/playground/flow/#flow:${await pack({ v: 1, title: "Orders", source, direction: "right" })}`);
+  await expect(page.locator("#document-name")).toHaveText("Orders");
+}
+const shape = (page: Page, name: string) => page.locator(`.fl-node[data-name="${name}"] .fl-shape`);
+const code = (page: Page) => page.evaluate(() => [...document.querySelectorAll(".cm-line")].map(line => line.textContent).join("\n"));
+async function middle(page: Page, name: string) {
+  const box = (await shape(page, name).boundingBox())!;
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2, width: box.width, height: box.height };
+}
+async function drag(page: Page, from: { x: number; y: number }, to: { x: number; y: number }) {
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 10 });
+  await page.mouse.up();
+}
+/** Pull a connector out of the dot on the right side of a shape */
+async function pull(page: Page, name: string, to: { x: number; y: number }) {
+  const from = await middle(page, name);
+  await page.mouse.move(from.x, from.y);
+  await expect(page.locator(`.fl-dots.is-on[data-name="${name}"]`)).toBeVisible();
+  const dot = (await page.locator('.fl-dot[data-side="0"]').boundingBox())!;
+  const at = { x: dot.x + dot.width / 2, y: dot.y + dot.height / 2 };
+  // WebKit finds what has just appeared under the pointer one frame later
+  await expect.poll(() => page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest(".fl-dot") !== null, at)).toBe(true);
+  await drag(page, at, to);
+}
+
+test("switches from the ERD page and draws the example without errors", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.goto("/playground/");
+  await page.getByRole("navigation", { name: "Kind of diagram" }).getByRole("link", { name: "Flowchart" }).click();
+  await expect(page.locator(".fl-node")).toHaveCount(8);
+  await expect(page.locator(".fl-line")).toHaveCount(8);
+  await page.getByRole("navigation", { name: "Kind of diagram" }).getByRole("link", { name: "ERD" }).click();
+  await expect(page.locator("#content .rz-t")).toHaveCount(4);
+  expect(errors).toEqual([]);
+});
+
+test("draws what is typed, holds the last drawing on an error, and goes on once it is fixed", async ({ page }) => {
+  await open(page);
+  await page.locator(".cm-content").click();
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.type("done -> nowhere");
+  await expect(page.locator("#isle")).toHaveAttribute("data-state", "error");
+  await expect(page.locator(".fl-node")).toHaveCount(3);
+  await page.keyboard.press("ControlOrMeta+Shift+ArrowLeft");
+  await page.keyboard.type('step nowhere "Archive"');
+  await expect(page.locator("#isle")).toHaveAttribute("data-state", "ok");
+  await expect(page.locator('.fl-node[data-name="nowhere"]')).toContainText("Archive");
+});
+
+test("moves a shape into the layout block, undoes it, and lays the flow out again", async ({ page }) => {
+  await open(page);
+  const from = await middle(page, "pay");
+  await drag(page, from, { x: from.x, y: from.y + 120 });
+  await expect.poll(() => code(page)).toContain("layout {");
+  await expect.poll(async () => (await middle(page, "pay")).y).toBeGreaterThan(from.y + 80);
+  await page.getByRole("button", { name: /^Undo/ }).click();
+  await expect.poll(() => code(page)).not.toContain("layout {");
+  await page.getByRole("button", { name: /^Redo/ }).click();
+  await expect.poll(() => code(page)).toContain("layout {");
+  await page.locator("#tidy").click();
+  await expect.poll(() => code(page)).not.toContain("layout {");
+});
+
+test("keeps connectors on a shape and the shape in its service while it is dragged", async ({ page }) => {
+  await open(page, 'service shop {\n  start cart "Cart"\n  choice paid "Paid?"\n  step retry "Try again"\n}\nend done "Done"\n\ncart -> paid\npaid -> done "yes"\npaid -> retry "no"\nretry -> paid\n');
+  const from = await middle(page, "paid");
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.evaluate(() => {
+    const state = window as unknown as { off: number; crooked: number };
+    [state.off, state.crooked] = [0, 0];
+    const look = () => {
+      const box = document.querySelector('.fl-node[data-name="paid"] .fl-shape')!.getBoundingClientRect();
+      const area = document.querySelector(".fl-area")!.getBoundingClientRect();
+      state.off = Math.max(state.off, area.left - box.left, box.right - area.right, area.top - box.top, box.bottom - area.bottom);
+      for (const line of document.querySelectorAll<SVGGElement>(".fl-line")) {
+        const path = line.querySelector<SVGPathElement>(".fl-hit")!;
+        const [a] = JSON.parse(line.dataset.key!.replace(/\d+$/, ""));
+        const p = path.getPointAtLength(a === "paid" ? 0 : path.getTotalLength()).matrixTransform(path.getScreenCTM()!);
+        state.off = Math.max(state.off, box.left - p.x, p.x - box.right, box.top - p.y, p.y - box.bottom);
+        // A stretch that is neither along nor across
+        for (const [, x, y] of path.getAttribute("d")!.matchAll(/L([-\d.]+) ([-\d.]+)$/g)) {
+          const end = path.getPointAtLength(path.getTotalLength() - 1);
+          state.crooked = Math.max(state.crooked, Math.min(Math.abs(Number(x) - end.x), Math.abs(Number(y) - end.y)));
+        }
+      }
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  for (let i = 1; i <= 40; i++) await page.mouse.move(from.x + i, from.y + Math.sin(i / 6) * 100);
+  const seen = await page.evaluate(() => { const { off, crooked } = window as unknown as { off: number; crooked: number }; return { off, crooked }; });
+  await page.mouse.up();
+  expect(seen.off).toBeLessThan(1);
+  expect(seen.crooked).toBeLessThan(0.1);
+});
+
+test("does not let a key change the text under a drag", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await open(page);
+  const from = await middle(page, "pay");
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 60, from.y + 80, { steps: 4 });
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("ControlOrMeta+z");
+  await page.mouse.move(from.x + 90, from.y + 130, { steps: 4 });
+  await page.mouse.up();
+  await expect(page.locator(".fl-node")).toHaveCount(3);
+  await expect(page.locator("#ctx")).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+z");
+  expect(await code(page)).toBe(flow);
+  expect(errors).toEqual([]);
+});
+
+test("draws shapes that touch, and goes on from them", async ({ page }) => {
+  await open(page, "step a\nstep b\n\na -> b\n\nlayout {\n  a 0,0\n  b 120,0\n}\n");
+  await expect(page.locator(".fl-line")).toHaveCount(1);
+  const from = await middle(page, "b");
+  await page.mouse.click(from.x, from.y);
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("Pack");
+  await page.keyboard.press("Enter");
+  await expect(page.locator('.fl-node[data-name="pack"]')).toContainText("Pack");
+});
+
+test("holds an arrow key to choose a shape without moving it", async ({ page }) => {
+  await open(page);
+  await expect(page.locator(".fl-node")).toHaveCount(3);
+  await page.locator("#viewport").focus();
+  await page.keyboard.down("ArrowRight");
+  await page.keyboard.down("ArrowRight");
+  await page.keyboard.up("ArrowRight");
+  await expect(page.locator(".fl-node.is-selected")).toHaveCount(1);
+  expect(await code(page)).toBe(flow);
+});
+
+test("keeps a flowchart from a link, once", async ({ page }) => {
+  await open(page);
+  await page.reload();
+  await expect(page.locator("#document-name")).toHaveText("Orders");
+  await expect(page.locator(".fl-node")).toHaveCount(3);
+  await open(page);
+  await page.locator("#workspace-open").click();
+  await expect(page.locator(".file-row")).toHaveCount(0);
+});
+
+test("gives a move up with Escape", async ({ page }) => {
+  await open(page);
+  const [before, from] = [await code(page), await middle(page, "pay")];
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 90, from.y + 120, { steps: 6 });
+  await expect.poll(() => code(page)).toContain("layout {");
+  await page.keyboard.press("Escape");
+  expect(await code(page)).toBe(before);
+  await expect.poll(async () => { const at = await middle(page, "pay"); return Math.hypot(at.x - from.x, at.y - from.y); }).toBeLessThan(1);
+  await page.mouse.move(from.x + 140, from.y + 60);
+  await page.mouse.up();
+  expect(await code(page)).toBe(before);
+  await expect(page.locator(".fl-node.is-selected")).toHaveCount(1);
+});
+
+test("takes a shape out of its service, and undoes that in one step", async ({ page }) => {
+  await open(page, 'service shop {\n  start cart "Cart"\n  step pay "Pay"\n}\n\ncart -> pay\n');
+  const from = await middle(page, "pay");
+  await drag(page, from, { x: from.x, y: from.y + 330 });
+  await expect.poll(() => code(page)).toMatch(/\}\s+step +pay +"Pay"/);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(() => code(page)).toMatch(/cart +"Cart"\n +step +pay +"Pay"\n\}/);
+  expect(await code(page)).not.toContain("layout");
+});
+
+test("takes a change of direction back with undo", async ({ page }) => {
+  await open(page);
+  const direction = page.locator("#direction");
+  await expect(direction).toHaveAttribute("data-direction", "right");
+  await direction.click();
+  await expect(direction).toHaveAttribute("data-direction", "down");
+  await expect.poll(async () => (await middle(page, "pay")).y - (await middle(page, "cart")).y).toBeGreaterThan(40);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(direction).toHaveAttribute("data-direction", "right");
+  await expect.poll(async () => Math.abs((await middle(page, "pay")).y - (await middle(page, "cart")).y)).toBeLessThan(1);
+});
+
+test("leaves the view alone while the hand draws", async ({ page }) => {
+  await open(page);
+  const view = () => page.locator("#content").evaluate(el => (el as HTMLElement).style.transform);
+  const from = await middle(page, "pay");
+  const before = await view();
+  await page.mouse.dblclick(from.x, from.y + 150);
+  await page.locator(".fl-write textarea").fill("Call the bank");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".fl-node")).toHaveCount(4);
+  await page.waitForTimeout(300);
+  expect(await view()).toBe(before);
+});
+
+test("connects shapes by hand, and makes the next step where there is none", async ({ page }) => {
+  await open(page, 'start cart "Cart is ready"\nstep pay "Pay"\n');
+  await pull(page, "cart", await middle(page, "pay"));
+  await expect.poll(() => code(page)).toContain("cart -> pay");
+  const pay = await middle(page, "pay");
+  await pull(page, "pay", { x: pay.x + 40, y: pay.y + 220 });
+  await page.keyboard.type("Send the parcel");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => code(page)).toContain('"Send the parcel"');
+  await expect.poll(() => code(page)).toMatch(/pay\s+-> send_parcel/);
+  await page.keyboard.press("Delete");
+  await expect(page.locator(".fl-node")).toHaveCount(2);
+  await expect.poll(() => code(page)).not.toContain("send_parcel");
+});
+
+test("places a shape from the dock by a click and by a drag", async ({ page }) => {
+  await open(page);
+  const pay = await middle(page, "pay");
+  const tools = page.getByRole("toolbar", { name: "Shapes" });
+  await tools.getByRole("button", { name: "Choice" }).click();
+  await page.mouse.move(pay.x, pay.y + 160, { steps: 4 });
+  await page.mouse.click(pay.x, pay.y + 160);
+  await page.keyboard.type("In stock?");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => code(page)).toMatch(/choice\s+stock\s+"In stock\?"/);
+  const store = (await tools.getByRole("button", { name: "Store" }).boundingBox())!;
+  await drag(page, { x: store.x + store.width / 2, y: store.y + store.height / 2 }, { x: pay.x + 240, y: pay.y + 200 });
+  await page.keyboard.type("Stock");
+  // Leaving the text with Escape keeps it
+  await page.keyboard.press("Escape");
+  await expect.poll(() => code(page)).toMatch(/store\s+stock2\s+"Stock"/);
+});
+
+test("writes a flow from the keyboard alone", async ({ page }) => {
+  await open(page, "");
+  await page.locator("#viewport").focus();
+  await page.keyboard.press("1");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Cart");
+  for (const text of ["Pay", "Ship"]) {
+    await page.keyboard.press("Tab");
+    await page.keyboard.type(text);
+  }
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".fl-node")).toHaveCount(3);
+  await expect.poll(() => code(page)).toMatch(/cart -> pay\npay\s+-> ship/);
+  await page.keyboard.press("Alt+ArrowLeft");
+  await expect(page.locator('.fl-node.is-selected[data-name="pay"]')).toBeVisible();
+});
+
+test("changes a shape and a connection from the bar", async ({ page }) => {
+  await open(page);
+  await page.locator('.fl-node[data-name="pay"]').click();
+  const bar = page.locator("#ctx");
+  await bar.getByRole("button", { name: "Choice" }).click();
+  await expect.poll(() => code(page)).toMatch(/choice pay\s+"Pay"/);
+  await bar.getByRole("button", { name: /service/i }).click();
+  await page.getByRole("menuitem", { name: /^New service/ }).click();
+  await page.keyboard.type("payments");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => code(page)).toMatch(/service payments \{\n {2}choice pay/);
+});
+
+test("keeps the flowchart after a reload and exports it", async ({ page }) => {
+  await open(page);
+  const pay = await middle(page, "pay");
+  await drag(page, pay, { x: pay.x, y: pay.y + 120 });
+  await expect.poll(() => code(page)).toContain("layout {");
+  await expect(page.locator("#save-status")).toHaveText("Saved locally");
+  await page.reload();
+  await expect(page.locator("#document-name")).toHaveText("Orders");
+  await expect.poll(() => code(page)).toContain("layout {");
+  await page.locator("#download").click();
+  const svg = page.waitForEvent("download");
+  await page.locator('[data-export="plain"]').click();
+  expect(readFileSync((await (await svg).path())!, "utf8")).toContain("Cart is ready");
+  await page.locator("#download").click();
+  const png = page.waitForEvent("download");
+  await page.locator('[data-export="png"]').click();
+  expect((await png).suggestedFilename()).toBe("Orders.png");
+});
+
+test("keeps every control on a 375px screen", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await open(page);
+  await page.locator('.fl-node[data-name="pay"]').click();
+  await expect(page.locator("#ctx")).toBeVisible();
+  const outside = await page.evaluate(() => [...document.querySelectorAll("header button, header a, .docks button, #ctx button")]
+    .filter(el => el.getClientRects().length).filter(el => { const r = el.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth || r.bottom > innerHeight; }).map(el => el.id || el.textContent));
+  expect(outside).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
+});

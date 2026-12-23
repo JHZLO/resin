@@ -24,6 +24,10 @@ export class RenderClient {
     this.sequence++;
   }
   render(model: Model, options: SvgOptions): Promise<SvgResult> {
+    return this.run(elk => toSvg(model, elk, options));
+  }
+  /** Run a drawing that needs a layout, in place of the one before it */
+  run<T>(draw: (elk: ElkLike) => Promise<T>): Promise<T> {
     this.cancel();
     const id = ++this.sequence;
     if (!this.elk) {
@@ -62,7 +66,7 @@ export class RenderClient {
       };
       this.job = { reject, timer: setTimeout(() => fail("Layout took too long. Try a related view or fewer tables, then retry."), 30_000) };
       worker.onerror = event => { console.error("resin layout worker:", event.message); event.preventDefault(); fail("The layout worker stopped. Retry to start a new worker."); };
-      toSvg(model, cached, options).then(result => {
+      draw(cached).then(result => {
         if (id !== this.sequence) return;
         finish(); resolve(result);
       }, error => fail(error instanceof Error ? error.message : "Layout failed. Please retry."));

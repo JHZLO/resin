@@ -1,4 +1,5 @@
 import { compile, diff, fromSql, looksLikeSql, type Model } from "../src/index.ts";
+import { fileName, saveFile } from "./files.ts";
 import { Documents, type ImportRecord, type LocalDocument } from "./documents.ts";
 import type { SharedState } from "./share.ts";
 import { addLogicalReferences, assignService, mergeImport, referenceCandidates, relatedModel, relationPath, removeLogicalReference, type Candidate, type Direction } from "./schema-tools.ts";
@@ -16,13 +17,6 @@ interface Host {
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, text = "", className = ""): HTMLElementTagNameMap[K] => {
   const node = document.createElement(tag); node.textContent = text; node.className = className; return node;
 };
-export function saveFile(contents: BlobPart, name: string, type = "text/plain"): void {
-  const url = URL.createObjectURL(new Blob([contents], { type }));
-  const a = el("a"); a.href = url; a.download = name; a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-export const fileName = (title: string) => (title.replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^[-.]+/, "") || "schema").replace(/\.erd$/, "");
-
 /** The existing palette surface, with the same controls and table styling as the inspector. */
 export function createWorkspace(host: Host): { show(tab?: string): void; refresh(): void } {
   // The one action each section exists for wears the amber fill

@@ -56,23 +56,31 @@ export function readState(value: unknown): SharedState | null {
   };
 }
 
-export async function encode(state: SharedState): Promise<string> {
-  const bytes = new TextEncoder().encode(JSON.stringify(state));
+/** A value as text for a link: JSON, deflated, in base64url */
+export async function pack(value: unknown): Promise<string> {
+  const bytes = new TextEncoder().encode(JSON.stringify(value));
   const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream("deflate-raw"));
   const buf = new Uint8Array(await new Response(stream).arrayBuffer());
   let bin = "";
   for (const b of buf) bin += String.fromCharCode(b);
-  return PREFIX + btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
+
+/** The value `pack` was given. Throws when the text is anything else */
+export async function unpack(text: string): Promise<unknown> {
+  const b64 = text.replace(/-/g, "+").replace(/_/g, "/");
+  const bin = atob(b64 + "=".repeat((4 - (b64.length % 4)) % 4));
+  const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+  return JSON.parse(await new Response(stream).text());
+}
+
+export const encode = async (state: SharedState): Promise<string> => PREFIX + (await pack(state));
 
 export async function decode(hash: string): Promise<SharedState | null> {
   if (!hash.startsWith(PREFIX)) return null;
   try {
-    const b64 = hash.slice(PREFIX.length).replace(/-/g, "+").replace(/_/g, "/");
-    const bin = atob(b64 + "=".repeat((4 - (b64.length % 4)) % 4));
-    const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
-    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
-    return readState(JSON.parse(await new Response(stream).text()));
+    return readState(await unpack(hash.slice(PREFIX.length)));
   } catch {
     return null;
   }

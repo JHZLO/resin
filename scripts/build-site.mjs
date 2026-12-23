@@ -11,7 +11,8 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import ELK from "elkjs";
 import { build } from "esbuild";
 import { Marked } from "marked";
-import { encode } from "../playground/share.ts";
+import { encode, pack } from "../playground/share.ts";
+import { compileFlow, toFlowSvg } from "../src/flow/index.ts";
 import { compile, formatDiagnostic, toSvg } from "../src/index.ts";
 import { highlightResin } from "../website/highlight.ts";
 
@@ -37,6 +38,7 @@ const NAV = [
       ["services", "Services"],
       ["audit", "Audit tables"],
       ["names", "Names and comments"],
+      ["flowcharts", "Flowcharts"],
     ],
   ],
   ["Outputs", [["svg", "SVG"], ["generating-sql", "Generating SQL"], ["diff", "Comparing versions"], ["formatting", "Formatting"], ["cli", "Command line"], ["library", "Library"], ["embedding", "Embedding the viewer"]]],
@@ -118,28 +120,48 @@ ${THEME_BUTTON}
 
 // ---- examples: drawn by resin, in both themes ----
 
+/** The kinds of document a fenced block can hold, by its tag. `playground` is the page and link that opens it there */
+const LANGUAGES = {
+  erd: {
+    file: "schema.erd",
+    compile,
+    draw: (model, look) => toSvg(model, elk, { look, standalone: true }),
+    playground: async (code) => `playground/${await encode({ code, columns: "all", audit: "collapse", edges: "angular" })}`,
+    highlight: (code) => highlightResin(code),
+  },
+  flow: {
+    file: "chart.flow",
+    compile: compileFlow,
+    draw: (model, look, direction) => toFlowSvg(model, elk, { look, direction, standalone: true }),
+    playground: async (code, { file, direction }) => `playground/flow/#flow:${await pack({ v: 1, title: file.replace(/\.flow$/, ""), source: code, direction })}`,
+    highlight: (code) => highlightResin(code, true),
+  },
+};
+const languageOf = (info) => LANGUAGES[/^(erd|flow)\b/.exec(info ?? "")?.[1]];
+
 let figures = 0;
-async function drawExample(code, where) {
-  const result = compile(code);
+async function drawExample(language, code, info, where) {
+  const result = language.compile(code);
   if (result.diagnostics.length) {
     const report = result.diagnostics.map((d) => formatDiagnostic(d, code, where)).join("\n\n");
     throw new Error(`an example in ${where} does not compile cleanly:\n\n${report}`);
   }
-  const hash = createHash("sha1").update(code).digest("hex").slice(0, 10);
+  const hash = createHash("sha1").update(code + (info.direction ?? "")).digest("hex").slice(0, 10);
   for (const look of ["dark", "light"]) {
-    const { svg } = await toSvg(result.model, elk, { look, standalone: true });
+    const { svg } = await language.draw(result.model, look, info.direction);
     await writeFile(`site/docs/figures/${hash}.${look}.svg`, svg + "\n");
     figures++;
   }
-  const share = await encode({ code, columns: "all", audit: "collapse", edges: "angular" });
-  return { hash, share };
+  return { hash, playground: await language.playground(code, info) };
 }
 
-/** `erd example file=orders.erd "A caption"`: the file name and the caption, both optional */
-function parseInfo(info) {
-  const file = /\bfile=(\S+)/.exec(info)?.[1] ?? "schema.erd";
+/** `erd example file=orders.erd "A caption"`: the file name and the caption, both optional. A `flow
+ *  example` can also say `direction=down` */
+function parseInfo(info, language) {
+  const file = /\bfile=(\S+)/.exec(info)?.[1] ?? language.file;
   const caption = /"([^"]*)"/.exec(info)?.[1] ?? "";
-  return { file, caption };
+  const direction = /\bdirection=(right|down)\b/.exec(info)?.[1];
+  return { file, caption, direction };
 }
 
 // ---- one docs page ----
@@ -156,26 +178,28 @@ async function renderPage(page, index) {
   let n = 0;
   const walk = async (list) => {
     for (const t of list) {
-      if (t.type === "code" && /^erd\b/.test(t.lang ?? "")) {
+      const language = t.type === "code" && languageOf(t.lang);
+      if (language) {
         const info = t.lang;
         if (/\bexample\b/.test(info)) {
-          const drawn = await drawExample(t.text, where);
+          const said = parseInfo(info, language);
+          const { file, caption } = said;
+          const drawn = await drawExample(language, t.text, said, where);
           const id = `ex-${++n}`;
-          const { file, caption } = parseInfo(info);
           examples[id] = {
             file,
             code: t.text,
-            html: highlightResin(t.text),
+            html: language.highlight(t.text),
             dark: `${root}docs/figures/${drawn.hash}.dark.svg`,
             light: `${root}docs/figures/${drawn.hash}.light.svg`,
-            href: `${root}playground/${drawn.share}`,
+            href: `${root}${drawn.playground}`,
             caption,
           };
           t.example = id;
         } else if (!/\binvalid\b/.test(info)) {
           // A plain snippet may show a warning, but not an error, unless it is marked `invalid`
-          const errors = compile(t.text).diagnostics.filter((d) => d.severity === "error");
-          if (errors.length) throw new Error(`a snippet in ${where} does not compile (mark it \`erd invalid\` if it should not):\n\n${errors.map((d) => formatDiagnostic(d, t.text, where)).join("\n\n")}`);
+          const errors = language.compile(t.text).diagnostics.filter((d) => d.severity === "error");
+          if (errors.length) throw new Error(`a snippet in ${where} does not compile (mark it \`invalid\` if it should not):\n\n${errors.map((d) => formatDiagnostic(d, t.text, where)).join("\n\n")}`);
         }
       }
       if (t.tokens) await walk(t.tokens);
@@ -193,7 +217,8 @@ async function renderPage(page, index) {
           const alt = esc(ex.caption || `The diagram resin draws for ${ex.file}`);
           return `<div class="block glass ex"><div class="block-bar"><span>${esc(ex.file)}</span><span class="sp"></span><button type="button" class="mini-btn" data-copy="${token.example}">${ICON.copy}<span>Copy</span></button><a class="mini-btn" href="${ex.href}">${ICON.play}Open in playground</a></div><pre class="code">${ex.html}</pre><div class="block-fig"><img class="fig on-dark" src="${ex.dark}" alt="${alt}" loading="lazy"><img class="fig on-light" src="${ex.light}" alt="${alt}" loading="lazy"></div></div>\n`;
         }
-        if (/^erd\b/.test(info)) return `<div class="block glass"><pre class="code">${highlightResin(token.text)}</pre></div>\n`;
+        const language = languageOf(info);
+        if (language) return `<div class="block glass"><pre class="code">${language.highlight(token.text)}</pre></div>\n`;
         return `<div class="block glass"><pre class="code">${esc(token.text)}</pre></div>\n`;
       },
       heading(token) {
@@ -296,7 +321,7 @@ ${side}
 ${leadHtml}
 ${sections.join("\n")}
 ${pager}
-<div class="page-meta"><a href="${REPO}/edit/main/docs/guide/${page.slug}.md" target="_blank" rel="noopener">Edit this page on GitHub</a><span>Grammar v0.2</span></div>
+<div class="page-meta"><a href="${REPO}/edit/main/docs/guide/${page.slug}.md" target="_blank" rel="noopener">Edit this page on GitHub</a><span>${page.slug === "flowcharts" ? "Flowchart grammar v0.1" : "Grammar v0.2"}</span></div>
 </article>
 ${panel}
 </main>
@@ -386,38 +411,38 @@ ${card("&#916;", "Compare versions", "Tables added, removed or changed between t
   await writeFile("site/index.html", html);
 }
 
-// ---- the playground: one self-contained page ----
+// ---- the playground: a self-contained page for schemas, and one for flowcharts ----
 
 async function renderPlayground() {
-  const worker = await readFile("node_modules/elkjs/lib/elk-worker.min.js", "utf8");
+  const [worker, viewerCss, tokens, flowCss] = await Promise.all(["node_modules/elkjs/lib/elk-worker.min.js", "viewer/viewer.css", "playground/tokens.css", "playground/flow/flow.css"].map((path) => readFile(path, "utf8")));
   const analysis = await build({ entryPoints: ["playground/analysis-worker.ts"], bundle: true, format: "iife", minify: true, target: "es2022", write: false });
-  const result = await build({
-    entryPoints: ["playground/main.ts"],
-    define: { __RESIN_WORKER__: JSON.stringify(worker), __RESIN_ANALYSIS_WORKER__: JSON.stringify(analysis.outputFiles[0].text) },
-    bundle: true,
-    format: "iife",
-    minify: true,
-    target: "es2022",
-    write: false,
-    loader: { ".erd": "text" },
-    legalComments: "none",
-    banner: { js: "/*! resin playground | MIT | includes CodeMirror (MIT) and elkjs (EPL-2.0) */" },
-  });
-  const script = result.outputFiles[0].text.replace(/<\/script/gi, "<\\/script");
-  const template = await readFile("playground/index.html", "utf8");
-  if (!template.includes("<!--APP-->")) throw new Error("playground/index.html has no <!--APP--> placeholder");
-  if (!template.includes("<!--VIEWER-CSS-->")) throw new Error("playground/index.html has no <!--VIEWER-CSS--> placeholder");
+  const page = async (folder, styles) => {
+    const result = await build({
+      entryPoints: [`playground/${folder}main.ts`],
+      define: { __RESIN_WORKER__: JSON.stringify(worker), __RESIN_ANALYSIS_WORKER__: JSON.stringify(analysis.outputFiles[0].text) },
+      bundle: true,
+      format: "iife",
+      minify: true,
+      target: "es2022",
+      write: false,
+      loader: { ".erd": "text", ".flow": "text" },
+      legalComments: "none",
+      banner: { js: "/*! resin playground | MIT | includes CodeMirror (MIT) and elkjs (EPL-2.0) */" },
+    });
+    const script = result.outputFiles[0].text.replace(/<\/script/gi, "<\\/script");
+    let html = await readFile(`playground/${folder}index.html`, "utf8");
+    // The page stays self-contained: its icon is the mark as a data URL
+    const parts = { "/*TOKENS*/": tokens, ...styles, "%MARK%": MARK, "%FAVICON%": "data:image/svg+xml," + encodeURIComponent(MARK_FILE), "<!--APP-->": `<script>${script}</script>` };
+    for (const [placeholder, text] of Object.entries(parts)) {
+      if (!html.includes(placeholder)) throw new Error(`playground/${folder}index.html has no ${placeholder} placeholder`);
+      html = html.replace(placeholder, () => text);
+    }
+    await mkdir(`site/playground/${folder}`, { recursive: true });
+    await writeFile(`site/playground/${folder}index.html`, html);
+    return html.length;
+  };
   // The canvas and the details are styled by the same sheet a page embedding @jhzlo/resin/viewer imports
-  const viewerCss = await readFile("viewer/viewer.css", "utf8");
-  // The playground stays one self-contained page: its icon is the mark as a data URL
-  const html = template
-    .replace("<!--VIEWER-CSS-->", () => `<style>\n${viewerCss}</style>`)
-    .replace("<!--APP-->", () => `<script>${script}</script>`)
-    .replace("%FAVICON%", "data:image/svg+xml," + encodeURIComponent(MARK_FILE))
-    .replace("%MARK%", () => MARK);
-  await mkdir("site/playground", { recursive: true });
-  await writeFile("site/playground/index.html", html);
-  return html.length;
+  return Promise.all([page("", { "<!--VIEWER-CSS-->": `<style>\n${viewerCss}</style>` }), page("flow/", { "/*FLOW-CSS*/": flowCss })]);
 }
 
 // ---- assets ----
@@ -450,4 +475,4 @@ await writeFile("site/docs/search.json", JSON.stringify(index));
 await renderLanding();
 await renderAssets();
 const playground = await renderPlayground();
-console.log(`site/  landing, ${PAGES.length} docs pages, ${figures} figures, playground ${(playground / 1024).toFixed(0)} KB`);
+console.log(`site/  landing, ${PAGES.length} docs pages, ${figures} figures, playground ${playground.map((size) => `${(size / 1024).toFixed(0)} KB`).join(" and ")}`);

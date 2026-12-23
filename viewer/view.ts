@@ -6,6 +6,8 @@
 // not move is a tap: it is handed to the focus logic, which is why focus does not listen for clicks
 // itself (pointer capture during a drag would send those clicks to the viewport anyway).
 
+import { GRID_STEP } from "../src/svg.ts";
+
 const MIN = 0.1;
 const MAX = 4;
 /** Movement in CSS pixels before a press becomes a drag */
@@ -26,12 +28,17 @@ export class PanZoom {
   scale = 1;
   x = 0;
   y = 0;
-  private readonly viewport: HTMLElement;
+  readonly viewport: HTMLElement;
   private readonly content: HTMLElement;
   private readonly onChange: (animate: boolean) => void;
   private readonly onTap: (target: Element, x: number, y: number) => void;
   private width = 0;
   private height = 0;
+  /** Where the drawing starts, for one that is not drawn from its own top left corner */
+  private left = 0;
+  private top = 0;
+  /** Room `fit` keeps free around the drawing, for what a page floats over the canvas */
+  inset = { top: 24, right: 24, bottom: 24, left: 24 };
   private readonly pointers = new Map<number, { x: number; y: number }>();
   private pinch: { dist: number; scale: number; x: number; y: number } | null = null;
   private press: { x: number; y: number; target: Element; dragged: boolean } | null = null;
@@ -77,10 +84,17 @@ export class PanZoom {
     this.resizes.disconnect();
   }
 
-  /** The natural size of the current drawing */
-  setSize(width: number, height: number): void {
+  /** Nobody has panned or zoomed since the drawing was last fitted */
+  get fitted(): boolean {
+    return this.auto;
+  }
+
+  /** The natural size of the current drawing, and its top left corner */
+  setSize(width: number, height: number, left = 0, top = 0): void {
     this.width = width;
     this.height = height;
+    this.left = left;
+    this.top = top;
   }
 
   fit(animate = false): void {
@@ -89,9 +103,10 @@ export class PanZoom {
     // Hidden (another tab) or empty: fit as soon as there is room; the resize observer calls back
     this.auto = true;
     if (!this.width || !this.height || !vw || !vh) return;
-    this.scale = this.fitScale();
-    this.x = (vw - this.width * this.scale) / 2;
-    this.y = (vh - this.height * this.scale) / 2;
+    this.scale = this.scaleFor(this.width, this.height);
+    const { top, right, bottom, left } = this.inset;
+    this.x = left + (vw - left - right - this.width * this.scale) / 2 - this.left * this.scale;
+    this.y = top + (vh - top - bottom - this.height * this.scale) / 2 - this.top * this.scale;
     this.apply(animate);
   }
 
@@ -118,14 +133,16 @@ export class PanZoom {
     this.apply(animate);
   }
 
-  /** Large drawings can need less than ten percent; later zooms must not jump back to that limit */
-  private fitScale(): number {
-    if (!this.width || !this.height) return MIN;
-    return Math.min(Math.max(1, this.viewport.clientWidth - 48) / this.width, Math.max(1, this.viewport.clientHeight - 48) / this.height, 1.25);
+  /** The scale at which a drawing of this size fits */
+  scaleFor(width: number, height: number): number {
+    if (!width || !height) return MIN;
+    const { top, right, bottom, left } = this.inset;
+    return Math.min(Math.max(1, this.viewport.clientWidth - left - right) / width, Math.max(1, this.viewport.clientHeight - top - bottom) / height, 1.25);
   }
 
+  /** Large drawings can need less than ten percent; later zooms must not jump back to that limit */
   private clamp(scale: number): number {
-    return Math.min(MAX, Math.max(Math.min(MIN, this.fitScale()), scale));
+    return Math.min(MAX, Math.max(Math.min(MIN, this.scaleFor(this.width, this.height)), scale));
   }
 
   private apply(animate = false): void {
@@ -229,6 +246,19 @@ export class PanZoom {
       y: ((a.y + b.y) / 2 - this.y) / this.scale,
     };
   }
+}
+
+/** The dot grid under a drawing, where the SVG's own pattern would put it: a dot at the drawing's
+ *  origin and every GRID_STEP units after it. A view zoomed far out keeps every fifth dot, so the
+ *  grid stays a grid instead of a haze. An animated move runs the same curve as the drawing */
+export function placeGrid(view: PanZoom, animate: boolean): void {
+  const step = GRID_STEP * view.scale;
+  const size = step < 10 ? step * 5 : step;
+  const style = view.viewport.style;
+  style.setProperty("--rz-grid-ms", animate ? `${MOVE_MS}ms` : "0ms");
+  style.setProperty("--rz-grid-size", `${size}px`);
+  style.setProperty("--rz-grid-x", `${view.x - size / 2}px`);
+  style.setProperty("--rz-grid-y", `${view.y - size / 2}px`);
 }
 
 /** Buttons and other controls floating over the canvas handle their own events */
