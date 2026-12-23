@@ -185,6 +185,24 @@ each other, or one at a time.
 + pay   -> done  "the same day"
 ```
 
+## Agent skills
+
+Two skills let a coding agent answer "draw an ERD of these tables" or "show this process as a
+flowchart, as is and to be" with a playground link that opens the finished diagram. Install them for
+Claude Code, Codex, Cursor and others:
+
+```bash
+npx skills add JHZLO/resin
+```
+
+or in Claude Code as a plugin:
+
+```text
+/plugin install resin --marketplace JHZLO/resin
+```
+
+They live in [skills/](skills). See [Agent skills](https://jhzlo.github.io/resin/docs/agent-skills/).
+
 ## Stability
 
 From 1.0.0 the grammar, the model and the viewer's API follow semantic versioning: breaking changes

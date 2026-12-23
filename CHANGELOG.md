@@ -14,6 +14,7 @@ the grammar; the parser then points old syntax at its new form.
 - The command line reads `.flow` files: SVG with `--look`, `--down` and `--view`, `--model`, `--ast`, `--markdown` for the changes, and `--lint` with four rules of their own. `resin diff` compares two of them.
 - `@jhzlo/resin/flow` for code: `compileFlow`, `lintFlow`, `diffFlow` and `toFlowSvg`.
 - A flowchart page in the playground, at `/playground/flow/`, where the text and a board you draw on are one document. It marks what you edit when you plan a change.
+- Two agent skills, `resin-erd` and `resin-flow`, with which a coding agent answers a request for a diagram with a playground link: `npx skills add JHZLO/resin`. See [Agent skills](https://jhzlo.github.io/resin/docs/agent-skills/).
 
 ## [1.0.11] - 2026-12-15
 
