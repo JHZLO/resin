@@ -202,7 +202,9 @@ or in Claude Code as a plugin:
 /plugin install resin --marketplace JHZLO/resin
 ```
 
-They live in [skills/](skills). See [Agent skills](https://jhzlo.github.io/resin/docs/agent-skills/).
+They live in [skills/](skills). For an AI chat without skills there is a prompt to paste,
+[llms.txt](https://jhzlo.github.io/resin/llms.txt). See
+[Agent skills](https://jhzlo.github.io/resin/docs/agent-skills/).
 
 ## Stability
 

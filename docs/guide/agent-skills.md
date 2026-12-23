@@ -47,6 +47,16 @@ For a change you get one diagram with both versions in it and what differs marke
 
 Before it answers, the agent checks the document with resin. When resin finds an error, there is no link until it is fixed.
 
+## In a chat without skills
+
+An AI chat that cannot install skills can still write resin once it has read about it. Copy the prompt in `llms.txt` into the chat, say what to draw, and paste the answer into a new document in the [playground](https://jhzlo.github.io/resin/playground/), or on [the page for flowcharts](https://jhzlo.github.io/resin/playground/flow/):
+
+```text file=llms.txt
+https://jhzlo.github.io/resin/llms.txt
+```
+
+A chat that opens web pages needs only the address, <https://jhzlo.github.io/resin/llms.txt>. The chat does not check what it writes. The playground does, and shows any problem under the editor: paste the message back into the chat to have it fixed.
+
 ## What a link holds
 
 A link holds the whole document, packed into the part of the address after the `#`. A browser does not send that part to the server, and the playground keeps documents in your browser only. Anyone you give the link to can read what is in it, though, so treat the link to an internal schema like the schema itself.

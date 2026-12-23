@@ -6,6 +6,10 @@ the grammar; the parser then points old syntax at its new form.
 
 ## [Unreleased]
 
+### Added
+
+- A prompt that teaches an AI chat without skills to write resin, at [llms.txt](https://jhzlo.github.io/resin/llms.txt), with buttons on the site to copy it. See [In a chat without skills](https://jhzlo.github.io/resin/docs/agent-skills/#in-a-chat-without-skills).
+
 ### Changed
 
 - The menu of the flowchart page shows every flowchart of the browser as a card with a small drawing of it. A card is renamed, duplicated and deleted in its place, also the one that is open, and a deleted one comes back with Undo.
