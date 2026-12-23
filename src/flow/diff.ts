@@ -18,7 +18,8 @@ function shapeDetails(a: FlowShape, b: FlowShape): string[] {
 function linkDetails(a: FlowLink, b: FlowLink): string[] {
   const out: string[] = [];
   if (a.async !== b.async) out.push(b.async ? "now does not wait" : "now waits");
-  if (a.label !== b.label) out.push(!a.label ? `label ${b.label} added` : !b.label ? `label ${a.label} removed` : `label ${a.label} → ${b.label}`);
+  for (const what of ["outcome", "label"] as const)
+    if (a[what] !== b[what]) out.push(!a[what] ? `${what} ${b[what]} added` : !b[what] ? `${what} ${a[what]} removed` : `${what} ${a[what]} → ${b[what]}`);
   return out;
 }
 
@@ -89,7 +90,7 @@ export function diffFlowMarkdown(model: FlowModel): string {
   const line = (what: string, { kind, details }: Change) => `- ${sign[kind]} ${what} ${kind}${details.length ? `: ${details.join("; ")}` : ""}\n`;
   const lines = [
     ...model.shapes.flatMap((s) => (s.change ? [line(`${s.kind} \`${s.name}\``, s.change.kind === "changed" || s.label === s.name ? s.change : { ...s.change, details: [s.label] })] : [])),
-    ...model.connections.flatMap((c) => (c.change ? [line(`connection \`${c.from} ${c.async ? "~>" : "->"} ${c.to}\``, c.change.kind === "changed" || !c.label ? c.change : { ...c.change, details: [c.label] })] : [])),
+    ...model.connections.flatMap((c) => (c.change ? [line(`connection \`${c.from} ${c.async ? "~>" : "->"} ${c.to}\``, c.change.kind === "changed" ? c.change : { ...c.change, details: [c.outcome, c.label].filter((said) => said !== null) })] : [])),
   ];
   return lines.join("") || "No changes to the flow.\n";
 }

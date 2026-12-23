@@ -96,6 +96,14 @@ describe("diffFlow", () => {
   });
 });
 
+describe("what an answer means", () => {
+  it("is a change like any other", () => {
+    const m = model('choice a\nstep b\nstep c\nstep d\n- a -> b pass "yes"\n+ a -> b fail "yes"\n- a -> c\n+ a -> c pass\na -> d fail "no"');
+    expect(m.connections.map((c) => [c.to, c.outcome, c.change?.details ?? null])).toEqual([["b", "fail", ["outcome pass → fail"]], ["c", "pass", ["outcome pass added"]], ["d", "fail", null]]);
+    expect(flowVersion(m, "as-is").connections.map((c) => c.outcome)).toEqual(["pass", null, "fail"]);
+  });
+});
+
 describe("diffFlowMarkdown", () => {
   it("lists the shapes and then the connections", () => {
     expect(diffFlowMarkdown(model(FAX))).toBe(`- - step \`print\` removed: Print it
@@ -108,6 +116,7 @@ describe("diffFlowMarkdown", () => {
 - ~ connection \`pick ~> out\` changed: now does not wait; label van → van or bike
 - + connection \`send ~> log\` added
 `);
+    expect(diffFlowMarkdown(model('choice a\nstep b\n+ a -> b fail "no"'))).toBe("- + connection `a -> b` added: fail; no\n");
     expect(diffFlowMarkdown(model("step a"))).toBe("No changes to the flow.\n");
   });
 });

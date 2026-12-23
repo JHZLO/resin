@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { type TextChange, addShape, changesBetween, clearLayout, connect, keepVersion, moveToService, nameFrom, place, reconnect, remove, renameService, renameShape, restore, setAsync, setConnectionLabel, setKind, setLabel } from "./edit.ts";
-import { type FlowModel, NODE_KINDS, compileFlow, flowVersion } from "./index.ts";
+import { type TextChange, addShape, changesBetween, clearLayout, connect, keepVersion, moveToService, nameFrom, place, reconnect, remove, renameService, renameShape, restore, setAsync, setConnectionLabel, setKind, setLabel, setOutcome } from "./edit.ts";
+import { type FlowModel, NODE_KINDS, OUTCOMES, compileFlow, flowVersion } from "./index.ts";
 
 const flow = `%% A small shop
 
@@ -80,6 +80,19 @@ describe("changing", () => {
     expect(reconnect(flow, 0, "to", "ship")).toContain("cart -> ship\n");
   });
 
+  it("says what an answer means, in the column of what the other ones say", () => {
+    const passed = setOutcome(flow, 1, "pass");
+    expect(passed).toBe(flow.replace('"paid"', 'pass "paid"'));
+    expect(setOutcome(passed, 1, "fail")).toContain('pay  -> ship  fail "paid"\n');
+    expect(setOutcome(passed, 1, null)).toBe(flow);
+    const bare = setOutcome(flow, 0, "fail");
+    expect(bare).toContain("cart -> pay   fail\n");
+    expect(setOutcome(bare, 0, null)).toBe(flow);
+    expect(setConnectionLabel(bare, 0, "no")).toContain('cart -> pay   fail "no"\n');
+    expect(setConnectionLabel(passed, 1, "")).toContain("pay  -> ship  pass\n");
+    expect(connect(passed, { from: "pay", to: "cart", label: "again" })).toContain('pay  -> cart  "again"\n');
+  });
+
   it("renames a shape everywhere, and not to a name that is taken", () => {
     const placed = `${flow}\nlayout {\n  pay   1,2\n}\n`;
     const source = renameShape(placed, "pay", "charge");
@@ -93,6 +106,12 @@ describe("changing", () => {
   it("keeps a name apart from the word it stood against in backticks", () => {
     expect(renameShape('end`step 1` "x"\nservice`s 1`{\n}\n', "step 1", "brand_new")).toBe('end brand_new "x"\nservice`s 1`{\n}\n');
     expect(renameService('service`s 1`{\n  step a\n}\n', "s 1", "shop")).toBe("service shop{\n  step a\n}\n");
+  });
+
+  it("keeps it apart from the word that stands against it", () => {
+    const source = "start a\nstep `b c`\nend end\n\na -> `b c`pass \"yes\"\n";
+    expect(reconnect(source, 0, "to", "end")).toContain('a -> end pass "yes"\n');
+    expect(renameShape(source, "b c", "mail")).toContain('a -> mail pass "yes"\n');
   });
 
   it("renames a service on its own line, and leaves a shape of that name alone", () => {
@@ -212,6 +231,7 @@ describe("an edit of what is to be", () => {
     expect(setConnectionLabel(flow, 0, "go", true)).toContain('- cart -> pay\n+ cart -> pay   "go"\npay  -> ship');
     expect(setAsync(flow, 1, true, true)).toContain('- pay  -> ship  "paid"\n+ pay  ~> ship  "paid"\n');
     expect(reconnect(flow, 0, "to", "ship", true)).toContain("- cart -> pay\n+ cart -> ship\n");
+    expect(setOutcome(flow, 1, "fail", true)).toContain('- pay  -> ship  "paid"\n+ pay  -> ship  fail "paid"\n');
   });
 
   it("changes a line that is marked already in its place", () => {
@@ -228,6 +248,7 @@ describe("an edit of what is to be", () => {
       [(s: string) => setLabel(s, "ship", "Send", true), (s: string) => setLabel(s, "ship", "Ship it", true)],
       [(s: string) => setKind(s, "cart", "end", true), (s: string) => setKind(s, "cart", "start", true)],
       [(s: string) => setAsync(s, 0, true, true), (s: string) => setAsync(s, 1, false, true)],
+      [(s: string) => setOutcome(s, 1, "pass", true), (s: string) => setOutcome(s, 2, null, true)],
       [(s: string) => reconnect(s, 1, "from", "cart", true), (s: string) => reconnect(s, 2, "from", "pay", true)],
       [(s: string) => moveToService(s, ["cart"], null, true), (s: string) => moveToService(s, ["cart"], "shop", true)],
       [(s: string) => remove(s, { connections: [1] }, true), (s: string) => connect(s, { from: "pay", to: "ship", label: "paid" }, true)],
@@ -314,7 +335,7 @@ describe("any edits in a row", () => {
   /** What a flow says, however it is written: without places, and without the order of its lines */
   const says = ({ shapes, connections }: FlowModel) => [
     shapes.map((s) => [s.name, s.kind, s.label, s.service].join("|")).sort(),
-    connections.map((c) => [c.from, c.async, c.to, c.label].join("|")).sort(),
+    connections.map((c) => [c.from, c.async, c.to, c.outcome, c.label].join("|")).sort(),
   ];
   const model = (source: string): FlowModel => {
     const { model, diagnostics } = compileFlow(source);
@@ -342,6 +363,7 @@ describe("any edits in a row", () => {
         const service = pick(["shop", "depot", null]);
         const home = toBe.shapes.find((s) => s.name === name)!.service;
         const waits = pick([true, false]);
+        const outcome = pick([...OUTCOMES, null]);
         const edit = pick<(s: string, index: number, tracked: boolean) => string>([
           (s, _, t) => setLabel(s, name, said, t),
           (s, _, t) => setKind(s, name, kind, t),
@@ -350,6 +372,7 @@ describe("any edits in a row", () => {
           (s, i, t) => remove(s, { connections: [i] }, t),
           (s, i, t) => setConnectionLabel(s, i, said, t),
           (s, i, t) => setAsync(s, i, waits, t),
+          (s, i, t) => setOutcome(s, i, outcome, t),
           (s, i, t) => reconnect(s, i, "to", other, t),
           (s, _, t) => connect(s, { from: name, to: other, label: said || null }, t),
           (s, _, t) => connect(addShape(s, kind, { name: `new${i}`, service: home, tracked: t }).source, { from: name, to: `new${i}` }, t),

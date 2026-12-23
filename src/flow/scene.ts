@@ -4,7 +4,7 @@
 
 import type { ChangeKind } from "../diff.ts";
 import { sansW } from "../svg.ts";
-import type { FlowVersion, NodeKind } from "./ast.ts";
+import type { FlowVersion, NodeKind, Outcome } from "./ast.ts";
 import { flowVersion } from "./diff.ts";
 import { AREA, type Direction, type FlowBox, LABEL_HALF, LABEL_PAD, STEP, labelWidth, saidBefore, sizeOf } from "./geometry.ts";
 import type { FlowModel, FlowPoint } from "./model.ts";
@@ -28,6 +28,9 @@ interface Marked {
   gone: boolean;
 }
 
+/** What a color stands for */
+export type Hue = ChangeKind | Outcome;
+
 export interface SceneShape extends FlowBox, Marked {
   kind: NodeKind;
   service: string | null;
@@ -39,6 +42,9 @@ export interface SceneLine extends Marked {
   from: string;
   to: string;
   async: boolean;
+  /** What the line is colored by. In a drawing that marks what differs, only that */
+  hue: Hue | null;
+  outcome: Outcome | null;
   label: string | null;
   /** What it said before, when that is shown in front of what it says */
   was: string | null;
@@ -97,7 +103,7 @@ function bothScene(model: FlowModel, at: ReadonlyMap<string, FlowPoint>, directi
   const [asIs, toBe] = (["as-is", "to-be"] as const).map((version) => {
     const scene = flowScene(flowVersion(model, version, true), at, direction);
     // Each version is drawn as it is: nothing in it is gone
-    return { ...scene, shapes: scene.shapes.map((s) => ({ ...s, gone: false })), lines: scene.lines.map((l) => ({ ...l, gone: false })) };
+    return { ...scene, shapes: scene.shapes.map((s) => ({ ...s, gone: false })), lines: scene.lines.map((l) => ({ ...l, hue: l.change, gone: false })) };
   });
   const all = new Bounds();
   for (const { shapes, bounds: b } of [asIs, toBe]) if (shapes.length) all.rect(b.x + b.w / 2, b.y + b.h / 2, b.w, b.h);
@@ -139,7 +145,8 @@ export function flowScene(model: FlowModel, at: ReadonlyMap<string, FlowPoint>, 
   const links = model.connections.map((c) => ({ from: index.get(c.from)!, to: index.get(c.to)! }));
   const keys = lineKeys(model.connections);
   const routes = routeLinks(shapes.map(boxOf), links, around(areas, shapes), direction === "down", keys.map((key) => kept?.get(key)));
-  const lines: SceneLine[] = model.connections.map((c, i) => ({ key: keys[i], from: c.from, to: c.to, async: c.async, label: c.label, was: saidBefore(c), ...marked(c), points: routes[i], at: { x: 0, y: 0, horizontal: true } }));
+  const plain = ![...model.shapes, ...model.connections].some((x) => x.change);
+  const lines: SceneLine[] = model.connections.map((c, i) => ({ key: keys[i], from: c.from, to: c.to, async: c.async, hue: c.change?.kind ?? (plain ? c.outcome : null), outcome: c.outcome, label: c.label, was: saidBefore(c), ...marked(c), points: routes[i], at: { x: 0, y: 0, horizontal: true } }));
   const placed: { x: number; y: number; w: number; h: number }[] = [];
   for (const line of lines) {
     line.at = labelSpot(line, lines, shapes, areas, placed);

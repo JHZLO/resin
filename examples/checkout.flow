@@ -20,8 +20,8 @@ service orders {
 cart     -> place
 place    -> charge
 charge   -> accepted
-accepted -> confirm  "yes"
-accepted -> retry    "no"
+accepted -> confirm  pass "yes"
+accepted -> retry    fail "no"
 retry    -> charge
 confirm  -> book
 confirm  ~> thanks   "order confirmed"

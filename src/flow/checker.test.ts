@@ -108,13 +108,13 @@ describe("compileFlow", () => {
   });
 
   it("resolves what shapes and arrows say, their service and their place", () => {
-    const { model } = compileFlow('service s "Does it" {\n  step a "Do it"\n  step b ""\n}\na ~> b ""\nlayout {\n  b -12,24\n}');
+    const { model } = compileFlow('service s "Does it" {\n  step a "Do it"\n  step b ""\n}\na ~> b fail ""\nlayout {\n  b -12,24\n}');
     expect(model).toEqual({
       shapes: [
         { name: "a", kind: "step", label: "Do it", service: "s", at: null },
         { name: "b", kind: "step", label: "b", service: "s", at: { x: -12, y: 24 } },
       ],
-      connections: [{ from: "a", to: "b", async: true, label: null, index: 0 }],
+      connections: [{ from: "a", to: "b", async: true, outcome: "fail", label: null, index: 0 }],
       services: [{ name: "s", description: "Does it" }],
       placed: true,
     });
@@ -143,6 +143,7 @@ describe("lintFlow", () => {
       ["choice-label", "8:1+9", "a way out of `b` does not say which answer it is"],
     ]);
     expect(lintFlow(parseFlow(source).doc)[0].hint).toBe('add the answer: `b -> d "no"`');
+    expect(lintFlow(parseFlow(source.replace("b ~> d", "b ~> d fail")).doc)[1].hint).toBe('add the answer: `b ~> d fail "no"`');
   });
 
   it("no-way-in: a shape nothing leads to, other than a start", () => {

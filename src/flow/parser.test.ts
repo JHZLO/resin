@@ -11,6 +11,7 @@ const wrong = (source: string) => parseFlow(source).diagnostics.map((d) => [`${d
 
 const KINDS = "a shape is `start`, `step`, `choice`, `store` or `end`";
 const LINES = "a line is a shape, a connection, a `service` or the `layout`";
+const AFTER = "a connection ends with `pass` or `fail`, a string, or both in that order";
 const POSITION = "write `name x,y`, the middle of the shape";
 
 describe("parseFlow", () => {
@@ -42,6 +43,20 @@ describe("parseFlow", () => {
     expect(connections[0].span).toEqual({ line: 1, col: 1, len: 6 });
     expect(connections[1].arrow).toEqual({ line: 2, col: 4, len: 2 });
     expect(connections[1].span).toEqual({ line: 2, col: 1, len: 15 });
+  });
+
+  it("reads what an answer means, in front of what it says", () => {
+    const { connections } = doc('a -> b pass "yes"\na -> c  fail\na -> pass\nfail -> pass fail "pass"\n`pass` -> `fail`');
+    expect(connections.map((c) => [c.from.text, c.to.text, c.outcome?.value ?? null, c.label?.text ?? null])).toEqual([
+      ["a", "b", "pass", "yes"],
+      ["a", "c", "fail", null],
+      ["a", "pass", null, null],
+      ["fail", "pass", "fail", "pass"],
+      ["pass", "fail", null, null],
+    ]);
+    expect(connections[0].outcome!.span).toEqual({ line: 1, col: 8, len: 4 });
+    expect(connections[0].span).toEqual({ line: 1, col: 1, len: 17 });
+    expect(connections[1].span).toEqual({ line: 2, col: 1, len: 12 });
   });
 
   it("gives the shapes of a service their service, and keeps document order", () => {
@@ -111,7 +126,11 @@ describe("a statement that is not finished, or goes on", () => {
     ["step pay now", "1:10+3", "unexpected `now`", "one statement per line"],
     ["step a -> b", "1:8+2", "unexpected `->`", "one statement per line"],
     ["a ->\n", "1:5+1", "expected the shape the connection leads to, found end of line", null],
-    ["a -> b yes", "1:8+3", "unexpected `yes`", "one statement per line"],
+    ["a -> b yes", "1:8+3", "unexpected `yes`", AFTER],
+    ['a -> b "yes" pass', "1:14+4", "unexpected `pass`", AFTER],
+    ["a -> b pass fail", "1:13+4", "unexpected `fail`", AFTER],
+    ["a -> b `pass`", "1:8+6", "unexpected `pass`", AFTER],
+    ["step a pass", "1:8+4", "unexpected `pass`", "one statement per line"],
     ["a -> b ~> c", "1:8+2", "a connection joins two shapes", "write the next one on its own line: `b -> ...`"],
     ["service {\n}", "1:9+1", "expected a service name, found `{`", null],
     ["service s x {\n}", "1:11+1", "expected `{`, found `x`", null],

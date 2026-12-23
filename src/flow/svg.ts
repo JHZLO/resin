@@ -7,7 +7,7 @@ import { CARD_RADIUS, type ElkLike, GRID_STEP, type Ink, SANS, STANDALONE_STYLE,
 import type { NodeKind } from "./ast.ts";
 import { type Direction, FONT, LABEL_GAP, LABEL_HALF, LABEL_PAD, LINE, labelWidth, layoutFlow } from "./geometry.ts";
 import type { FlowModel, FlowPoint } from "./model.ts";
-import { type FlowScene, type FlowView, HEAD, type SceneArea, type SceneLine, type SceneShape, ownName, viewScene } from "./scene.ts";
+import { type FlowScene, type FlowView, HEAD, type Hue, type SceneArea, type SceneLine, type SceneShape, ownName, viewScene } from "./scene.ts";
 
 /** How the corners of a connector are rounded */
 const BENDS = 8;
@@ -31,8 +31,8 @@ export interface FlowInk {
   edge: Ink;
   /** The board, painted behind a label so its dots do not run through it; null when it is unknown */
   board: Ink | null;
-  /** What differs between two versions, and the sign in its badge */
-  change: Record<ChangeKind, Ink>;
+  /** What differs between two versions and what an answer means, and the sign in a badge */
+  hues: Record<Hue, Ink>;
   onChange: Ink;
 }
 
@@ -71,14 +71,14 @@ const SIGN: Record<ChangeKind, string> = { added: "M-3.5 0H3.5M0 -3.5V3.5", remo
 
 function badge(s: Pick<SceneShape, "kind" | "w" | "h">, change: ChangeKind, ink: FlowInk): string {
   const { x, y } = badgeSpot(s.kind, s.w, s.h);
-  return `<g class="fl-badge" transform="translate(${x} ${y})"><circle r="8" ${fill(ink.change[change])}${ink.board ? ` ${stroke(ink.board)} stroke-width="2"` : ""}/><path d="${SIGN[change]}" fill="none" ${stroke(ink.onChange)} stroke-width="1.7" stroke-linecap="round"/></g>`;
+  return `<g class="fl-badge" transform="translate(${x} ${y})"><circle r="8" ${fill(ink.hues[change])}${ink.board ? ` ${stroke(ink.board)} stroke-width="2"` : ""}/><path d="${SIGN[change]}" fill="none" ${stroke(ink.onChange)} stroke-width="1.7" stroke-linecap="round"/></g>`;
 }
 
 /** What is inside a shape's group: its outline and what it says, around its own middle */
 export function shapeMarkup(s: Pick<SceneShape, "kind" | "w" | "h" | "lines" | "was" | "change" | "gone">, ink: FlowInk): string {
   const d = outline(s.kind, s.w, s.h);
   const solid = s.kind === "start";
-  const rim = s.change ? `${stroke(ink.change[s.change])} stroke-width="1.8"` : solid ? "" : s.kind === "end" ? `${stroke(ink.text)} stroke-width="1.8"` : `${stroke(ink.rim)} stroke-width="1.2"`;
+  const rim = s.change ? `${stroke(ink.hues[s.change])} stroke-width="1.8"` : solid ? "" : s.kind === "end" ? `${stroke(ink.text)} stroke-width="1.8"` : `${stroke(ink.rim)} stroke-width="1.2"`;
   const lid = s.kind === "store" ? `<path d="M${-s.w / 2} ${f(-s.h / 2 + LID)}A${s.w / 2} ${LID} 0 0 0 ${s.w / 2} ${f(-s.h / 2 + LID)}" fill="none" ${rim}/>` : "";
   // The text of a store stands in the middle of its side, under the lid
   const top = (s.kind === "store" ? LID : 0) - ((s.was.length + s.lines.length - 1) * LINE) / 2 + FONT * 0.35;
@@ -142,20 +142,26 @@ export function strokes(points: readonly FlowPoint[], w: number, at: SceneLine["
 
 export const DASH = "5 4";
 
-/** What a connector says, after what it said before */
-export function labelMarkup({ label, was, gone }: Pick<SceneLine, "label" | "was" | "gone">): string {
-  const before = was ? `<tspan ${STRUCK}>${esc(was)}</tspan>` : "";
+/** What a connector says, after what it said before. The color of an answer is that of the new one only */
+export function labelMarkup(l: Pick<SceneLine, "label" | "was" | "gone" | "change" | "outcome">, ink: FlowInk): string {
+  const { label, was, gone } = l;
+  const before = was ? `<tspan ${STRUCK}${saidHue(l) ? ` ${fill(ink.muted)}` : ""}>${esc(was)}</tspan>` : "";
   if (!label) return before;
   return was || gone ? `${before}<tspan${was ? ` dx="${LABEL_GAP}"` : ""}${gone ? ` ${STRUCK}` : ""}>${esc(label)}</tspan>` : esc(label);
 }
 
+/** What the text of a connector is colored by, also in a drawing whose lines show what differs. On a line
+ *  that is added or removed the same two colors would say two things */
+export const saidHue = (l: Pick<SceneLine, "change" | "outcome">): Hue | null => (l.change === "added" || l.change === "removed" ? null : l.outcome);
+
 /** What is inside a connector's group */
-export function lineMarkup(l: Pick<SceneLine, "points" | "label" | "was" | "at" | "async" | "change" | "gone">, ink: FlowInk): string {
+export function lineMarkup(l: Pick<SceneLine, "points" | "label" | "was" | "at" | "async" | "hue" | "outcome" | "change" | "gone">, ink: FlowInk): string {
   const end = l.points[l.points.length - 1];
   const w = labelWidth(l);
-  const color = l.change ? ink.change[l.change] : ink.line;
+  const color = l.hue ? ink.hues[l.hue] : ink.line;
+  const said = saidHue(l);
   const d = strokes(l.points, w, l.at).map(linePath).join("");
-  const label = w ? `<text class="fl-label" x="${f(l.at.x)}" y="${f(l.at.y + 4)}" text-anchor="middle" font-size="12" ${fill(ink.muted)}${ink.board ? ` ${stroke(ink.board)} stroke-width="4" stroke-linejoin="round" paint-order="stroke"` : ""}>${labelMarkup(l)}</text>` : "";
+  const label = w ? `<text class="fl-label" x="${f(l.at.x)}" y="${f(l.at.y + 4)}" text-anchor="middle" font-size="12" ${fill(said ? ink.hues[said] : ink.muted)}${ink.board ? ` ${stroke(ink.board)} stroke-width="4" stroke-linejoin="round" paint-order="stroke"` : ""}>${labelMarkup(l, ink)}</text>` : "";
   return `<path class="fl-stroke" d="${d}" fill="none" ${stroke(color)} stroke-width="1.5"${l.gone ? ` ${FADED}` : ""}${l.async ? ` stroke-dasharray="${DASH}"` : ""}/><path class="fl-head" d="${headPath(end, ...arrival(l.points))}" ${fill(color)} ${stroke(color)} stroke-width="1" stroke-linejoin="round"${l.gone ? ` ${FADED}` : ""}/>${label}`;
 }
 
@@ -168,9 +174,9 @@ export function areaMarkup(a: Pick<SceneArea, "name" | "description" | "w" | "h"
 /** What stands over a version in `both` */
 export const titleMarkup = (title: FlowScene["titles"][number], ink: FlowInk): string => `<text class="fl-title" x="${title.x}" y="${title.y}" font-size="15" font-weight="600" ${fill(ink.text)}>${esc(title.text)}</text>`;
 
-/** The connectors in the order they are painted: what is gone under what stays, and what differs over both */
+/** The connectors in the order they are painted: what is gone under what stays, and what has a color over both */
 export function painted(lines: readonly SceneLine[]): SceneLine[] {
-  const level = (l: SceneLine): number => (l.gone ? 0 : l.change ? 2 : 1);
+  const level = (l: SceneLine): number => (l.gone ? 0 : l.change ? 3 : l.hue ? 2 : 1);
   return [...lines].sort((a, b) => level(a) - level(b));
 }
 
@@ -240,8 +246,8 @@ function flowInk(look: SvgLook): FlowInk {
   const stage = stageOf(look);
   const { text, muted, line } = inkOf(look);
   const area = areaInk(look);
-  const hues = diffInk(look);
-  const change: FlowInk["change"] = { added: [hues.added, 1], removed: [hues.removed, 1], changed: [hues.changed, 1] };
-  if (stage) return { text, muted, line, change, onChange: [stage.base, 1], ...area, panel: [stage.panel, 1], rim: stage.rim, solid: text, onSolid: [stage.base, 1], board: [stage.base, 1] };
-  return { text, muted, line, change, onChange: ["#FFFFFF", 1], ...area, panel: [text[0], 0.03], rim: [text[0], 0.32], solid: [text[0], 0.16], onSolid: text, board: null };
+  const { added, removed, changed } = diffInk(look);
+  const hues: FlowInk["hues"] = { added: [added, 1], removed: [removed, 1], changed: [changed, 1], pass: [added, 1], fail: [removed, 1] };
+  if (stage) return { text, muted, line, hues, onChange: [stage.base, 1], ...area, panel: [stage.panel, 1], rim: stage.rim, solid: text, onSolid: [stage.base, 1], board: [stage.base, 1] };
+  return { text, muted, line, hues, onChange: ["#FFFFFF", 1], ...area, panel: [text[0], 0.03], rim: [text[0], 0.32], solid: [text[0], 0.16], onSolid: text, board: null };
 }

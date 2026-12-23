@@ -26,8 +26,9 @@ a string is on one line with `\"` and `\\` as escapes, and a statement ends at t
 
 Numbers appear in `layout` only. There they may be negative: `-` directly followed by a digit.
 
-Keywords are contextual: `service`, `layout`, `start`, `step`, `choice`, `store`, `end`. A shape may be
-called `start` (`step start`), and `start -> pay` is a connection.
+Keywords are contextual: `service`, `layout`, `start`, `step`, `choice`, `store`, `end`, and after the
+second shape of a connection `pass` and `fail`. A shape may be called `start` (`step start`), and
+`start -> pay` is a connection.
 
 ## 3. Grammar
 
@@ -36,7 +37,8 @@ document   = { NEWLINE | service | shape | connection | layout }
 service    = "service" name [ STRING ] "{" { NEWLINE | shape } "}"
 shape      = [ mark ] kind name [ STRING ]
 kind       = "start" | "step" | "choice" | "store" | "end"
-connection = [ mark ] name ( "->" | "~>" ) name [ STRING ]
+connection = [ mark ] name ( "->" | "~>" ) name [ outcome ] [ STRING ]
+outcome    = "pass" | "fail"
 mark       = "-" | "+"
 layout     = "layout" "{" { NEWLINE | position } "}"
 position   = name NUMBER "," NUMBER
@@ -64,6 +66,11 @@ message, an event, a job. It is drawn dashed.
 The string is what the arrow says: the answer that leads this way out of a `choice`, or what is passed
 on. Both ends must be shapes of the document. Two shapes may be connected more than once, as long as
 the connections differ in arrow or string. A shape may be connected to itself.
+
+`pass` and `fail` in front of the string say what the answer means for the flow: `pass`, it goes on as
+it should; `fail`, it does not. They are written, never taken from the string, because `yes` is good
+news after "Payment accepted?" and bad news after "Anything missing?". Any connection may have one: a
+step can fail as well as an answer. An outcome is not an answer, so it does not stand in for the string.
 
 Connections are written outside services, because most of what matters in them crosses a border.
 
@@ -155,6 +162,10 @@ that shape, and those that have to make way for it.
 
 What a connector says stands in the line: the line is cut for it, not painted over, so the drawing
 works on any background.
+
+A `pass` connector is green, a `fail` one red, and so is what they say. A drawing that marks what differs
+between two versions needs these colors for the lines. There an outcome colors only what the connector
+says, on connectors that are in both versions.
 
 In `changes` a shape that is added is green with a `+` badge, one that is removed red, faded and struck
 through with a `-` badge, one that changes amber with a `~` badge, what it said struck through above

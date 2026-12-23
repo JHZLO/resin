@@ -2,7 +2,7 @@
 // document is written; the model keeps what it says.
 
 import type { Change } from "../diff.ts";
-import type { FlowDocument, NodeKind } from "./ast.ts";
+import type { FlowDocument, NodeKind, Outcome } from "./ast.ts";
 import { diffFlow } from "./diff.ts";
 import { hasMarks, versionOf } from "./versions.ts";
 
@@ -36,6 +36,7 @@ export interface FlowLink {
   from: string;
   to: string;
   async: boolean;
+  outcome: Outcome | null;
   label: string | null;
   /** Which connection of its document it is, from 0 */
   index: number;
@@ -64,7 +65,7 @@ function lowerOne(doc: FlowDocument, index: ReadonlyMap<FlowDocument["connection
       service: n.service?.text ?? null,
       at: at.get(n.name.text) ?? null,
     })),
-    connections: doc.connections.map((c) => ({ from: c.from.text, to: c.to.text, async: c.async, label: c.label?.text || null, index: index.get(c)! })),
+    connections: doc.connections.map((c) => ({ from: c.from.text, to: c.to.text, async: c.async, outcome: c.outcome?.value ?? null, label: c.label?.text || null, index: index.get(c)! })),
     services: doc.services.map((s) => ({ name: s.name.text, description: s.description })),
     placed: doc.layout !== null,
   };

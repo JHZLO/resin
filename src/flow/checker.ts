@@ -105,7 +105,7 @@ function lintOne(doc: FlowDocument): Diagnostic[] {
     if (n.kind === "choice") {
       if (exits.length < 2) out.push(finding("choice-exits", `choice ${code(name)} has ${exits.length === 1 ? "only one way out" : "no way out"}`, n.name.span, "connect it to a shape for every answer"));
       const answer = exits.some((c) => c.label?.text === "yes") ? "no" : "yes";
-      if (exits.length > 1) for (const c of exits) if (!c.label?.text) out.push(finding("choice-label", `a way out of ${code(name)} does not say which answer it is`, c.span, `add the answer: \`${c.from.text} -> ${c.to.text} "${answer}"\``));
+      if (exits.length > 1) for (const c of exits) if (!c.label?.text) out.push(finding("choice-label", `a way out of ${code(name)} does not say which answer it is`, c.span, `add the answer: \`${c.from.text} ${c.async ? "~>" : "->"} ${c.to.text} ${c.outcome ? `${c.outcome.value} ` : ""}"${answer}"\``));
     }
     if (n.kind !== "start" && !entered) out.push(finding("no-way-in", `nothing leads to ${code(name)}`, n.name.span, "connect a shape to it, or make it a `start`"));
     if ((n.kind === "step" || n.kind === "start") && !leaves) out.push(finding("no-way-out", `${code(name)} leads nowhere`, n.name.span, "connect it to the next shape, or make it an `end`"));

@@ -14,6 +14,11 @@ export type FlowVersion = "as-is" | "to-be";
 
 export const FLOW_VERSIONS: readonly FlowVersion[] = ["as-is", "to-be"];
 
+/** What an answer means for the flow: it goes on as it should, or it does not */
+export type Outcome = "pass" | "fail";
+
+export const OUTCOMES: readonly Outcome[] = ["pass", "fail"];
+
 /** `-` or `+` in front of a statement: the one version it is in */
 export interface FlowMark {
   version: FlowVersion;
@@ -52,7 +57,7 @@ export interface FlowNode {
   span: Span;
 }
 
-/** `cart -> pay "place order"` */
+/** `paid -> ship pass "yes"` */
 export interface FlowConnection {
   /** null: in every version that has both shapes */
   mark: FlowMark | null;
@@ -62,6 +67,7 @@ export interface FlowConnection {
   async: boolean;
   /** The arrow */
   arrow: Span;
+  outcome: { value: Outcome; span: Span } | null;
   label: Label | null;
   /** The whole statement, with its mark */
   span: Span;

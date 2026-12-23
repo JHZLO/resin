@@ -10,7 +10,7 @@
 // the version as is, and of what the two share.
 
 import type { Ident, Span } from "../ast.ts";
-import type { FlowConnection, FlowDocument, FlowNode, FlowVersion, NodeKind } from "./ast.ts";
+import type { FlowConnection, FlowDocument, FlowNode, FlowVersion, NodeKind, Outcome } from "./ast.ts";
 import type { FlowLink, FlowPoint } from "./model.ts";
 import { parseFlow } from "./parser.ts";
 import { isIn, versionsOf } from "./versions.ts";
@@ -50,10 +50,10 @@ class Text {
   }
   replace(span: Span, text: string): void {
     const line = this.lines[span.line - 1];
-    const before = line.slice(0, span.col - 1);
-    // A name in backticks may stand right after a word; one without them may not
-    const gap = /\w$/.test(before) && /^\w/.test(text) ? " " : "";
-    this.lines[span.line - 1] = before + gap + text + line.slice(span.col - 1 + span.len);
+    const [before, after] = [line.slice(0, span.col - 1), line.slice(span.col - 1 + span.len)];
+    // A name in backticks may stand right against a word; one without them may not
+    const gap = (a: string, b: string): string => (/\w$/.test(a) && /^\w/.test(b) ? " " : "");
+    this.lines[span.line - 1] = before + gap(before, text) + text + gap(text, after) + after;
   }
   /** Another name in the place of one. The columns after it stay where they are while there is room */
   rename({ span }: Ident, next: string): void {
@@ -177,17 +177,20 @@ export function connect(source: string, { from, to, async = false, label = null 
   const head = pad(written(from), like ? like.arrow.col - bare(like).col + start : 0, start);
   const target = written(to);
   const at = start + head.length + 3;
-  const line = `${lead(start, mark)}${head}${async ? "~>" : "->"} ${label ? pad(target, labelColumn(doc.connections, start), at) + quote(label) : target}`;
+  const line = `${lead(start, mark)}${head}${async ? "~>" : "->"} ${label ? pad(target, tailColumn(doc.connections, start), at) + quote(label) : target}`;
   if (like) text.insertAfter(like.span.line, line);
   else if (doc.layout) text.insertAfter(doc.layout.span.line - 1, line, "");
   else append(text, [line]);
   return text.toString();
 }
 
-/** The column the labels of these lines start in, for one that starts in the column `start`, or 0 */
-function labelColumn(lines: readonly Statement[], start: number): number {
-  const like = last(lines.filter((l) => l.label));
-  return like ? like.label!.span.col - bare(like).col + start : 0;
+/** What a line has after its names: what it says, and in front of that what the answer means */
+const tail = (s: Statement): Span | undefined => (("kind" in s ? null : s.outcome) ?? s.label)?.span;
+
+/** The column the tails of these lines start in, for one that starts in the column `start`, or 0 */
+function tailColumn(lines: readonly Statement[], start: number): number {
+  const like = last(lines.filter(tail));
+  return like ? tail(like)!.col - bare(like).col + start : 0;
 }
 
 /** The version an edit is made in */
@@ -222,7 +225,7 @@ function editConnection(source: string, index: number, tracked: boolean, edit: E
 /** A line as is and one to be that say the same become one line for both */
 function join(source: string): string {
   const { doc } = parseFlow(source);
-  const said = (s: Statement): string => JSON.stringify("kind" in s ? [s.name.text, s.kind, s.label?.text || null, s.service?.text] : [s.from.text, s.to.text, s.async, s.label?.text || null]);
+  const said = (s: Statement): string => JSON.stringify("kind" in s ? [s.name.text, s.kind, s.label?.text || null, s.service?.text] : [s.from.text, s.to.text, s.async, s.outcome?.value, s.label?.text || null]);
   for (const lines of [doc.nodes, doc.connections] as const)
     for (const now of lines) {
       const was = now.mark?.version === "to-be" && lines.find((s) => s.mark?.version === "as-is" && said(s) === said(now));
@@ -246,11 +249,11 @@ function rejoin(source: string, doc: FlowDocument, was: Statement, now: Statemen
 
 /** What a shape says. An empty text leaves the shape with its name */
 export const setLabel = (source: string, name: string, label: string, tracked = false): string =>
-  editShape(source, name, tracked, (text, node, doc) => relabel(text, node.label?.span ?? null, node.name.span, label, labelColumn(doc.nodes.filter((n) => n.service?.text === node.service?.text), node.kindSpan.col)));
+  editShape(source, name, tracked, (text, node, doc) => relabel(text, node.label?.span ?? null, node.name.span, label, tailColumn(doc.nodes.filter((n) => n.service?.text === node.service?.text), node.kindSpan.col)));
 
 /** What a connection says, by its place among the document's connections */
 export const setConnectionLabel = (source: string, index: number, label: string, tracked = false): string =>
-  editConnection(source, index, tracked, (text, c, doc) => relabel(text, c.label?.span ?? null, c.to.span, label, labelColumn(doc.connections, c.from.span.col)));
+  editConnection(source, index, tracked, (text, c, doc) => relabel(text, c.label?.span ?? null, (c.outcome ?? c.to).span, label, c.outcome ? 0 : tailColumn(doc.connections, c.from.span.col)));
 
 function relabel(source: string, label: Span | null, after: Span, value: string, column: number): string {
   const text = new Text(source);
@@ -316,6 +319,22 @@ export const setAsync = (source: string, index: number, async: boolean, tracked 
   editConnection(source, index, tracked, (source, c) => {
     const text = new Text(source);
     text.replace(c.arrow, async ? "~>" : "->");
+    return text.toString();
+  });
+
+/** What an answer means for the flow. null: nothing is said about it */
+export const setOutcome = (source: string, index: number, outcome: Outcome | null, tracked = false): string =>
+  editConnection(source, index, tracked, (source, c, doc) => {
+    const text = new Text(source);
+    const { outcome: was, label } = c;
+    const end = { ...c.to.span, col: c.to.span.col + c.to.span.len, len: 0 };
+    if (was && outcome) text.replace(was.span, outcome);
+    else if (was) {
+      // Up to what the connection says, or with the room in front when it says nothing
+      const [from, to] = label ? [was.span.col, label.span.col] : [end.col, was.span.col + was.span.len];
+      text.replace({ ...end, col: from, len: to - from }, "");
+    } else if (outcome && label) text.replace({ ...label.span, len: 0 }, `${outcome} `);
+    else if (outcome) text.replace(end, pad("", tailColumn(doc.connections, c.from.span.col), end.col) + outcome);
     return text.toString();
   });
 

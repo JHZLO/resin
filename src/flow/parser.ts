@@ -6,7 +6,7 @@
 import type { Ident, Span } from "../ast.ts";
 import { type Diagnostic, error } from "../diagnostics.ts";
 import { type Token, type TokenKind, lex } from "../lexer.ts";
-import { type FlowConnection, type FlowDocument, type FlowLayout, type FlowMark, type FlowNode, type FlowPosition, type FlowService, type Label, NODE_KINDS, type NodeKind } from "./ast.ts";
+import { type FlowConnection, type FlowDocument, type FlowLayout, type FlowMark, type FlowNode, type FlowPosition, type FlowService, type Label, NODE_KINDS, type NodeKind, OUTCOMES } from "./ast.ts";
 
 /** Thrown to abandon a line. The diagnostic has already been recorded */
 class LineError extends Error {}
@@ -83,6 +83,11 @@ class Parser {
     if (!this.at("string")) return null;
     const t = this.next();
     return { text: t.value, span: t.span };
+  }
+  private outcome(): FlowConnection["outcome"] {
+    const t = this.peek();
+    const value = t.kind === "ident" && !t.quoted && OUTCOMES.find((o) => o === t.value);
+    return value ? { value, span: this.next().span } : null;
   }
   private endOfStatement(hint?: string): void {
     if (this.at("newline") || this.at("eof") || this.at("rbrace")) return;
@@ -161,10 +166,11 @@ class Parser {
     }
     const arrow = this.next();
     const to = this.name("the shape the connection leads to");
+    const outcome = this.outcome();
     const label = this.label();
     if (this.atArrow()) this.fail("a connection joins two shapes", this.peek().span, `write the next one on its own line: \`${to.text} -> ...\``);
-    this.endOfStatement();
-    const connection: FlowConnection = { mark, from, to, async: arrow.kind === "tildeArrow", arrow: arrow.span, label, span: join(mark?.span ?? from.span, (label ?? to).span) };
+    this.endOfStatement("a connection ends with `pass` or `fail`, a string, or both in that order");
+    const connection: FlowConnection = { mark, from, to, async: arrow.kind === "tildeArrow", arrow: arrow.span, outcome, label, span: join(mark?.span ?? from.span, (label ?? outcome ?? to).span) };
     this.doc.connections.push(connection);
   }
 

@@ -40,11 +40,12 @@ describe("toFlowSvg", () => {
   });
 
   it("paints no background in graphite, and a file of its own follows the reader's theme", async () => {
-    const inline = (await draw(CHECKOUT)).svg;
+    const plain = CHECKOUT.replace(/(?:pass|fail) "/g, '"');
+    const inline = (await draw(plain)).svg;
     expect(inline).not.toContain("<style>");
     expect(inline).not.toContain("rz-stage");
     expect(inline).not.toMatch(/(?:fill|stroke)="#/);
-    const file = (await draw(CHECKOUT, { standalone: true })).svg;
+    const file = (await draw(plain, { standalone: true })).svg;
     expect(file).toContain("prefers-color-scheme:dark");
     expect(file.replace(/<style>.*<\/style>\n/, "")).toBe(inline);
   });
@@ -94,6 +95,42 @@ describe("toFlowSvg", () => {
         const again = await toFlowSvg(compileFlow(CHECKOUT).model!, new ELK(), { look, direction });
         expect((await draw(CHECKOUT, { look, direction })).svg).toBe(again.svg);
       }
+  });
+});
+
+describe("what an answer means", () => {
+  const ANSWERS = 'choice ok "Good?"\nstep go\nstep stop\nstep ask\nok -> go pass "yes"\nok -> stop fail "no"\nok -> ask "maybe"\n';
+  /** The colors of a connector: its line, its arrowhead and what it says */
+  const colors = (svg: string, to: string) => {
+    const g = svg.split("\n").find((l) => l.includes(`data-to="${to}"`))!;
+    return ["fl-stroke", "fl-head", "fl-label"].map((part) => new RegExp(`class="${part}"[^>]*? (?:stroke|fill)="(#\\w+|currentColor)"`).exec(g)![1]);
+  };
+
+  it("colors the whole connector", async () => {
+    for (const [look, pass, fail] of [["graphite", "#2DA44E", "#E5534B"], ["light", "#1A7F37", "#B42318"], ["dark", "#3FB950", "#F97066"]] as const) {
+      const { svg } = await draw(ANSWERS, { look });
+      expect(colors(svg, "go")).toEqual([pass, pass, pass]);
+      expect(colors(svg, "stop")).toEqual([fail, fail, fail]);
+      for (const color of [pass, fail]) expect(colors(svg, "ask")).not.toContain(color);
+    }
+  });
+
+  it("leaves the lines to what differs in a drawing that marks it", async () => {
+    const plan = `${ANSWERS}+ step more\n+ ok -> more fail "later"\n- ok -> old pass "so"\n+ ok -> old fail "so"\nstep old\n`;
+    const [pass, added] = ["#1A7F37", "#1A7F37"];
+    const { svg } = await draw(plan, { look: "light" });
+    const plain = colors(svg, "ask");
+    expect(colors(svg, "go")).toEqual([plain[0], plain[1], pass]);
+    expect(colors(svg, "more")).toEqual([added, added, plain[2]]);
+    const both = (await draw(plan, { look: "light", view: "both" })).svg;
+    expect(count(both, 'stroke="#1A7F37"')).toBeGreaterThan(0);
+    expect(colors(both, "go")).toEqual([plain[0], plain[1], pass]);
+    const changed = (await draw('choice a\nend b\n- a -> b pass "yes"\n+ a -> b fail "no"', { look: "light" })).svg;
+    expect(changed).toMatch(/fill="#B42318"[^>]*><tspan [^>]*fill="#[^"]+"[^>]*>yes<\/tspan><tspan dx="6">no</);
+    expect(changed).not.toContain(pass);
+    // What the answer was, and what it is to be
+    expect(both.split("\n").filter((l) => l.includes('data-to="old"')).map((l) => colors(l, "old"))).toEqual([["#9A6700", "#9A6700", pass], ["#9A6700", "#9A6700", "#B42318"]]);
+    expect(colors((await draw(plan, { look: "light", view: "to-be" })).svg, "go")).toEqual([pass, pass, pass]);
   });
 });
 

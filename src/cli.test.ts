@@ -219,7 +219,7 @@ describe("flowcharts on the command line", () => {
   it("prints the model and the syntax tree of a flowchart as JSON", () => {
     const model = run(flow, "--model");
     expect(model.status).toBe(0);
-    expect(JSON.parse(model.stdout).connections).toEqual([{ from: "cart", to: "pay", async: false, label: null, index: 0 }, { from: "pay", to: "done", async: true, label: "receipt", index: 1 }]);
+    expect(JSON.parse(model.stdout).connections).toEqual([{ from: "cart", to: "pay", async: false, outcome: null, label: null, index: 0 }, { from: "pay", to: "done", async: true, outcome: null, label: "receipt", index: 1 }]);
     const ast = run(flow, "--ast");
     expect(ast.status).toBe(0);
     expect(JSON.parse(ast.stdout).nodes).toHaveLength(3);
