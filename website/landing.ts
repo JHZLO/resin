@@ -191,23 +191,35 @@ const pg = byId<HTMLIFrameElement>("pg");
 
 // ---- the playground in the stage, on in-memory storage ----
 
-/** Runs in the frame before the playground: storage lives in memory and the address never changes */
+/** Runs in the frame before the playground: storage lives in memory and the address never changes. A press on the
+ *  switch between ERDs and flowcharts is handed to this page: following the link would bring back the real storage */
 const SANDBOX = `<script>(function(){var m={};var s={getItem:function(k){return Object.prototype.hasOwnProperty.call(m,k)?m[k]:null},setItem:function(k,v){m[k]=String(v)},removeItem:function(k){delete m[k]},clear:function(){m={}},key:function(i){return Object.keys(m)[i]||null},get length(){return Object.keys(m).length}};
 try{Object.defineProperty(window,"localStorage",{value:s,configurable:true})}catch(e){}
 try{Object.defineProperty(window,"indexedDB",{value:{open:function(){throw new Error("no storage in the demo")}},configurable:true})}catch(e){}
-history.replaceState=function(){};history.pushState=function(){};})()</script>`;
-let playgroundHtml: Promise<string> | null = null;
-async function loadPlayground(): Promise<void> {
-  playgroundHtml ??= fetch(pg.dataset.src!).then((r) => {
-    if (!r.ok) throw new Error(`playground: ${r.status}`);
-    return r.text();
-  });
-  const html = await playgroundHtml;
-  const base = new URL(pg.dataset.src!, location.href).href;
+history.replaceState=function(){};history.pushState=function(){};
+addEventListener("click",function(e){var a=e.target.closest(".kinds a");if(a){e.preventDefault();frameElement.dispatchEvent(new CustomEvent("kind",{detail:a.href}))}},true)})()</script>`;
+const pages: Record<string, Promise<string>> = {};
+let load = 0;
+/** Without an address, the playground for ERDs */
+async function loadPlayground(page = new URL(pg.dataset.src!, location.href).href): Promise<void> {
+  const id = ++load;
+  pages[page] ??= fetch(page)
+    .then((r) => {
+      if (!r.ok) throw new Error(`playground: ${r.status}`);
+      return r.text();
+    })
+    .catch((e) => {
+      delete pages[page];
+      throw e;
+    });
+  const html = await pages[page];
+  // Another page was asked for while this one was on its way
+  if (id !== load) return;
   const loaded = new Promise((resolve) => pg.addEventListener("load", resolve, { once: true }));
-  pg.srcdoc = html.replace(/<head>/i, `<head><base href="${base}">${SANDBOX}`);
+  pg.srcdoc = html.replace(/<head>/i, `<head><base href="${page}">${SANDBOX}`);
   await loaded;
 }
+pg.addEventListener("kind", (e) => void loadPlayground((e as CustomEvent<string>).detail).catch(() => {}));
 
 // ---- the segmented control under the stage: the knob slides (300/20) and stretches with speed ----
 
@@ -361,6 +373,17 @@ async function press(el: HTMLElement | null) {
   el.click();
   await wait(350);
 }
+/** A double press on the board, which listens to the pointer and not to clicks */
+async function twice(el: HTMLElement) {
+  await moveTo(el);
+  const r = el.getBoundingClientRect();
+  const at = { bubbles: true, cancelable: true, pointerId: 1, isPrimary: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+  for (let i = 0; i < 2; i++) {
+    el.dispatchEvent(new PointerEvent("pointerdown", { ...at, buttons: 1 }));
+    el.dispatchEvent(new PointerEvent("pointerup", at));
+    await wait(90);
+  }
+}
 async function type(el: HTMLTextAreaElement | HTMLInputElement, text: string, chunk = 3) {
   await moveTo(el);
   el.focus({ preventScroll: true });
@@ -399,7 +422,54 @@ CREATE TABLE invoices (
   customer_id BIGINT NOT NULL REFERENCES customers(id),
   total DECIMAL(12,2) NOT NULL
 );`;
+const FLOW = [
+  'start   cart    "Cart is ready"',
+  'choice  paid    "Payment accepted?"',
+  'end     thanks  "Show the receipt"',
+  'step    retry   "Ask for another card"',
+  "",
+  "cart  -> paid",
+  'paid  -> thanks  "yes"',
+  'paid  -> retry   "no"',
+  "retry -> paid",
+];
 const DEMOS: Record<string, () => Promise<void>> = {
+  async flow() {
+    const n = 5;
+    step("Switch to flowcharts", 1, n);
+    await press(q(".kinds a:not([aria-current])"));
+    await until(() => q(".fl-node"));
+    await press(q("#workspace-open"));
+    await press(q("#new-file"));
+    step("Write a line, get a shape", 2, n);
+    const text = await until(() => q(".cm-content"));
+    await moveTo(text);
+    text.focus({ preventScroll: true });
+    for (const line of FLOW) {
+      // Firefox hands no data over in a ClipboardEvent made by a script
+      const paste = new Event("paste", { bubbles: true, cancelable: true });
+      text.dispatchEvent(Object.assign(paste, { clipboardData: { getData: () => `${line}\n` } }));
+      await wait(320);
+    }
+    await wait(700);
+    step("Plan a change", 3, n);
+    await press(q("#plan"));
+    step("Write on a shape", 4, n);
+    await twice(await until(() => q('.fl-node[data-name="retry"] .fl-shape')));
+    const field = await until(() => q<HTMLTextAreaElement>(".fl-write:not([hidden]) textarea"));
+    await type(field, "Offer a bank transfer", 1);
+    await wait(300);
+    field.blur();
+    await wait(1100);
+    // Nothing selected, so that only the change stands out
+    q("#viewport")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    q("#viewport")!.dispatchEvent(new PointerEvent("pointerleave"));
+    step("As is, to be, changes", 5, n);
+    for (const view of ["as-is", "to-be", "changes"]) {
+      await press(q(`[data-view="${view}"]`));
+      await wait(900);
+    }
+  },
   async import() {
     const n = 5;
     step("Open the workspace", 1, n);
@@ -476,7 +546,15 @@ async function runDemo(name: string | null): Promise<void> {
 
 byId("try").addEventListener("click", () => frame.classList.add("live"));
 byId("replay").addEventListener("click", () => void runDemo(current));
-byId("mine").addEventListener("click", () => seg.querySelector<HTMLElement>("button")!.click());
+byId("mine").addEventListener("click", () => {
+  if (current !== "flow" || !q("#plan")) return seg.querySelector<HTMLElement>("button")!.click();
+  // What the demo drew so far is for the visitor to go on with
+  run++;
+  prog.style.width = "0";
+  byId("cap").textContent = "Your turn: drag a shape, connect it, edit the text.";
+  frame.classList.remove("demo");
+  frame.classList.add("live");
+});
 
 // The playground loads once the stage is near, not with the page
 new IntersectionObserver(

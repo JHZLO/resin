@@ -383,10 +383,15 @@ async function renderLanding() {
   const code = await readFile("examples/order.erd", "utf8");
   const { version } = JSON.parse(await readFile("package.json", "utf8"));
   const from = previousLine(version);
-  const lead = "Write a schema in a few readable lines. resin checks it and draws every foreign key wired to the key it points at.";
+  const lead = "Name your tables or your steps in a few readable lines. resin checks them and draws every key and every arrow to where it leads.";
   const description =
-    "resin is a small language for entity-relationship diagrams. Nullability, keys, foreign and logical references, indexes and audit tables are syntax: resin checks them as you type and draws every reference from the column that holds it.";
-  const terminal = ["npx resin order.erd > order.svg", "npx resin order.erd --to-sql postgres", "npx resin schema.sql --from-sql", "npx resin fmt *.erd --check"];
+    "resin is a small language for entity-relationship diagrams and flowcharts. Keys, references and nullability are syntax, and so are steps, questions and what changes from as is to to be: resin checks them as you type and draws the diagram.";
+  const terminal = ["npx resin order.erd > order.svg", "npx resin refund.flow > refund.svg", "npx resin order.erd --to-sql postgres", "npx resin schema.sql --from-sql"];
+  const refund = await readFile("examples/refund.svg", "utf8");
+  // Its size keeps its place on the page until it has loaded
+  const [, width, height] = /viewBox="0 0 (\d+) (\d+)"/.exec(refund);
+  // The lines of examples/refund.flow that the picture under them marks on the right
+  const change = highlightResin('- step  pay    "Transfer it by hand"\n+ step  pay    "Refund the card"\n\n- pay -> done  "in 5 days"\n+ pay -> done  "the same day"', true);
   const card = (ico, title, text, more) =>
     `<article class="card" tabindex="0" aria-expanded="false"><span class="chev" aria-hidden="true">&#8964;</span><div class="ico" aria-hidden="true">${ico}</div><h3>${title}</h3><p>${text}</p><div class="more"><pre class="code">${more}</pre></div></article>`;
   const html = `<!doctype html>
@@ -394,7 +399,7 @@ async function renderLanding() {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>resin: ERDs, written like DDL</title>
+<title>resin: ERDs and flowcharts, written as text</title>
 <meta name="description" content="${esc(description)}">
 <meta name="color-scheme" content="dark">
 <link rel="icon" type="image/svg+xml" href="assets/mark.svg">
@@ -408,25 +413,28 @@ async function renderLanding() {
 <nav class="nav"><a class="brand" href="./" aria-label="resin home">${MARK}resin</a><div class="links" id="links"><span class="hover-pill" id="hp"></span><a href="docs/">Docs</a><a href="playground/">Playground</a><a class="changelog" href="${REPO}/blob/main/CHANGELOG.md" target="_blank" rel="noopener">Changelog</a><a class="gh" href="${REPO}" target="_blank" rel="noopener">${ICON.github}GitHub</a></div></nav>
 <main>
 <section class="hero">
-<span class="pill"><b>v<span class="roll" id="ver"${from ? ` data-from="${esc(from)}"` : ""}>${esc(version)}</span></b> Stable grammar and viewer API</span>
-<h1 id="h1"><span class="w">ERDs,</span> <span class="w">written</span> <span class="w amber">like</span> <span class="w amber">DDL</span></h1>
+<span class="pill"><b>v<span class="roll" id="ver"${from ? ` data-from="${esc(from)}"` : ""}>${esc(version)}</span></b> Now with flowcharts</span>
+<h1 id="h1"><span class="w">ERDs</span> <span class="w">and</span> <span class="w">flowcharts,</span> <span class="w amber">written</span> <span class="w amber">as</span> <span class="w amber">text</span></h1>
 <p id="lede">${lead}</p>
 <div class="cta" id="cta"><a class="btn primary" href="playground/">Open the playground</a>
 <span class="install"><span aria-hidden="true">$</span><b>npm i @jhzlo/resin</b><button type="button" class="cbtn" id="copy" data-text="npm i @jhzlo/resin" aria-label="Copy the install command"><span class="ic"><svg id="ic-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg><svg id="ic-ok" viewBox="0 0 24 24" fill="none" stroke="var(--uk)" stroke-width="2.4" style="opacity:0" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg></span><span class="lbl"><span id="lbl-in">Copy<br>Copied</span></span></button></span></div>
 </section>
 <div class="band"><div class="stage"><div class="frame" id="frame"><div class="loading">Loading the playground</div><iframe id="pg" data-src="playground/" title="resin playground"></iframe><div class="progress"><i id="prog"></i></div><div class="shield"></div><svg class="cursor" id="cur" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 2l16 9-7 2-3 7z" fill="#fff" stroke="#111" stroke-width="1.2" stroke-linejoin="round"/></svg><div class="chip"><span class="dot"></span><span id="chip-t">Demo</span><button type="button" id="replay">Replay</button><button type="button" id="mine">Try it yourself</button></div><div class="cover"><button type="button" class="try" id="try"><i></i>Click to try it live</button></div></div></div>
-<div class="seg" id="seg" role="tablist" aria-label="Demos"><span class="knob" id="knob"></span><button type="button" role="tab" aria-selected="true" data-cap="Your turn: edit the schema, drag the cards, open a table.">Try it</button><button type="button" role="tab" aria-selected="false" data-cap="Watch: paste CREATE TABLE and resin turns it into a schema." data-demo="import">Import DDL</button><button type="button" role="tab" aria-selected="false" data-cap="Watch: focus on a table and follow what it references." data-demo="explore">Explore</button><button type="button" role="tab" aria-selected="false" data-cap="Watch: compare with an older version and see what changed." data-demo="compare">Compare</button></div>
+<div class="seg" id="seg" role="tablist" aria-label="Demos"><span class="knob" id="knob"></span><button type="button" role="tab" aria-selected="true" data-cap="Your turn: edit the schema, drag the cards, open a table.">Try it</button><button type="button" role="tab" aria-selected="false" data-cap="Watch: write a flow, then change it and see as is and to be." data-demo="flow">Flowchart</button><button type="button" role="tab" aria-selected="false" data-cap="Watch: paste CREATE TABLE and resin turns it into a schema." data-demo="import">Import DDL</button><button type="button" role="tab" aria-selected="false" data-cap="Watch: focus on a table and follow what it references." data-demo="explore">Explore</button><button type="button" role="tab" aria-selected="false" data-cap="Watch: compare with an older version and see what changed." data-demo="compare">Compare</button></div>
 <div class="seg-cap" id="cap" aria-live="polite">Your turn: edit the schema, drag the cards, open a table.</div></div>
 <section class="feat" id="feat">
 ${card("DDL", "Paste DDL, get a diagram", "Import CREATE TABLE from DataGrip or any tool.", '<span class="c">$</span> npx resin schema.sql --from-sql')}
 ${card("~&gt;", "Logical references", "Relations the database never declared, drawn apart from real keys.", 'user_id  <span class="t">bigint</span>  <span class="m">~&gt;</span> users')}
 ${card("&#916;", "Compare versions", "Tables added, removed or changed between two schemas.", "Playground: Compare, paste the older version")}
 </section>
+<section class="split"><div><h2>The flow around<br>the tables</h2><p>A <code>.flow</code> file names the steps and says which leads to which. Mark a line with <code>-</code> or <code>+</code> and one file holds the process as is and to be, with what changes marked in the drawing.</p><a class="btn" href="playground/flow/">Draw a flowchart</a></div>
+<pre class="code">${change}</pre>
+<div class="board"><img src="assets/refund.svg" width="${width}" height="${height}" alt="A refund as a flowchart, with what changes marked: copying the mail over and waiting for the manager are gone, and the card is refunded the same day" loading="lazy"></div></section>
 <section class="split" id="split">
-<div><h2>One file,<br>many outputs</h2><p>The same <code>.erd</code> becomes an SVG, SQL for five databases, or a live viewer in your own page.</p><a class="btn" href="docs/">Read the docs</a></div>
+<div><h2>One file,<br>many outputs</h2><p>A <code>.erd</code> file becomes an SVG, SQL for five databases or a live viewer in your own page. A <code>.flow</code> file becomes an SVG of either version, or of what changes.</p><a class="btn" href="docs/">Read the docs</a></div>
 <pre class="code term" id="term" data-lines="${esc(JSON.stringify(terminal))}" aria-label="${esc(terminal.join("; "))}"></pre>
 </section>
-<section class="big"><h2>Start with what you have</h2><a class="btn primary" href="playground/">Paste your DDL</a><button type="button" class="btn" id="prompt-copy">Copy a prompt for your AI</button></section>
+<section class="big"><h2>Start with what you have</h2><a class="btn primary" href="playground/">Paste your DDL</a><a class="btn" href="playground/flow/">Draw a flowchart</a><button type="button" class="btn" id="prompt-copy">Copy a prompt for your AI</button></section>
 </main>
 <footer class="foot"><span>resin ${esc(version)}</span><span>MIT</span><a href="docs/">Docs</a><a href="${REPO}" target="_blank" rel="noopener">GitHub</a></footer>
 <script type="application/json" id="order-erd">${JSON.stringify(code).replace(/</g, "\\u003c")}</script>
@@ -436,6 +444,7 @@ ${card("&#916;", "Compare versions", "Tables added, removed or changed between t
 </html>
 `;
   await writeFile("site/index.html", html);
+  await writeFile("site/assets/refund.svg", refund);
 }
 
 // ---- the playground: a self-contained page for schemas, and one for flowcharts ----

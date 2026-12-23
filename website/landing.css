@@ -13,6 +13,7 @@ button.btn{background:none;color:inherit;font-family:inherit;cursor:pointer}
 .pill{display:inline-flex;align-items:center;gap:8px;height:28px;padding:0 12px;border:1px solid var(--hair2);border-radius:999px;color:var(--t2);font-size:12.5px}
 .pill b{color:var(--amber);font-weight:600}
 .code{background:var(--bg2);border:1px solid var(--hair);border-radius:14px;padding:16px 18px;font-size:13px;line-height:1.7;overflow:auto;margin:0}
+.gone{color:#f97066}.new{color:var(--uk)}
 .k{color:#c792ea}.t{color:#82aaff}.m{color:var(--amber)}.s{color:#c3e88d}.c{color:var(--t3)}
 .board{background:radial-gradient(circle,rgba(255,255,255,.07) 1px,transparent 1.2px) 0 0/18px 18px,#141416;border:1px solid var(--hair);border-radius:16px;overflow:hidden}
 .board img{display:block;width:100%;height:auto}
@@ -28,7 +29,7 @@ body{background:
   linear-gradient(180deg,#18181a 0,#141415 900px,#121213 100%)}
 body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:100;opacity:.05;mix-blend-mode:overlay;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
 .nav{background:color-mix(in srgb,#18181a 80%,transparent)}
-.band{position:relative;padding:8px 0 40px;background:linear-gradient(180deg,transparent,rgba(255,255,255,.018) 30%,rgba(255,255,255,.018) 70%,transparent)}
+.band{position:relative;overflow-x:clip;padding:8px 0 40px;background:linear-gradient(180deg,transparent,rgba(255,255,255,.018) 30%,rgba(255,255,255,.018) 70%,transparent)}
 .band::before,.band::after{content:"";position:absolute;left:10%;right:10%;height:1px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.08),transparent)}
 .band::before{top:0}.band::after{bottom:0}
 /* demo: a cursor, a caption chip, and a shield so a demo cannot be interrupted by stray clicks */
@@ -39,10 +40,11 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:100;o
 .cursor .tap{position:absolute;left:-10px;top:-10px;width:20px;height:20px;border-radius:50%;border:2px solid var(--amber);opacity:0;scale:.4}
 .cursor.down .tap{animation:tap .45s ease-out}
 @keyframes tap{0%{opacity:.9;scale:.4}100%{opacity:0;scale:1.8}}
-.chip{position:absolute;z-index:7;left:16px;bottom:16px;display:flex;align-items:center;gap:10px;height:34px;padding:0 6px 0 14px;border-radius:999px;background:rgba(24,24,26,.92);border:1px solid var(--hair2);font-size:12.5px;color:var(--t2);opacity:0;translate:0 8px;transition:opacity .25s,translate .45s var(--spring)}
+.chip{position:absolute;z-index:7;left:16px;bottom:16px;max-width:calc(100% - 32px);display:flex;align-items:center;gap:10px;height:34px;padding:0 6px 0 14px;border-radius:999px;background:rgba(24,24,26,.92);border:1px solid var(--hair2);font-size:12.5px;color:var(--t2);opacity:0;translate:0 8px;transition:opacity .25s,translate .45s var(--spring)}
 .frame.demo .chip{opacity:1;translate:0 0}
 .chip .dot{width:7px;height:7px;border-radius:50%;background:var(--amber);animation:ping 1.8s infinite}
-.chip button{all:unset;cursor:pointer;height:24px;padding:0 10px;border-radius:999px;border:1px solid var(--hair2);color:var(--text);font-size:12px}
+#chip-t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chip button{all:unset;flex:none;cursor:pointer;height:24px;padding:0 10px;border-radius:999px;border:1px solid var(--hair2);color:var(--text);font-size:12px}
 .chip button:hover{background:rgba(255,255,255,.06)}
 .progress{position:absolute;z-index:7;left:0;right:0;top:0;height:2px;background:transparent}
 .progress i{display:block;height:100%;width:0;background:linear-gradient(90deg,transparent,var(--amber));transition:width .3s linear}
@@ -83,7 +85,7 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:100;o
 @keyframes ping{70%{box-shadow:0 0 0 10px transparent}100%{box-shadow:0 0 0 0 transparent}}
 /* segmented control under the frame (300/20, stretches with speed) */
 .seg{position:relative;display:flex;gap:2px;width:max-content;margin:22px auto 0;padding:4px;border:1px solid var(--hair);border-radius:999px;background:var(--bg2)}
-.seg button{all:unset;position:relative;z-index:1;cursor:pointer;padding:7px 16px;border-radius:999px;font-size:13px;color:var(--t3);transition:color .2s}
+.seg button{all:unset;flex:none;position:relative;z-index:1;cursor:pointer;padding:7px 16px;border-radius:999px;font-size:13px;color:var(--t3);transition:color .2s}
 .seg button[aria-selected=true]{color:var(--text)}
 .seg .knob{position:absolute;top:4px;bottom:4px;border-radius:999px;background:rgba(255,255,255,.09);box-shadow:0 1px 2px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.06)}
 .seg-cap{text-align:center;color:var(--t3);font-size:13px;margin-top:12px;height:20px}
@@ -103,6 +105,7 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:100;o
 /* terminal types itself when it comes into view (Streaming reply) */
 .split{display:grid;grid-template-columns:1fr 1fr;gap:28px;width:min(1240px,calc(100% - 48px));margin:0 auto 120px;align-items:center}
 .split h2{font-size:38px;letter-spacing:-.035em;margin:0 0 12px;line-height:1.05}.split p{color:var(--t2);margin:0 0 20px}
+.split .board{grid-column:1/-1}
 .term{min-height:180px}.term .cur{display:inline-block;width:7px;height:15px;background:var(--amber);vertical-align:-2px;animation:blink 1s steps(1) infinite}
 @keyframes blink{50%{opacity:0}}
 .big{text-align:center;padding:40px 32px 120px}.big h2{font-size:clamp(36px,5vw,60px);letter-spacing:-.045em;margin:0 0 24px}.big .btn{margin:0 5px 10px;vertical-align:middle}
@@ -115,13 +118,14 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:100;o
 .frame .loading{position:absolute;inset:0;display:grid;place-items:center;color:var(--t3);font-size:13px}
 .foot{justify-content:center}
 .foot a:hover{color:var(--text)}
-@media (max-width:520px){.links a.changelog{display:none}.links a.gh{font-size:0;gap:0}.links a.gh svg{width:18px;height:18px}}
+@media (max-width:520px){#replay{display:none}.links a.changelog{display:none}.links a.gh{font-size:0;gap:0}.links a.gh svg{width:18px;height:18px}}
 @media (max-width:860px){
   .nav{padding:0 18px;gap:12px}.nav .links{gap:0}.links a{padding:6px 8px}
-  .feat,.split{grid-template-columns:1fr}
+  .feat,.split{grid-template-columns:minmax(0,1fr)}
+  .split .board{overflow-x:auto}.split .board img{width:auto;height:240px;max-width:none}
   .cta{flex-direction:column;align-items:center}
   .seg{max-width:calc(100% - 24px);overflow-x:auto}
-  .seg button{padding:7px 12px}
+  .seg button{padding:7px 9px}
   .frame{height:70vh}
   .hero{padding-top:56px}
 }

@@ -40,3 +40,38 @@ test("shows the prompt when the clipboard is blocked", async ({ page }) => {
   await page.getByRole("button", { name: "Copy a prompt for your AI" }).click();
   await expect(page).toHaveURL(/\/llms\.txt$/);
 });
+
+test("demonstrates a flowchart on the landing and leaves the visitor's own alone", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await page.getByRole("tab", { name: "Flowchart" }).click();
+  const stage = page.frameLocator("#pg");
+  await expect(stage.locator(".cm-content")).toContainText('+ step    retry   "Offer a bank transfer"', { timeout: 20_000 });
+  await expect(page.locator("#chip-t")).toHaveText("As is, to be, changes");
+
+  await page.getByRole("button", { name: "Try it yourself" }).click();
+  await expect(stage.locator(".cm-content")).toContainText("Offer a bank transfer");
+  await stage.getByRole("link", { name: "ERD" }).dispatchEvent("click");
+  await expect(stage.locator(".rz-t").first()).toBeVisible();
+  await stage.getByRole("link", { name: "Flowchart" }).dispatchEvent("click");
+  await expect(stage.locator(".fl-node").first()).toBeVisible();
+  expect(await page.evaluate(() => Object.keys(localStorage))).toEqual([]);
+});
+
+test("keeps a demo on the landing when the page of the one before arrives late", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  let release = () => {};
+  const late = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/playground/flow/", async (route) => {
+    await late;
+    await route.continue();
+  });
+  await page.goto("/");
+  const asked = page.waitForRequest("**/playground/flow/");
+  await page.getByRole("tab", { name: "Flowchart" }).click();
+  await asked;
+  await page.getByRole("tab", { name: "Import DDL" }).click();
+  release();
+  await expect(page.locator("#chip-t")).toHaveText("A diagram from your DDL", { timeout: 20_000 });
+  await expect(page.frameLocator("#pg").getByText("invoices").first()).toBeVisible();
+});
