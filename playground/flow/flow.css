@@ -245,7 +245,7 @@ p { margin: 0; }
 .pill { position: absolute; inset: 5px 0; background: var(--g-hair2); opacity: 0; transition: opacity .15s; pointer-events: none; }
 .pill.is-on { opacity: 1; }
 
-.ctx { position: absolute; left: 0; top: 0; z-index: 5; }
+.ctx { position: absolute; left: 0; top: 0; z-index: 5; max-width: calc(100% - 20px); }
 .ctx.is-open { z-index: 7; }
 .ctx.is-gliding { transition: transform 200ms var(--ease-out); }
 .ctx-in { border-radius: 14px; transform-origin: bottom center; transition: opacity .14s ease, transform .2s var(--ease-out); }

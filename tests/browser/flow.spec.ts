@@ -54,7 +54,7 @@ test("draws what is typed, holds the last drawing on an error, and goes on once 
   await page.keyboard.type("done -> nowhere");
   await expect(page.locator("#isle")).toHaveAttribute("data-state", "error");
   await expect(page.locator(".fl-node")).toHaveCount(3);
-  await page.keyboard.press("ControlOrMeta+Shift+ArrowLeft");
+  await page.keyboard.press("Shift+Home");
   await page.keyboard.type('step nowhere "Archive"');
   await expect(page.locator("#isle")).toHaveAttribute("data-state", "ok");
   await expect(page.locator('.fl-node[data-name="nowhere"]')).toContainText("Archive");
@@ -294,7 +294,7 @@ test("keeps the flowchart after a reload and exports it", async ({ page }) => {
 
 test("keeps every control on a 375px screen", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
-  await open(page);
+  await open(page, 'service payments_and_refunds {\n  step pay "Pay"\n}\nend done "Receipt"\n\npay -> done\n');
   await page.locator('.fl-node[data-name="pay"]').click();
   await expect(page.locator("#ctx")).toBeVisible();
   const outside = await page.evaluate(() => [...document.querySelectorAll("header button, header a, .docks button, #ctx button")]
