@@ -37,6 +37,9 @@ export function highlightResin(source: string, flow = false): string {
         } else if (rest.startsWith("->") || rest.startsWith("~>")) {
           m = [rest.slice(0, 2)] as RegExpMatchArray;
           out += span("o", m[0]);
+        } else if (flow && idents === 0 && (m = rest.match(/^[-+](?=\s|[A-Za-z_`])/))) {
+          // What is only as is, or only to be
+          out += span(m[0] === "-" ? "gone" : "new", m[0]);
         } else if (rest.startsWith("?")) {
           m = ["?"] as RegExpMatchArray;
           out += span("o", "?");

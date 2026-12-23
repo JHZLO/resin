@@ -114,6 +114,18 @@ The comparison is also written to the workflow's job summary. If the token canno
 
 The link in the comment opens the [playground](playground.md) comparing the two versions: the diagram is marked as above, a line under the editor counts the tables added, removed and changed, and the side panel says what happened to each column. The editor holds the newer version; edits are compared with the older one as you type. Stop comparing draws the document alone.
 
+## Flowcharts
+
+Two `.flow` files are compared the same way. The drawing puts the two versions over each other with what differs marked, and `--view both` puts them next to each other:
+
+```bash
+npx resin diff before.flow after.flow > diff.svg
+npx resin diff before.flow after.flow --view both > both.svg
+npx resin diff before.flow after.flow --markdown
+```
+
+A flowchart can also hold both versions in one file, with a mark on every line that differs. See [As is and to be](flowcharts.md#as-is-and-to-be). Compared with another file, such a flowchart counts as what it is to be. The GitHub Action compares schemas only.
+
 ## In code
 
 `diff(before, after)` takes two models and returns `{ model, changes }`: the merged model, which `toSvg` draws with the marks, and the list of changes. `diffMarkdown(changes)` writes the list as above. See [Library](library.md).

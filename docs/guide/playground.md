@@ -150,6 +150,16 @@ SQL DDL, at the end of the Export menu, shows the document as SQL in the side pa
 
 The bar over a selection changes what is selected: the kind of a shape, the service it belongs to, or whether a connection is solid (`->`) or dashed (`~>`).
 
+### As is and to be
+
+Press the plan button, next to the direction, to plan a change to the flow. From then on the flow [as it is](flowcharts.md#as-is-and-to-be) stays, and what you edit on the board is the flow as it is to be: a shape you add is marked `+`, one you delete stays as `-`, and one you change is kept as it was next to what it becomes. The text shows the same marks; what you type there you mark yourself.
+
+- **Look at it** with the buttons over the board: As is, To be, Both next to each other, or Changes, over each other with what differs marked. An edit in To be or Changes is part of the plan. One in As is corrects what the flow is today, and what is to be with it wherever the two are the same. Both is for looking.
+- **Take a change back**: select what changed and press the arrow in its bar.
+- **Finish**: the menu at the end of the buttons copies the changes as Markdown, makes what is to be the flow, or drops the changes. Undo brings the plan back.
+
+Share and Export keep the view you look at. The files menu has an example to start from.
+
 ### Layout
 
 A new flowchart is laid out for you. The first time you drag a shape, the page writes a [`layout` block](flowcharts.md#layout) with the position of every shape, so the others stay where they are. Lay out again removes the block, with any comments in it, and the button next to it does the same in the other direction, left to right or top to bottom.

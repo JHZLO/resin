@@ -132,8 +132,8 @@ const LANGUAGES = {
   flow: {
     file: "chart.flow",
     compile: compileFlow,
-    draw: (model, look, direction) => toFlowSvg(model, elk, { look, direction, standalone: true }),
-    playground: async (code, { file, direction }) => `playground/flow/#flow:${await pack({ v: 1, title: file.replace(/\.flow$/, ""), source: code, direction })}`,
+    draw: (model, look, { direction, view }) => toFlowSvg(model, elk, { look, direction, view, standalone: true }),
+    playground: async (code, { file, direction, view }) => `playground/flow/#flow:${await pack({ v: 1, title: file.replace(/\.flow$/, ""), source: code, direction, view })}`,
     highlight: (code) => highlightResin(code, true),
   },
 };
@@ -146,9 +146,9 @@ async function drawExample(language, code, info, where) {
     const report = result.diagnostics.map((d) => formatDiagnostic(d, code, where)).join("\n\n");
     throw new Error(`an example in ${where} does not compile cleanly:\n\n${report}`);
   }
-  const hash = createHash("sha1").update(code + (info.direction ?? "")).digest("hex").slice(0, 10);
+  const hash = createHash("sha1").update(code + (info.direction ?? "") + (info.view ?? "")).digest("hex").slice(0, 10);
   for (const look of ["dark", "light"]) {
-    const { svg } = await language.draw(result.model, look, info.direction);
+    const { svg } = await language.draw(result.model, look, info);
     await writeFile(`site/docs/figures/${hash}.${look}.svg`, svg + "\n");
     figures++;
   }
@@ -156,12 +156,13 @@ async function drawExample(language, code, info, where) {
 }
 
 /** `erd example file=orders.erd "A caption"`: the file name and the caption, both optional. A `flow
- *  example` can also say `direction=down` */
+ *  example` can also say `direction=down` and `view=both` */
 function parseInfo(info, language) {
   const file = /\bfile=(\S+)/.exec(info)?.[1] ?? language.file;
   const caption = /"([^"]*)"/.exec(info)?.[1] ?? "";
   const direction = /\bdirection=(right|down)\b/.exec(info)?.[1];
-  return { file, caption, direction };
+  const view = /\bview=(as-is|to-be|both|changes)\b/.exec(info)?.[1];
+  return { file, caption, direction, view };
 }
 
 // ---- one docs page ----

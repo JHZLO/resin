@@ -169,9 +169,16 @@ if (model) {
 |---|---|---|
 | `look` | `graphite`, `light` or `dark`, as for a [schema](svg.md#looks) | `graphite` |
 | `direction` | `right`, or `down` to read the flow top to bottom | `right` |
+| `view` | For a flow [as is and to be](flowcharts.md#as-is-and-to-be): `changes`, `both`, `as-is` or `to-be`, which `FLOW_VIEWS` lists | `changes` |
 | `standalone` | Adds a style that picks the ink color from the reader's theme, for files embedded with `<img>` | `false` |
 
 `parseFlow`, `checkFlow` and `lowerFlow` are the steps `compileFlow` runs.
+
+In the model of a flow as is and to be, a shape or a connection that differs has a `change`: its `kind` (`added`, `removed` or `changed`), the `details`, and `was`, the way it is today. Three functions work with it:
+
+- `diffFlow(before, after)` makes one such model of two, for example of two files.
+- `flowVersion(model, "as-is")` takes one version out of it, as a model without changes. `"to-be"` gives the other one.
+- `diffFlowMarkdown(model)` lists the changes in Markdown.
 
 ## Lower-level steps
 

@@ -150,6 +150,86 @@ You rarely write this block yourself: dragging a shape in the [playground](playg
 - With a layout, the direction only decides on which side a shape without a position goes and which sides the connectors prefer.
 - Remove the block and resin lays the shapes out for you again. Nothing else depends on it.
 
+## As is and to be
+
+A flow that is going to change can hold both of its versions: the way it works today, **as is**, and the way it is going to work, **to be**. Put a mark in front of a line that is in one of them only. Everything else is in both, and is written once.
+
+| Mark | As is | To be |
+|---|---|---|
+| none | Yes | Yes |
+| `-` | Yes | No |
+| `+` | No | Yes |
+
+```flow example file=refund.flow direction=down "What changes, marked on the flow"
+  start  asked    "Refund asked for"
+- step   approve  "Wait for the manager"
+- step   pay      "Transfer it by hand"
++ step   pay      "Refund the card"
++ store  refunds
+  end    done     "Customer has the money"
+
+  asked   -> approve
+  approve -> pay
++ asked   -> pay
+- pay     -> done     "in 5 days"
++ pay     -> done     "the same day"
++ pay     ~> refunds
+```
+
+- **A shape that changes** is written twice, once with `-` and once with `+`, under one name. The two may differ in what they say, in their kind and in their service. A connection that changes is written the same way.
+- **What leads to a removed shape** is gone with it, so `asked -> approve` above needs no mark.
+- **A service** has no mark. It is drawn in the versions that have a shape in it.
+- **A position** in the `layout` is for both versions, so what stays does not move.
+
+### Four ways to draw it
+
+| View | Shows |
+|---|---|
+| `changes` | The two over each other, with what is added, removed or changed marked. The default |
+| `both` | The two next to each other, each drawn as it is, with badges on what differs |
+| `as-is` | The flow as it is, on its own |
+| `to-be` | The flow as it is to be, on its own |
+
+```flow example file=refund.flow direction=down view=both "The same document, the two versions next to each other"
+  start  asked    "Refund asked for"
+- step   approve  "Wait for the manager"
+- step   pay      "Transfer it by hand"
++ step   pay      "Refund the card"
++ store  refunds
+  end    done     "Customer has the money"
+
+  asked   -> approve
+  approve -> pay
++ asked   -> pay
+- pay     -> done     "in 5 days"
++ pay     -> done     "the same day"
++ pay     ~> refunds
+```
+
+The view is chosen when you draw, like the direction: `--view both` on the command line, `view: "both"` in the library, or the buttons over the board in the playground.
+
+```bash
+npx resin refund.flow --view both > refund.svg
+npx resin refund.flow --markdown
+```
+
+`--markdown` prints the changes as a list, for a pull request or a ticket:
+
+```text
+- - step `approve` removed: Wait for the manager
+- ~ step `pay` changed: text Transfer it by hand → Refund the card
+- + store `refunds` added
+- - connection `asked -> approve` removed
+- - connection `approve -> pay` removed
+- + connection `asked -> pay` added
+- ~ connection `pay -> done` changed: label in 5 days → the same day
+- + connection `pay ~> refunds` added
+```
+
+You do not have to write the marks yourself. In the [playground](playground.md#as-is-and-to-be) you edit the flow into what it is to be, and the page marks what you change.
+
+Two files work too: [`resin diff`](diff.md#flowcharts) draws what changed from one `.flow` file to another in the same four views.
+
 ## Checks
 
 Errors stop the drawing. They come with a line, a column and a hint, as for a schema:
@@ -166,10 +246,12 @@ checkout.flow:7:13: error: no shape is called `acepted`
 |---|---|
 | ``no shape is called `x` `` in a connection | Correct the name, or add the shape |
 | ``unknown kind of shape `x` `` | A shape is `start`, `step`, `choice`, `store` or `end` |
-| ``duplicate shape `x` ``, ``duplicate service `x` `` | Give each shape, and each service, its own name |
+| ``duplicate shape `x` ``, ``duplicate service `x` `` | Give each shape, and each service, its own name. To replace a shape, mark the old line `-` and the new one `+` |
 | `a connection joins two shapes` | Write the next arrow on its own line |
 | `connections are written outside services` | Move it below the service's closing `}` |
 | `services cannot be nested` | Close the outer service before opening another |
+| `` `a -> b` is in neither version `` | One of its shapes is only as is and the other only to be. Connect it to a shape of its own version |
+| `a service has no mark`, `` `layout` has no mark `` | Mark the shapes in it, or remove the mark |
 | ``a document has one `layout` ``, ``duplicate position for `x` `` | Keep one block, with one line per shape |
 
 Two warnings leave the drawing as it is: `the same connection is already there`, and ``no shape is called `x` `` for a line of the `layout`.
@@ -211,20 +293,25 @@ checkout.flow:9:1: warning: a way out of `accepted` does not say which answer it
   = hint: add the answer: `accepted -> charge "no"`
 ```
 
+In a document with [marks](#as-is-and-to-be) the rules look at each version as a flow of its own. What they find in one version only says which: ``to be, nothing leads to `refunds` ``.
+
 ## In the diagram
 
 A flowchart has the looks of a schema: `graphite`, with no background, and the whiteboard, `light` or `dark`; see [SVG](svg.md#looks). A shape is as large as its text needs, and long text wraps.
 
 Connectors run at right angles around the shapes and leave a shape in the middle of a side. What a connector says stands in a gap cut into its line, so the drawing reads on any background. The same rules draw a flow laid out for you and one laid out by hand. The same document always gives the same SVG.
 
+In the `changes` view an added shape is green with a `+` badge, a removed one red, faded and struck through with a `-` badge, and a changed one amber with a `~` badge, with what it said struck through above what it says. Connectors take the same colors.
+
 ## Grammar
 
 ```ebnf
 document   = { NEWLINE | service | shape | connection | layout }
 service    = "service" name [ STRING ] "{" { NEWLINE | shape } "}"
-shape      = kind name [ STRING ]
+shape      = [ mark ] kind name [ STRING ]
 kind       = "start" | "step" | "choice" | "store" | "end"
-connection = name ( "->" | "~>" ) name [ STRING ]
+connection = [ mark ] name ( "->" | "~>" ) name [ STRING ]
+mark       = "-" | "+"
 layout     = "layout" "{" { NEWLINE | position } "}"
 position   = name NUMBER "," NUMBER
 ```

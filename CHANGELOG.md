@@ -9,9 +9,10 @@ the grammar; the parser then points old syntax at its new form.
 ### Added
 
 - Flowcharts, a second kind of document in a `.flow` file: shapes named by what they mean (`start`, `step`, `choice`, `store`, `end`), connections (`->`, and `~>` for what does not wait), services, and a `layout` block for positions set by hand. See [Flowcharts](https://jhzlo.github.io/resin/docs/flowcharts/).
-- The command line reads `.flow` files: SVG with `--look` and `--down`, `--model`, `--ast`, and `--lint` with four rules of their own.
-- `@jhzlo/resin/flow` for code: `compileFlow`, `lintFlow` and `toFlowSvg`.
-- A flowchart page in the playground, at `/playground/flow/`, where the text and a board you draw on are one document.
+- One flowchart can hold a flow as is and to be: `-` before a line that is only in the first, `+` before one that is only in the second. It is drawn with its changes marked, with the two next to each other, or one at a time. See [As is and to be](https://jhzlo.github.io/resin/docs/flowcharts/#as-is-and-to-be).
+- The command line reads `.flow` files: SVG with `--look`, `--down` and `--view`, `--model`, `--ast`, `--markdown` for the changes, and `--lint` with four rules of their own. `resin diff` compares two of them.
+- `@jhzlo/resin/flow` for code: `compileFlow`, `lintFlow`, `diffFlow` and `toFlowSvg`.
+- A flowchart page in the playground, at `/playground/flow/`, where the text and a board you draw on are one document. It marks what you edit when you plan a change.
 
 ## [1.0.11] - 2026-12-15
 

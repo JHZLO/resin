@@ -107,7 +107,7 @@ table orders {
 
 ## Flowcharts
 
-Flowcharts have lint rules of their own, checked with the same `--lint`: a `choice` with fewer than two ways out or with an answer that is not written, a shape nothing leads to, and a step that leads nowhere. See [Flowcharts](flowcharts.md#lint-rules).
+Flowcharts have lint rules of their own, checked with the same `--lint`: a `choice` with fewer than two ways out or with an answer that is not written, a shape nothing leads to, and a step that leads nowhere. A flow [as is and to be](flowcharts.md#as-is-and-to-be) is checked as two flows. See [Flowcharts](flowcharts.md#lint-rules).
 
 ## Composite references
 

@@ -168,6 +168,21 @@ paid -> thanks  "yes"
 paid -> retry   "no"
 ```
 
+One file can hold a flow as it is and as it is to be: `-` marks a line that is only in the first, `+`
+one that is only in the second. resin draws the two over each other with what changes marked, next to
+each other, or one at a time.
+
+```flow
+  start  asked  "Refund asked for"
+- step   pay    "Transfer it by hand"
++ step   pay    "Refund the card"
+  end    done   "Customer has the money"
+
+  asked -> pay
+- pay   -> done  "in 5 days"
++ pay   -> done  "the same day"
+```
+
 ## Stability
 
 From 1.0.0 the grammar, the model and the viewer's API follow semantic versioning: breaking changes
