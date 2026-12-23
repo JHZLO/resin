@@ -18,15 +18,17 @@ After a paste the same line says how many tables were converted. Review import o
 
 ## Documents and recovery
 
-Documents opens your local workspace. Give a document a name, open a recent document, create a new one, or open an `.erd` or `.sql` file. Download .erd saves the editable source to a file. Loading an example or a shared link preserves the previous document in the recent list.
+Press the document's name, in the header, to see every document of this browser as a card with a small drawing, the one that changed last first. Press a card to open it, and use its buttons to rename, duplicate or delete it. Right after you delete one, Undo brings it back with its history, and so does Ctrl or Cmd + Z while the cards are open.
 
-Edits are saved asynchronously in this browser. The status shows Saving while a write is pending and Saved locally after it commits. Wait for Saved locally before closing or reloading. IndexedDB stores changed documents and recovery records separately; older local documents migrate automatically and the original localStorage data is retained. Browsers that block IndexedDB on first use fall back to localStorage. After migration, blocked storage shows an error so an older backup cannot silently replace newer work. Recovery history keeps up to 20 source snapshots, at most one automatic snapshot per 30 seconds of editing, plus checkpoints before imports, relation edits and document switches. Restoring a snapshot also keeps the version it replaces. Opening a document starts a fresh Undo history.
+A new document starts there too: empty, from an example, or from an `.erd` or `.sql` file, which you pick with Open a file or drop on the cards. An `.sql` file opens together with [its import](#importing-and-updating-ddl). An example or a shared link never replaces a document. It becomes a document of its own.
 
-If browser storage is full, unavailable, corrupt, or changed in another tab, an on-screen message explains the problem. Unsaved work stays in the current session and can be downloaded. Download it before closing, then reload to read the latest stored documents. Browser storage is not a backup: keep `.erd` files for work you need to retain.
+Edits are saved asynchronously in this browser. The status shows Saving while a write is pending and Saved locally after it commits. Wait for Saved locally before closing or reloading. IndexedDB stores changed documents and recovery records separately; older local documents migrate automatically and the original localStorage data is retained. Browsers that block IndexedDB on first use fall back to localStorage. After migration, blocked storage shows an error so an older backup cannot silently replace newer work. Earlier versions, under the cards, is the recovery history of the open document. It keeps up to 20 source snapshots, at most one automatic snapshot per 30 seconds of editing, plus checkpoints before imports, relation edits and document switches. Restoring a snapshot also keeps the version it replaces. Opening a document starts a fresh Undo history.
+
+If browser storage is full, unavailable, corrupt, or changed in another tab, an on-screen message explains the problem. Unsaved work stays in the current session and can be downloaded. Download it before closing, then reload to read the latest stored documents. Browser storage is not a backup. Keep an `.erd` file of work you need: choose resin source in the Export menu.
 
 ## Importing and updating DDL
 
-Documents → Import accepts pasted SQL or a `.sql` file. Preview import shows the converted source and all notes before applying. Choose a new document, add new tables, or update the last import. An optional service name places a single-schema import in that service. Multi-schema SQL retains its existing service blocks.
+The Import tab of Explore accepts pasted SQL or a `.sql` file. Preview import shows the converted source and all notes before applying. Choose a new document, add new tables, or update the last import. An optional service name places a single-schema import in that service. Multi-schema SQL retains its existing service blocks.
 
 Updating an import matches table and column identities. It retains existing descriptions when the new DDL has none, encryption annotations, enum annotations and logical references. Manual service assignment stays with the table. Removed imported tables are removed from the preview; unrelated tables stay. If a retained reference points at a removed table or column, fix the editable preview before applying. Existing comments are retained in a preamble when source is rewritten.
 
@@ -90,13 +92,13 @@ Relations, the next tab, holds the logical references (`~>`) the database never 
 - See the existing single-column logical references and remove one.
 - Add, edit or remove a single-column logical reference using explicit source and target selectors. Physical foreign keys remain in the source.
 
-A reading view hides Relations, like Import, because it changes the source.
+A reading view hides Relations, like Import and History, because it changes the source.
 
 A filter bar identifies path, service and comparison filters. Reset view returns to the whole diagram. Layout runs in a Web Worker, so large layouts do not block the editor. A pending layout can be cancelled or retried. New edits cancel obsolete layout work. Cosmetic changes reuse the last layout when the graph is unchanged.
 
 ## Comparing versions
 
-Documents → Compare opens an older `.erd` or `.sql` file, or accepts its source. Compare versions lists changes and marks them on the diagram. Show changed tables and their neighbors narrows the drawing to the affected area.
+The Compare tab of Explore opens an older `.erd` or `.sql` file, or accepts its source. Compare versions lists changes and marks them on the diagram. Show changed tables and their neighbors narrows the drawing to the affected area.
 
 A link can carry two versions of a document, as the one in a [pull request comment](diff.md#on-pull-requests) does. The playground then marks on the diagram what changed since the older one, a line under the editor counts the tables added, removed and changed, and the side panel tags each table and says what happened to each column. The editor holds the newer version, and edits are compared as you type. Stop comparing, on that line, draws the document alone.
 
@@ -116,7 +118,7 @@ A link can carry two versions of a document, as the one in a [pull request comme
 
 Copy link puts the document, column visibility, audit setting, connector style, layout direction, the parts of a row left out, related view, one service's view, path, service filter and comparison base in the address. Theme, grid, zoom and panel size remain local browser preferences. A link with an unchanged document can still apply different view options.
 
-Copy reading link in Documents opens with the source editor hidden. Recipients can explore the diagram and use Edit a copy to work on their own local document. The link contains the source, and anyone with the link can read it.
+Copy reading link, in the Export menu, copies a link that opens with the source editor hidden. Recipients can explore the diagram and use Edit a copy to work on their own local document. The link contains the source, and anyone with the link can read it.
 
 Copy SVG and the Export menu export the current document with its display filters, related view and comparison included: plain by default, with no background, or on the light or dark board, its dots drawn into the file. The menu also exports a PNG in the current theme, up to 2x resolution, with a maximum side of 8192 pixels and 32 million pixels total. Export checks the current source. If it has errors, correct them before exporting the drawing.
 
@@ -131,6 +133,8 @@ SQL DDL, at the end of the Export menu, shows the document as SQL in the side pa
 | Ctrl or Cmd + K | Find a table |
 | Up, Down, Enter, Shift Enter | In the search: move, go to the table, show it with its related tables only |
 | Esc | Close the search, the column card, the side panel, then the related view or the one service's view |
+| Arrow keys, Enter, Esc | In the documents: go from card to card, open one, close them |
+| Ctrl or Cmd + Z, in the documents, right after deleting one | Bring it back |
 | Ctrl or Cmd + Z, right after pasting SQL | Undo the conversion, keeping the SQL as pasted |
 | Arrow keys on the divider | Resize the editor |
 

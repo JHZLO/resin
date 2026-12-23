@@ -12,7 +12,8 @@ the grammar; the parser then points old syntax at its new form.
 
 ### Changed
 
-- The menu of the flowchart page shows every flowchart of the browser as a card with a small drawing of it. A card is renamed, duplicated and deleted in its place, also the one that is open, and a deleted one comes back with Undo.
+- Both pages of the playground show what the browser keeps, documents on the one and flowcharts on the other, as cards with a small drawing each. A card is renamed, duplicated and deleted in its place, also the one that is open, and a deleted one comes back with Undo.
+- The playground's recovery history is a tab of Explore, called History, and is also opened by Earlier versions under the documents. Copy reading link is in the Export menu.
 
 ## [1.1.0] - 2026-12-24
 
