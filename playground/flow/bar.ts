@@ -11,7 +11,8 @@ export const KIND_NAMES: Record<NodeKind, string> = { start: "Start", step: "Ste
 /** What the bar is about */
 export type Subject =
   | { is: "shapes"; count: number; /** Of the one shape selected */ kind: NodeKind | null; /** undefined: not all in one */ service: string | null | undefined; services: readonly { name: string; description: string | null }[]; note: string | null; back: Back }
-  | { is: "line"; async: boolean; outcome: Outcome | null; back: Back };
+  | { is: "line"; async: boolean; outcome: Outcome | null; back: Back }
+  | { is: "service"; /** The shapes in it */ count: number; /** Its area has a size of its own */ sized: boolean; back: Back };
 
 /** What can be taken back to how it is: some of it ("changed"), or all of it because it is gone ("gone") */
 export type Back = "changed" | "gone" | null;
@@ -24,13 +25,17 @@ export interface BarEvents {
   write(): void;
   /** null takes the shapes out of their service, "" makes a new one */
   service(name: string | null): void;
+  /** Give the area of a service back to its shapes: close around them */
+  fit(): void;
+  /** Take a service away and leave its shapes */
+  dissolve(): void;
   /** Take back what a plan does to them */
   restore(): void;
   remove(): void;
 }
 
-/** Room for the dots between the bar and a shape; a line has none */
-const CLEAR = { shapes: 34, line: 16 };
+/** Room for the dots between the bar and a shape; a line and an area have none */
+const CLEAR = { shapes: 34, line: 16, service: 16 };
 
 /** The arrow keys walk through the entries of a menu */
 export function walk(items: readonly HTMLElement[], e: KeyboardEvent): boolean {
@@ -85,6 +90,8 @@ export class Bar {
     else if (b.dataset.do === "write") this.on.write();
     else if (b.dataset.do === "remove") this.on.remove();
     else if (b.dataset.do === "restore") this.on.restore();
+    else if (b.dataset.do === "fit") this.on.fit();
+    else if (b.dataset.do === "dissolve") this.on.dissolve();
     else if (b.dataset.do === "service") this.toggleMenu(this.menu.hidden === true);
   }
 
@@ -139,7 +146,7 @@ export class Bar {
     }
     const button = (attrs: string, label: string, icon: string, text = "") => `<button type="button" ${attrs} aria-label="${label}" title="${label}">${icon}${text}</button>`;
     // The same row stays for the same kind of selection, so its highlight can glide
-    const shape = subject.is === "line" ? "line" : subject.kind ? "shape" : "shapes";
+    const shape = subject.is !== "shapes" ? subject.is : subject.kind ? "shape" : "shapes";
     const gone = subject.back === "gone";
     if (this.drawn !== `${shape} ${gone}`) {
       this.drawn = `${shape} ${gone}`;
@@ -150,8 +157,9 @@ export class Bar {
       const service = button('data-do="service" aria-haspopup="menu" aria-expanded="false"', "Service", ICONS.service, `<span class="ctx-service"></span>${ICONS.chevron}`);
       const restore = button('data-do="restore"', "Back to as is", ICONS.restore, gone ? "Restore" : "");
       const end = restore + button('data-do="remove"', "Delete (Backspace)", ICONS.remove);
+      const area = button('data-do="write"', "Name (Enter)", ICONS.text) + button('data-do="fit"', "Fit to its shapes", ICONS.fit) + button('data-do="dissolve"', "Remove the area, keep its shapes", ICONS.dissolve) + button('data-do="remove"', "", ICONS.remove);
       if (gone) this.inner.innerHTML = `<span class="ctx-count"></span>${restore}`;
-      else this.inner.innerHTML = shape === "line" ? lines + write + end : shape === "shape" ? kinds + write + service + end : `<span class="ctx-count"></span>${service}${end}`;
+      else this.inner.innerHTML = shape === "service" ? area : shape === "line" ? lines + write + end : shape === "shape" ? kinds + write + service + end : `<span class="ctx-count"></span>${service}${end}`;
       const row = this.inner.querySelector<HTMLElement>(".pills");
       this.pill = row && new Pill(row);
     }
@@ -159,8 +167,13 @@ export class Bar {
     if (name && subject.is === "shapes") name.textContent = subject.service === undefined ? "Several" : (subject.service ?? "No service");
     const n = this.inner.querySelector(".ctx-count");
     if (n) n.textContent = `${subject.is === "shapes" && subject.count > 1 ? `${subject.count} shapes` : ""}${gone ? " Only as is" : ""}`.trim();
-    this.inner.querySelector<HTMLElement>('[data-do="restore"]')!.hidden = !subject.back;
-    const on = subject.is === "line" ? `[data-async="${subject.async}"]` : `[data-kind="${subject.kind}"]`;
+    if (subject.is === "service" && !gone) {
+      for (const what of ["fit", "dissolve"]) this.inner.querySelector<HTMLElement>(`[data-do="${what}"]`)!.hidden = !subject.count || (what === "fit" && !subject.sized);
+      const remove = this.inner.querySelector<HTMLElement>('[data-do="remove"]')!;
+      remove.title = subject.count ? "Delete with its shapes (Backspace)" : "Delete (Backspace)";
+      remove.setAttribute("aria-label", remove.title);
+    } else this.inner.querySelector<HTMLElement>('[data-do="restore"]')!.hidden = !subject.back;
+    const on = subject.is === "line" ? `[data-async="${subject.async}"]` : subject.is === "shapes" ? `[data-kind="${subject.kind}"]` : "none";
     for (const b of this.inner.querySelectorAll<HTMLElement>("[data-kind], [data-async]")) b.setAttribute("aria-pressed", String(b.matches(on)));
     if (subject.is === "line") for (const b of this.inner.querySelectorAll<HTMLElement>("[data-outcome]")) b.setAttribute("aria-pressed", String(b.dataset.outcome === subject.outcome));
     const note = subject.is === "shapes" ? subject.note : null;

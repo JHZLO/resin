@@ -413,6 +413,140 @@ test("says when nothing is in the version that is shown", async ({ page }) => {
   await expect(page.locator("#empty-view")).toBeVisible();
 });
 
+/** A service with a size of its own, larger than its two shapes need, and a shape next to it */
+const sized = 'service shop {\n  start cart "Cart"\n  step pay "Pay"\n}\nend done "Done"\n\ncart -> pay\npay -> done\n\nlayout {\n  service shop  -66,-90 360,240\n  cart  0,0\n  pay   180,0\n  done  420,0\n}\n';
+/** The edges of a service's area, and a place on it without a shape */
+async function area(page: Page, name = "shop") {
+  // Without the stroke, which is wider on what is selected
+  const [l, t, r, b] = await page.locator(`.fl-service[data-service="${name}"] .fl-area`).evaluate((el: SVGRectElement) => {
+    const { a, d, e, f } = el.getScreenCTM()!;
+    return [e, f, e + el.width.baseVal.value * a, f + el.height.baseVal.value * d].map(Math.round);
+  });
+  return { l, t, r, b, x: l + (r - l) * 0.8, y: b - 10 };
+}
+
+test("moves the area of a service with its shapes, by the mouse and by the keys", async ({ page }) => {
+  await open(page, sized.replace("  service shop  -66,-90 360,240\n", ""));
+  const at = await area(page);
+  await drag(page, { x: at.r - 8, y: at.t + 8 }, { x: at.r - 8, y: at.t + 128 });
+  await expect(page.locator('.fl-service.is-selected[data-service="shop"]')).toBeVisible();
+  const places = async () => [...(await code(page)).matchAll(/(cart|pay|done) +(-?\d+),(-?\d+)/g)].map(m => [m[1], Number(m[2]), Number(m[3])]);
+  await expect.poll(async () => (await places())[0][2]).toBeGreaterThan(80);
+  const [cart, pay, done] = await places();
+  expect([cart[1], pay[1], pay[2], done]).toEqual([0, 180, cart[2], ["done", 420, 0]]);
+  // It is still close around its shapes
+  expect(await code(page)).not.toContain("service shop  ");
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(places).toEqual([["cart", 12, cart[2]], ["pay", 192, cart[2]], done]);
+});
+
+test("resizes an area by its corner: no smaller than its shapes, and what it covers comes in", async ({ page }) => {
+  await open(page, sized);
+  let at = await area(page);
+  await page.mouse.click(at.x, at.y);
+  await expect(page.locator(".fl-sizer.is-on")).toBeVisible();
+  // Under the hand the corner is where the hand is
+  await page.mouse.move(at.r, at.b);
+  await page.mouse.down();
+  await page.mouse.move(at.r + 37, at.b + 23, { steps: 5 });
+  await expect.poll(async () => { const now = await area(page); return [now.l, now.t, now.r - at.r, now.b - at.b]; }).toEqual([at.l, at.t, 37, 23]);
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await expect.poll(() => code(page)).toContain("service shop  -66,-90 360,240");
+  await expect.poll(() => area(page)).toEqual(at);
+  await drag(page, { x: at.r, y: at.b }, { x: at.l, y: at.t });
+  await expect.poll(() => code(page)).toContain("service shop  -66,-90 324,132");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(() => code(page)).toContain("service shop  -66,-90 360,240");
+  // Past the shape next to it
+  const done = await middle(page, "done");
+  at = await area(page);
+  await drag(page, { x: at.r, y: (at.t + at.b) / 2 }, { x: done.x + done.width, y: at.b });
+  await expect.poll(() => code(page)).toMatch(/end +done +"Done"\n\}/);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(() => code(page)).toBe(sized);
+});
+
+test("takes hold of the edge of a selected area, not of the dots of the shape beside it", async ({ page }) => {
+  await open(page, sized.replace("  service shop  -66,-90 360,240\n", ""));
+  const [at, pay] = [await area(page), await middle(page, "pay")];
+  await page.mouse.click(at.r - 8, at.t + 8);
+  await expect(page.locator(".fl-sizer.is-on")).toBeVisible();
+  await page.mouse.move(pay.x, pay.y, { steps: 3 });
+  await drag(page, { x: at.r, y: pay.y }, { x: at.r + 60, y: pay.y });
+  await expect.poll(() => code(page)).toMatch(/service shop +-66,/);
+  await expect(page.locator(".fl-node")).toHaveCount(3);
+});
+
+test("reaches an area that lies on a larger one, and keeps a shape in it until it is taken off it", async ({ page }) => {
+  await open(page, 'service small {\n  step a "One"\n}\nservice large {\n  step b "Two"\n}\n\nlayout {\n  service large  -198,-150 720,420\n  a  0,0\n  b  360,0\n}\n');
+  const small = await area(page, "small");
+  await page.mouse.click(small.r - 8, small.t + 8);
+  await expect(page.locator('.fl-service.is-selected[data-service="small"]')).toBeVisible();
+  const a = await middle(page, "a");
+  await drag(page, a, { x: a.x + 16, y: a.y + 14 });
+  await expect.poll(() => code(page)).toMatch(/ a +12,12\n/);
+  expect(await code(page)).toMatch(/service small \{\n +step a "One"\n\}/);
+  await drag(page, await middle(page, "a"), { x: a.x + 40, y: small.b + 60 });
+  await expect.poll(() => code(page)).toMatch(/service small \{\n\}\nservice large \{\n +step b "Two"\n +step a "One"\n\}/);
+});
+
+test("deletes a service in a plan once, and brings it back", async ({ page }) => {
+  await open(page, sized, "changes");
+  const at = await area(page);
+  await page.mouse.click(at.x, at.y);
+  await page.keyboard.press("Delete");
+  await expect.poll(async () => (await marks(page)).slice(0, 2)).toEqual(['- start cart "Cart"', '- step pay "Pay"']);
+  const plan = await code(page);
+  const gone = await area(page);
+  await page.mouse.click(gone.r - 8, gone.t + 8);
+  await page.keyboard.press("Delete");
+  expect(await code(page)).toBe(plan);
+  await page.locator("#ctx").getByRole("button", { name: "Back to as is" }).click();
+  await expect.poll(() => marks(page)).toEqual([]);
+});
+
+test("keeps the size of an area while shapes move in it, leave it and come back", async ({ page }) => {
+  await open(page, sized);
+  const at = await area(page);
+  const out = { x: at.l + 60, y: at.b + 40 };
+  await drag(page, await middle(page, "pay"), { x: at.x - 40, y: at.b - 60 });
+  await expect.poll(() => area(page)).toEqual(at);
+  // Close to it, but not on it
+  for (const name of ["pay", "cart"]) await drag(page, await middle(page, name), out);
+  await expect.poll(() => code(page)).toContain("service shop {\n}\n");
+  await expect.poll(() => area(page)).toEqual(at);
+  await drag(page, await middle(page, "cart"), { x: at.x, y: at.y - 40 });
+  await expect.poll(() => code(page)).toMatch(/service shop \{\n +start +cart +"Cart"\n\}/);
+});
+
+test("renames, fits and removes an area from its bar, and deletes it with its shapes", async ({ page }) => {
+  await open(page, sized);
+  const at = await area(page);
+  await page.mouse.click(at.x, at.y);
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("store");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => code(page)).toMatch(/^service store \{[^]*service store +-66,-90 360,240/);
+  const bar = page.locator("#ctx");
+  await bar.getByRole("button", { name: "Fit to its shapes" }).click();
+  await expect.poll(() => code(page)).not.toContain("360,240");
+  await expect(bar.getByRole("button", { name: "Fit to its shapes" })).toBeHidden();
+  await bar.getByRole("button", { name: "Remove the area, keep its shapes" }).click();
+  await expect(page.locator(".fl-service")).toHaveCount(0);
+  await expect(page.locator(".fl-node")).toHaveCount(3);
+  expect(await code(page)).not.toContain("service");
+  await page.keyboard.press("ControlOrMeta+z");
+  const back = await area(page, "store");
+  await page.mouse.click(back.l + 30, back.t + 6);
+  await page.keyboard.press("Backspace");
+  await expect(page.locator(".fl-node")).toHaveCount(1);
+  await page.locator("#toast").getByRole("button", { name: "Undo" }).click();
+  await expect(page.locator(".fl-node")).toHaveCount(3);
+  await expect(page.locator(".fl-service")).toHaveCount(1);
+});
+
 test("keeps the flowchart after a reload and exports it", async ({ page }) => {
   await open(page);
   const pay = await middle(page, "pay");

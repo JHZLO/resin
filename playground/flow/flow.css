@@ -221,8 +221,13 @@ p { margin: 0; }
 :is(.is-plan .fl-line, .fl-line[data-hue]).is-selected .fl-stroke { stroke-width: 2.8; }
 .fl-line.is-lifted { opacity: .25; }
 
-.fl-area { transition: stroke .14s ease, fill .14s ease; pointer-events: none; }
+.fl-area { transition: stroke .14s ease, fill .14s ease; }
 .fl-area-name { cursor: pointer; }
+.fl-service.is-selected, .fl-service.is-selected .fl-area-name { cursor: grab; }
+@media (hover: hover) and (pointer: fine) { .viewport:not([data-gesture]) .fl-service:not(.is-selected):hover .fl-area { stroke: var(--fl-line); } }
+.fl-service.is-cued .fl-area { stroke: var(--fl-line); }
+.fl-service.is-selected .fl-area { stroke: var(--accent); stroke-width: calc(2px * var(--inv, 1)); }
+.is-plan .fl-service.is-selected .fl-area { stroke: var(--fl-text); }
 .fl-service.is-target .fl-area { stroke: var(--accent); fill: var(--accent-soft); }
 .fl-service.is-new { animation: fade .2s ease; }
 .is-leaving { opacity: 0; pointer-events: none; transition: opacity .13s ease; }
@@ -241,6 +246,17 @@ p { margin: 0; }
 .fl-ends { visibility: hidden; }
 .fl-ends.is-on { visibility: visible; }
 .fl-end { fill: var(--fl-panel); stroke: var(--accent); stroke-width: calc(2px * var(--inv, 1)); cursor: grab; }
+/* the selected area is resized by its edges and corners */
+.fl-sizer { visibility: hidden; }
+.fl-sizer.is-on { visibility: visible; }
+path.fl-size { fill: none; stroke: transparent; stroke-width: calc(12px * var(--inv, 1)); }
+@media (pointer: coarse) { path.fl-size { stroke-width: calc(24px * var(--inv, 1)); } }
+.fl-corner { fill: var(--fl-panel); stroke: var(--accent); stroke-width: 2; }
+.is-plan .fl-corner { stroke: var(--fl-text); }
+:is([data-sides="0"], [data-sides="2"]) { cursor: ew-resize; }
+:is([data-sides="1"], [data-sides="3"]) { cursor: ns-resize; }
+:is([data-sides="01"], [data-sides="23"]) { cursor: nwse-resize; }
+:is([data-sides="21"], [data-sides="03"]) { cursor: nesw-resize; }
 .fl-wire { visibility: hidden; pointer-events: none; }
 .fl-wire.is-on { visibility: visible; }
 .fl-wire-line { fill: none; stroke: var(--accent); stroke-width: 2; }
