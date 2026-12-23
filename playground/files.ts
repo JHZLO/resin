@@ -1,9 +1,14 @@
-// Saving what a page made to a file
+// Reading a file, and saving what a page made to one
 
 export function saveFile(contents: BlobPart, name: string, type = "text/plain"): void {
   const url = URL.createObjectURL(new Blob([contents], { type }));
   const a = document.createElement("a"); a.href = url; a.download = name; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+/** The text of a file a person picked. What it throws is said to them */
+export async function readFile(file: File): Promise<string> {
+  if (file.size > 10 * 1024 * 1024) throw new Error("Choose a file smaller than 10 MB.");
+  try { return await file.text(); } catch { throw new Error("The file could not be read. Try opening it again."); }
 }
 export const fileName = (title: string) => (title.replace(/[^\p{L}\p{M}\p{N}._-]+/gu, "-").replace(/^[-.]+/, "") || "schema").replace(/\.(?:erd|flow)$/, "");
 

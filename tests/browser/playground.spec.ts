@@ -450,7 +450,7 @@ test("cancels a large layout and switches documents without applying stale work"
   await expect(page.locator("#content .rz-t")).toHaveCount(1);
   await expect(page.getByRole("status")).toBeHidden();
   await page.getByRole("button", { name: "Documents", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "Schema workspace" })).toContainText("Recent documents");
+  await expect(page.getByRole("dialog", { name: "Documents" }).getByRole("button", { name: "New document" })).toBeVisible();
 });
 
 test("moves keyboard focus out of search and back when the panel closes", async ({ page }) => {

@@ -49,9 +49,61 @@ describe("local documents", () => {
     const a = new Documents(s.storage, initial, s.clock, s.id);
     a.update(initial);
     const b = new Documents(s.storage, initial, s.clock, s.id);
-    a.rename("Changed in another tab");
+    a.rename(a.active.id, "Changed in another tab");
     expect(b.update({ ...initial, code: "tab b" })).toBe(false);
     expect(b.error).toContain("Another tab");
+  });
+  it("copies, renames and removes a document that is not open, and puts it back as it was", () => {
+    const s = setup();
+    const docs = new Documents(s.storage, { ...initial, reading: true }, s.clock, s.id);
+    const first = docs.active;
+    docs.saveView("Keys", { ...initial, columns: "keys" });
+    docs.update({ ...initial, code: "edited", reading: true });
+    const second = docs.create("Second", initial);
+    const twin = docs.copy(first.id);
+    docs.rename(first.id, "First");
+    expect(docs.active.id).toBe(second.id);
+    const copied = docs.list().find(d => d.id === twin)!;
+    expect(copied).toMatchObject({ title: "Untitled copy", state: { code: "edited" }, revisions: [], views: [{ name: "Keys" }] });
+    // A copy is there to be worked on
+    expect(copied.state.reading).toBeUndefined();
+    const before = docs.list();
+    const gone = docs.remove(first.id)!;
+    expect(new Documents(s.storage, initial).list().map(d => d.id)).not.toContain(first.id);
+    docs.putBack(gone);
+    expect(docs.list()).toEqual(before);
+    expect(new Documents(s.storage, initial).list()).toEqual(before);
+  });
+  it("says so when a copy or a removal is not kept", () => {
+    const s = setup();
+    const docs = new Documents(s.storage, initial, s.clock, s.id);
+    const first = docs.active;
+    docs.create("Second", initial);
+    let said: string | null = null;
+    docs.onChange = () => { said = docs.error; };
+    s.storage.setItem = () => { throw new Error("QuotaExceededError"); };
+    docs.copy(first.id);
+    expect(said).toContain("could not be saved");
+    said = null;
+    docs.remove(first.id);
+    expect(said).toContain("could not be saved");
+  });
+  it("does not remove the open document", () => {
+    const s = setup();
+    const docs = new Documents(s.storage, initial, s.clock, s.id);
+    expect(docs.remove(docs.active.id)).toBeNull();
+    expect(docs.list()).toHaveLength(1);
+  });
+  it("keeps the time of the last change when a document is opened or looked at another way", () => {
+    const s = setup();
+    const docs = new Documents(s.storage, initial, s.clock, s.id);
+    const first = docs.active;
+    docs.create("Second", initial);
+    docs.open(first.id);
+    docs.update({ ...first.state, columns: "keys" });
+    expect(docs.active.updated).toBe(first.updated);
+    docs.update({ ...first.state, code: "edited" });
+    expect(docs.active.updated).toBeGreaterThan(first.updated);
   });
   it("saves a view without replacing the document when it is loaded", () => {
     const s = setup();

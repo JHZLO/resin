@@ -1,0 +1,31 @@
+// The small drawing of a flowchart on its card in the gallery
+
+import { layoutFlow, placeFlow } from "../../src/flow/geometry.ts";
+import { compileFlow } from "../../src/flow/index.ts";
+import { viewScene } from "../../src/flow/scene.ts";
+import { linePath, outline } from "../../src/flow/svg.ts";
+import type { Picture } from "../gallery.ts";
+import { RenderClient } from "../render-client.ts";
+import type { FlowFile } from "./documents.ts";
+
+export type Drawn = Pick<FlowFile, "source" | "direction" | "view">;
+
+/** Apart from the board's, which would call off a layout that is under way here */
+const client = new RenderClient();
+
+export async function picture({ source, direction, view }: Drawn): Promise<Picture> {
+  const { model, doc } = compileFlow(source);
+  if (!model) return { drawing: null, said: "has an error" };
+  const at = model.placed || !model.shapes.length ? placeFlow(model, direction) : await client.run((elk) => layoutFlow(model, elk, direction));
+  const scene = viewScene(model, at, direction, view ?? "changes");
+  const is = (...names: (string | null)[]) => names.filter(Boolean).map((n) => ` is-${n}`).join("");
+  const shapes = new Set(doc.nodes.map((n) => n.name.text)).size;
+  return {
+    drawing: { bounds: scene.bounds, marks: [
+      ...scene.areas.map((a) => `<rect class="sk-area" x="${a.x}" y="${a.y}" width="${a.w}" height="${a.h}" rx="16"/>`),
+      ...scene.lines.map((l) => `<path class="sk-line${is(l.hue)}" d="${linePath(l.points)}"/>`),
+      ...scene.shapes.map((s) => `<path class="sk-shape${is(s.kind, s.change)}" transform="translate(${s.x} ${s.y})" d="${outline(s.kind, s.w, s.h)}"/>`),
+    ].join("") },
+    said: shapes === 0 ? "empty" : shapes === 1 ? "1 shape" : `${shapes} shapes`,
+  };
+}

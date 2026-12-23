@@ -1,6 +1,7 @@
-import { compile, diff, type Document, type Model, type ModelDiff } from "../src/index.ts";
+import { compile, diff, type Document, type Model, type ModelDiff, type SvgOptions } from "../src/index.ts";
 import { quoteName, tableId, typeText, type Table } from "../src/ast.ts";
 import { resolveRef } from "../src/checker.ts";
+import type { SharedState } from "./share.ts";
 
 const q = quoteName;
 const text = (s: string | null) => s === null ? "" : ` ${JSON.stringify(s)}`;
@@ -159,6 +160,16 @@ function checked(source: string): string {
   const r = compile(source);
   if (!r.model) throw new Error(r.diagnostics.filter(d => d.severity === "error").map(d => d.message).join("\n"));
   return source;
+}
+
+/** How the canvas draws a state. Services folds every service while the whole schema is shown. A view
+ *  of a part (one service, a table's neighbors, a path) is about tables, so it draws them in full there;
+ *  one service's view folds the services it links to */
+export function drawing(model: Model, current: Pick<SharedState, "columns"> & Partial<SharedState>): Pick<SvgOptions, "columns" | "fold"> {
+  const level = current.columns === "services" ? "all" : current.columns;
+  if (current.service && !current.related) return { columns: level, fold: model.services.map((s) => s.name).filter((s) => s !== current.service) };
+  if (current.columns !== "services" || current.related || current.view?.path) return { columns: level };
+  return { columns: "none", fold: model.services.map((s) => s.name) };
 }
 
 export type Direction = "both" | "outgoing" | "incoming";

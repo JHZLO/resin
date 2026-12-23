@@ -57,6 +57,9 @@ export class DocumentStore {
             if (history) store.put(revisions, `history:${record.id}`);
             if (imported) store.put(sql, `import:${record.id}`);
           }
+          for (const id of (request.result as Metadata | undefined)?.ids ?? []) {
+            if (!ids.includes(id)) for (const kind of ["document", "history", "import"]) store.delete(`${kind}:${id}`);
+          }
           store.put({ revision: expected + 1, active, ids } satisfies Metadata, "workspace");
         } catch { try { transaction.abort(); } catch { /* A failed request may already have aborted it. */ } }
       };

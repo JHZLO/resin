@@ -1,4 +1,4 @@
-// The icons the flowchart page draws from its script
+// The icons the flowchart page and the gallery draw from their scripts
 
 import type { NodeKind } from "../../src/flow/index.ts";
 

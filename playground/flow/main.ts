@@ -18,6 +18,7 @@ import { hasMarks, isIn } from "../../src/flow/versions.ts";
 import type { SvgLook } from "../../src/svg.ts";
 import { createEditor } from "../editor.ts";
 import { fileName, saveFile, svgToPng } from "../files.ts";
+import { Gallery } from "../gallery.ts";
 import { RenderClient } from "../render-client.ts";
 import { pack, unpack } from "../share.ts";
 import { showStars } from "../stars.ts";
@@ -25,9 +26,9 @@ import { isDark, themeButton } from "../theme.ts";
 import { type Back, Bar, KIND_NAMES, walk } from "./bar.ts";
 import { Board, type Part, type Selection, type ShowOptions, type Side } from "./canvas.ts";
 import { type FlowFile, FlowFiles, viewOf } from "./documents.ts";
-import { Gallery, walkCards } from "./gallery.ts";
 import { KIND_ICONS } from "./icons.ts";
 import { FLOW, type Marks, mark } from "./language.ts";
+import { type Drawn, picture } from "./picture.ts";
 import { Pill } from "./pill.ts";
 import { type Ending, Writer } from "./writer.ts";
 
@@ -934,17 +935,6 @@ function arrow(dx: number, dy: number, e: KeyboardEvent): void {
 document.addEventListener("keydown", (e) => {
   const target = e.target as HTMLElement;
   const command = MAC ? e.metaKey : e.ctrlKey;
-  // The gallery lies over the board: no key is for what is behind it, and undo is for what was done in it
-  if (!byId("files-menu").hidden) {
-    if (e.key === "Escape") setFiles(false, true);
-    // To some browsers this key means the page before this one
-    else if (e.key === "Backspace" && !target.closest("input, .cm-editor")) e.preventDefault();
-    else if (command && !e.shiftKey && !e.defaultPrevented && e.key.toLowerCase() === "z") {
-      e.preventDefault();
-      document.querySelector<HTMLElement>("#toast:not([hidden]) button")?.click();
-    }
-    return;
-  }
   if (e.key === "\\" && (e.metaKey || e.ctrlKey)) {
     e.preventDefault();
     fold(!folded(), false);
@@ -1114,23 +1104,21 @@ byId("editor-show").addEventListener("click", () => {
 
 // ---- menus ----
 
-function menu(button: HTMLElement, panel: HTMLElement, fill?: () => void, move = walk): (open: boolean) => void {
+function menu(button: HTMLElement, panel: HTMLElement): (open: boolean) => void {
   const set = (open: boolean, focus = false) => {
-    if (open) fill?.();
     panel.hidden = !open;
     button.setAttribute("aria-expanded", String(open));
-    if (focus) (open ? panel.querySelector<HTMLElement>("[aria-current]") ?? panel.querySelector<HTMLElement>("button") : button)?.focus();
+    if (focus) (open ? panel.querySelector<HTMLElement>("button") : button)?.focus();
   };
   button.addEventListener("click", (e) => set(panel.hidden === true, e.detail === 0));
   panel.addEventListener("keydown", (e) => {
     if (e.key === "Escape") set(false, true);
-    else if (!move([...panel.querySelectorAll<HTMLElement>("button, input")], e)) return;
+    else if (!walk([...panel.querySelectorAll<HTMLElement>("button")], e)) return;
     e.preventDefault();
     e.stopPropagation();
   });
   document.addEventListener("pointerdown", (e) => {
-    // The toast may offer to undo what was done in the panel
-    if (!panel.hidden && ![panel, button, byId("toast")].some((el) => el.contains(e.target as Node))) set(false);
+    if (!panel.hidden && ![panel, button].some((el) => el.contains(e.target as Node))) set(false);
   }, true);
   return set;
 }
@@ -1168,18 +1156,23 @@ function keep(other: FlowFile): void {
 }
 /** What a file is by now: another tab may have changed it since the gallery opened */
 const latest = (f: FlowFile): FlowFile => files.list().find((other) => other.id === f.id) ?? f;
-/** The open file is in the gallery before it is kept: nothing may have been drawn in it yet */
-function showFiles(): void {
-  const kept = files.list();
-  gallery.show(kept.some((f) => f.id === file.id) ? kept : [file, ...kept], file);
-}
-const gallery = new Gallery(byId("files"), [[byId("new-example"), checkout], [byId("new-plan"), refund]], {
+const gallery = new Gallery<Drawn, FlowFile>({ button: byId("workspace-open"), panel: byId("files-menu"), toast: byId("toast") }, [
+  [byId("new-example"), { source: checkout, direction: "right" }],
+  [byId("new-plan"), { source: refund, direction: "right" }],
+], {
+  list() {
+    saveNow();
+    const kept = files.list();
+    // The open file is there before it is kept: nothing may have been drawn in it yet
+    return kept.some((f) => f.id === file.id) ? kept : [file, ...kept];
+  },
+  current: () => file.id,
+  key: ({ source, direction, view }) => JSON.stringify([source, direction, view]),
+  picture,
   open(f) {
-    setFiles(false);
     if (f.id !== file.id) open(latest(f));
   },
   rename(f, title) {
-    f.title = title;
     if (f.id !== file.id) return keep({ ...latest(f), title });
     file.title = title;
     syncTitle();
@@ -1190,8 +1183,7 @@ const gallery = new Gallery(byId("files"), [[byId("new-example"), checkout], [by
     const { source, direction, view } = latest(f);
     const twin = { ...newFile(`${f.title} copy`, source, direction), view };
     keep(twin);
-    showFiles();
-    return twin;
+    return twin.id;
   },
   remove(f) {
     saveNow();
@@ -1203,29 +1195,23 @@ const gallery = new Gallery(byId("files"), [[byId("new-example"), checkout], [by
       open(next ?? newFile("Untitled", ""), !next);
     }
     const then = file;
-    showFiles();
     toast(`Deleted ${f.title}`, { label: "Undo", run: () => {
       keep(gone);
       if (wasOpen && file === then) open(gone);
-      showFiles();
-      gallery.focus(f.id);
+      gallery.show(f.id);
     } });
   },
 });
-const setFiles: (open: boolean, focus?: boolean) => void = menu(byId("workspace-open"), byId("files-menu"), () => {
-  saveNow();
-  showFiles();
-}, walkCards);
 byId("new-file").addEventListener("click", () => {
-  setFiles(false);
+  gallery.close();
   open(newFile("Untitled", ""), true);
 });
 byId("new-example").addEventListener("click", () => {
-  setFiles(false);
+  gallery.close();
   open(newFile("Checkout", checkout), true);
 });
 byId("new-plan").addEventListener("click", () => {
-  setFiles(false);
+  gallery.close();
   open(newFile("Refund", refund), true);
 });
 byId("empty-example").addEventListener("click", () => {

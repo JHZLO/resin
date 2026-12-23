@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ago, crop } from "./gallery.ts";
 
-describe("the part of a flowchart on its card", () => {
+describe("the part of a drawing on its card", () => {
   it("shows a small one in the middle, and does not blow it up to fill the card", () => {
     const seen = crop({ x: 0, y: 0, w: 200, h: 100 }, 2);
     expect(seen).toEqual({ x: -220, y: -110, w: 640, h: 320, cut: null });
@@ -23,7 +23,7 @@ describe("the part of a flowchart on its card", () => {
   });
 });
 
-describe("when a flowchart last changed", () => {
+describe("when a file last changed", () => {
   const now = new Date(2026, 2, 10, 9, 30).getTime();
   it.each([
     ["Just now", new Date(2026, 2, 10, 9, 29, 30)],

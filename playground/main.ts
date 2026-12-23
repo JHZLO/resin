@@ -4,14 +4,16 @@
 
 import orderExample from "../examples/order.erd";
 import shopExample from "../examples/shop.erd";
-import { type CardPart, type Diagnostic, type Model, type SqlDdl, type SqlDialect, type SvgLook, type SvgOptions, type SvgResult, CARD_PARTS, SQL_DIALECTS, compile, diff, format, fromSql, looksLikeSql, parse, toSql } from "../src/index.ts";
+import { type CardPart, type Diagnostic, type Model, type SqlDdl, type SqlDialect, type SvgLook, type SvgResult, CARD_PARTS, SQL_DIALECTS, compile, diff, format, fromSql, looksLikeSql, parse, toSql } from "../src/index.ts";
 import { Documents, type LocalDocument } from "./documents.ts";
 import { AnalysisClient } from "./analysis-client.ts";
 import { RenderClient } from "./render-client.ts";
-import { fileName, saveFile, svgToPng } from "./files.ts";
+import { fileName, readFile, saveFile, svgToPng } from "./files.ts";
+import { Gallery, type Item } from "./gallery.ts";
+import { picture } from "./picture.ts";
 import { isDark, themeButton } from "./theme.ts";
 import { createWorkspace } from "./workspace.ts";
-import { relatedModel, relationPath, serviceModel, subset } from "./schema-tools.ts";
+import { drawing, relatedModel, relationPath, serviceModel, subset } from "./schema-tools.ts";
 import { columnDetails, serviceDetails, sqlDetails, tableDetails } from "../viewer/details.ts";
 import { type PasteConverter, createEditor } from "./editor.ts";
 import { type SharedState, decode, encode } from "./share.ts";
@@ -110,9 +112,19 @@ function placeToast(): void {
 }
 const pillWatch = new MutationObserver(() => { if (!byId("toast").hidden) placeToast(); });
 queueMicrotask(() => { for (const p of document.querySelectorAll("#view-summary, .float.related")) pillWatch.observe(p, { attributes: true, attributeFilter: ["hidden"] }); });
-function toast(message: string): void {
+function toast(message: string, action?: { label: string; run: () => void }): void {
   const el = byId("toast");
   el.textContent = message;
+  if (action) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = action.label;
+    b.addEventListener("click", () => {
+      el.hidden = true;
+      action.run();
+    });
+    el.append(b);
+  }
   // Centered over the board, so an open editor does not sit under it
   const board = document.querySelector(".viewport")?.getBoundingClientRect();
   el.style.left = board && board.width ? `${board.left + board.width / 2}px` : "";
@@ -121,7 +133,7 @@ function toast(message: string): void {
   clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => {
     el.hidden = true;
-  }, 1800);
+  }, action ? 6000 : Math.max(1800, 60 * message.length)); // a reason takes longer to read than "Link copied"
 }
 
 async function copy(text: string, done: string): Promise<void> {
@@ -701,16 +713,6 @@ function modelForView(model: Model, current: SharedState): Model {
   return shown;
 }
 
-/** How the canvas draws a state. Services folds every service while the whole schema is shown. A view
- *  of a part (one service, a table's neighbors, a path) is about tables, so it draws them in full there;
- *  one service's view folds the services it links to */
-function drawing(model: Model, current: SharedState): Pick<SvgOptions, "columns" | "fold"> {
-  const level = current.columns === "services" ? "all" : current.columns;
-  if (current.service && !current.related) return { columns: level, fold: model.services.map((s) => s.name).filter((s) => s !== current.service) };
-  if (current.columns !== "services" || current.related || current.view?.path) return { columns: level };
-  return { columns: "none", fold: model.services.map((s) => s.name) };
-}
-
 async function render(): Promise<void> {
   const seq = ++renderSeq;
   renderer.cancel();
@@ -1142,7 +1144,7 @@ function togglePart(part: CardPart): void {
 byId<HTMLSelectElement>("example").addEventListener("change", (e) => {
   const key = (e.target as HTMLSelectElement).value;
   if (!EXAMPLES[key]) return;
-  openDocument(documents.create(`${key}.erd`, { ...state, code: EXAMPLES[key], related: null, service: null, base: null, view: {}, reading: false }));
+  startDocument(`${key}.erd`, EXAMPLES[key]);
 });
 
 byId("grid-toggle").addEventListener("click", () => {
@@ -1635,14 +1637,16 @@ const workspace = createWorkspace({
   // A view from Explore or Compare replaces one service's view unless it brings its own; a rename keeps it
   view: next => { Object.assign(state, "view" in next || "related" in next ? { service: null } : {}, next); fitNext = true; syncControls(); save(); scheduleHash(); void render(); },
   notify: toast,
-  shareReading: async () => { const hash = await encode({ ...state, reading: true }); await copy(`${location.href.split("#")[0]}${hash}`, "Reading link copied"); },
 });
-byId("workspace-open").addEventListener("click", () => workspace.show("Documents"));
 byId("view-reset").addEventListener("click", () => { state.view = {}; state.related = null; state.service = null; fitNext = true; save(); scheduleHash(); syncControls(); void render(); });
 byId("explore-open").addEventListener("click", () => workspace.show("Explore"));
 byId("edit-copy").addEventListener("click", () => {
   openDocument(documents.create(`${documents.activeInfo.title} copy`, { ...state, reading: false }));
   fold(false, false);
+});
+byId("share-reading").addEventListener("click", async () => {
+  const hash = await encode({ ...state, reading: true });
+  await copy(`${location.href.split("#")[0]}${hash}`, "Reading link copied");
 });
 byId("download-source").addEventListener("click", () => saveFile(state.code, `${fileName(documents.activeInfo.title)}.erd`));
 byId("download-png").addEventListener("click", async () => {
@@ -1664,6 +1668,102 @@ function openDocument(document: LocalDocument): void {
   closeSqlBar(); closeInspector(); closePop(); fitNext = true;
   syncControls(); syncReading(); save(); scheduleHash(); void render();
 }
+/** A document of its own, drawn the way the open one is */
+function startDocument(title: string, code: string): void {
+  openDocument(documents.create(title, { ...state, code, related: null, service: null, base: null, view: {}, reading: false }));
+}
+
+// ---- the documents of this browser ----
+
+const gallery = new Gallery<{ state: SharedState }, Item & { state: SharedState }>({ button: byId("workspace-open"), panel: byId("files-menu"), toast: byId("toast") }, [
+  [byId("new-orders"), { state: { ...state, code: EXAMPLES.order } }],
+  [byId("new-shop"), { state: { ...state, code: EXAMPLES.shop } }],
+], {
+  list: () => documents.list().map(({ id, title, updated, state }) => ({ id, title, at: updated, state })),
+  current: () => documents.activeInfo.id,
+  key: ({ state: { code, columns, audit, room, layout, hide } }) => JSON.stringify([code, columns, audit, room, layout, hide]),
+  picture: ({ state }) => picture(state),
+  open(f) {
+    if (f.id !== documents.activeInfo.id) openDocument(documents.open(f.id)!);
+  },
+  rename(f, title) {
+    documents.rename(f.id, title);
+    save();
+    syncControls();
+  },
+  copy: (f) => documents.copy(f.id),
+  remove(f) {
+    const wasOpen = f.id === documents.activeInfo.id;
+    // From one that is only for reading there is no way back to the documents
+    const next = documents.list().find((d) => d.id !== f.id && !d.state.reading);
+    if (!next) startDocument("Untitled", "");
+    else if (wasOpen) openDocument(documents.open(next.id)!);
+    const gone = documents.remove(f.id)!;
+    const then = documents.activeInfo.id;
+    toast(`Deleted ${f.title}`, { label: "Undo", run: () => {
+      documents.putBack(gone);
+      if (wasOpen && documents.activeInfo.id === then) {
+        openDocument(documents.open(gone.id)!);
+        // Nothing was made of the one that took its place
+        if (!next && documents.list().find((d) => d.id === then)?.state.code === "") documents.remove(then);
+      }
+      gallery.show(gone.id);
+    } });
+  },
+});
+byId("new-file").addEventListener("click", () => {
+  gallery.close();
+  startDocument("Untitled", "");
+});
+byId("new-orders").addEventListener("click", () => {
+  gallery.close();
+  startDocument("Orders", EXAMPLES.order);
+});
+byId("new-shop").addEventListener("click", () => {
+  gallery.close();
+  startDocument("Shop", EXAMPLES.shop);
+});
+byId("open-history").addEventListener("click", () => {
+  gallery.close(true);
+  workspace.show("History");
+});
+
+/** An .erd or .sql file becomes a document. After SQL, the import shows what was converted */
+async function openFile(file: File | undefined): Promise<void> {
+  if (!file) return;
+  let source;
+  try {
+    source = await readFile(file);
+  } catch (e) {
+    return toast((e as Error).message);
+  }
+  const kind = /\.(erd|sql)$/i.exec(file.name)?.[1].toLowerCase();
+  const sql = kind === "sql" || (!kind && looksLikeSql(source)) ? fromSql(source) : null;
+  if (sql && !sql.tables) return toast(sql.notes[0]?.message ?? "No tables found in this SQL");
+  gallery.close(true);
+  startDocument(file.name.replace(/\.[^.]+$/, ""), sql?.source ?? source);
+  if (!sql) return;
+  documents.imported({ sql: source, source: sql.source, notes: sql.notes });
+  workspace.show("Import");
+}
+const filePick = byId<HTMLInputElement>("file-pick");
+byId("open-file").addEventListener("click", () => filePick.click());
+filePick.addEventListener("change", () => {
+  void openFile(filePick.files?.[0]);
+  filePick.value = "";
+});
+const filesMenu = byId("files-menu");
+filesMenu.addEventListener("dragover", (e) => {
+  e.preventDefault();
+  filesMenu.classList.add("is-over");
+});
+filesMenu.addEventListener("dragleave", () => filesMenu.classList.remove("is-over"));
+filesMenu.addEventListener("drop", (e) => {
+  e.preventDefault();
+  filesMenu.classList.remove("is-over");
+  void openFile(e.dataTransfer?.files[0]);
+});
+
 async function adopt(shared: Partial<typeof state> | null): Promise<void> {
   if (typeof shared?.code !== "string") return;
   // A link without one service's view shows the whole schema, whatever was open before

@@ -1,5 +1,5 @@
 import { compile, diff, fromSql, looksLikeSql, type Model } from "../src/index.ts";
-import { fileName, saveFile } from "./files.ts";
+import { readFile } from "./files.ts";
 import { Documents, type ImportRecord, type LocalDocument } from "./documents.ts";
 import type { SharedState } from "./share.ts";
 import { addLogicalReferences, assignService, mergeImport, referenceCandidates, relatedModel, relationPath, removeLogicalReference, type Candidate, type Direction } from "./schema-tools.ts";
@@ -12,7 +12,6 @@ interface Host {
   edit(source: string): void;
   view(state: Partial<SharedState>): void;
   notify(message: string): void;
-  shareReading(): void;
 }
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, text = "", className = ""): HTMLElementTagNameMap[K] => {
   const node = document.createElement(tag); node.textContent = text; node.className = className; return node;
@@ -34,11 +33,10 @@ export function createWorkspace(host: Host): { show(tab?: string): void; refresh
   body.id = "workspace-body"; body.setAttribute("role", "tabpanel");
   const status = el("p", "", "workspace-message");
   status.setAttribute("role", "status");
-  let tab = "Documents";
+  let tab = "Explore";
   let returned: HTMLElement | null = null;
   let generation = 0;
-  // Documents opens from the document name in the header, so it is not a tab of its own
-  const tabs = ["Import", "Explore", "Relations", "Compare"];
+  const tabs = ["Import", "Explore", "Relations", "Compare", "History"];
   for (const name of tabs) {
     const b = button(name, () => showTab(name));
     b.setAttribute("role", "tab"); b.setAttribute("aria-controls", body.id); b.id = `workspace-tab-${name.toLowerCase()}`;
@@ -76,10 +74,9 @@ export function createWorkspace(host: Host): { show(tab?: string): void; refresh
     const read = async (picked: File | undefined) => {
       if (!picked) return;
       const current = generation;
-      if (picked.size > 10 * 1024 * 1024) { message("Choose a file smaller than 10 MB."); return; }
       label.textContent = picked.name;
-      try { const source = await picked.text(); if (current === generation && dialog.open) action(picked.name, source); }
-      catch { message("The file could not be read. Try opening it again."); }
+      try { const source = await readFile(picked); if (current === generation && dialog.open) action(picked.name, source); }
+      catch (e) { message(e instanceof Error ? e.message : String(e)); }
     };
     picker.addEventListener("change", () => read(picker.files?.[0]));
     const zone = el("label", "", "ws-drop");
@@ -91,51 +88,26 @@ export function createWorkspace(host: Host): { show(tab?: string): void; refresh
     return zone;
   }
   function showTab(name: string): void {
-    const editing = ["Documents", "Import", "Relations"];
+    const editing = ["Import", "Relations", "History"];
     if (host.state().reading && editing.includes(name)) name = "Explore";
     tab = name; generation++;
     body.replaceChildren(); message(host.documents.error ?? "");
     for (const b of nav.querySelectorAll<HTMLButtonElement>("button")) { b.hidden = host.state().reading === true && editing.includes(b.textContent ?? ""); const on = b.textContent === name; b.setAttribute("aria-selected", String(on)); b.tabIndex = on ? 0 : -1; }
-    if (name === "Documents") body.removeAttribute("aria-labelledby");
-    else body.setAttribute("aria-labelledby", `workspace-tab-${name.toLowerCase()}`);
-    if (name === "Documents") documents();
-    else if (name === "Import") imports();
+    body.setAttribute("aria-labelledby", `workspace-tab-${name.toLowerCase()}`);
+    if (name === "Import") imports();
     else if (name === "Explore") explore();
     else if (name === "Relations") relations();
-    else compare();
+    else if (name === "Compare") compare();
+    else history();
   }
-  function open(d: LocalDocument): void { host.open(d); dialog.close(); }
-  function documents(): void {
+  function history(): void {
     const docs = host.documents;
-    const active = docs.active;
-    const name = input(active.title);
-    body.append(field("Document name", name), actions(
-      button("Rename", () => { docs.rename(name.value); host.view({}); showTab(tab); }),
-      button("New document", () => open(docs.create("Untitled", { ...host.state(), code: "", base: null, related: null, view: {}, reading: false }))),
-      button("Download .erd", () => saveFile(host.state().code, `${fileName(docs.active.title)}.erd`)),
-      button("Copy reading link", host.shareReading),
-    ));
-    body.append(field("Open .erd or .sql file", file(".erd,.sql,text/plain", (name, source) => {
-      if (looksLikeSql(source)) {
-        const result = fromSql(source);
-        if (!result.tables) { message(result.notes.map(n => n.message).join("\n") || "No tables found in this SQL."); return; }
-        const d = docs.create(name.replace(/\.[^.]+$/, ""), { ...host.state(), code: result.source, base: null, related: null, view: {}, reading: false });
-        docs.imported({ sql: source, source: result.source, notes: result.notes }); host.open(d); showTab("Import");
-      } else open(docs.create(name.replace(/\.erd$/, ""), { ...host.state(), code: source, base: null, related: null, view: {}, reading: false }));
-    })));
-    body.append(el("p", "Documents are stored in this browser. Download an .erd file for a portable copy. Shared links open as separate documents.", "workspace-hint"));
-    section("Recent documents");
-    const list = el("div", "", "workspace-list");
-    for (const d of docs.list()) {
-      const row = actions(el("span", d.title, "workspace-grow"), el("small", new Date(d.updated).toLocaleString()), button(d.id === active.id ? "Current" : "Open", () => { const next = docs.open(d.id); if (next) open(next); }));
-      list.append(row);
-    }
-    body.append(list);
-    section("Recovery history");
-    if (!active.revisions.length) body.append(el("p", "Snapshots appear as you edit or replace the source.", "workspace-hint"));
-    for (const revision of [...active.revisions].reverse()) body.append(actions(
+    const { revisions } = docs.active;
+    section("Earlier versions");
+    if (!revisions.length) body.append(el("p", "Snapshots appear as you edit or replace the source.", "workspace-hint"));
+    for (const revision of revisions.reverse()) body.append(actions(
       el("span", `${new Date(revision.at).toLocaleString()} - ${revision.reason}`, "workspace-grow"),
-      button("Restore", () => { const d = docs.restore(revision.at); if (d) open(d); }),
+      button("Restore", () => { const d = docs.restore(revision.at); if (d) { host.open(d); dialog.close(); } }),
     ));
   }
 

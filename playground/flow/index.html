@@ -20,6 +20,7 @@
 <style>
 /*TOKENS*/
 /*FLOW-CSS*/
+/*GALLERY-CSS*/
 </style>
 </head>
 <body>
@@ -32,7 +33,7 @@
     </div>
     <div class="corner menu-wrap">
       <button type="button" class="btn doc-pick" id="workspace-open" aria-label="Flowcharts" aria-haspopup="dialog" aria-expanded="false" aria-controls="files-menu" title="Flowcharts"><span id="document-name">Untitled</span><small><i aria-hidden="true"></i><span id="save-status">Saved locally</span></small><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
-      <div class="menu files-menu" id="files-menu" role="dialog" aria-label="Flowcharts" hidden>
+      <div class="menu files-menu" id="files-menu" role="dialog" aria-label="Flowcharts" tabindex="-1" hidden>
         <ul class="cards" id="files">
           <li class="card"><button type="button" class="card-open" id="new-file" aria-labelledby="new-file-name"><span class="pic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5.5v13M5.5 12h13"/></svg></span></button><span class="card-name" id="new-file-name">New flowchart</span></li>
         </ul>

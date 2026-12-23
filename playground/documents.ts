@@ -76,9 +76,10 @@ export class Documents {
       while (this.dirty.size) {
         const batch = this.dirty; this.dirty = new Map();
         // Copy only mutable containers; strings and unchanged history records are immutable.
-        const writes: DocumentWrite[] = [...batch].map(([id, flags]) => {
-          const d = this.data.documents.find(d => d.id === id)!;
-          return { document: { ...d, state: copyState(d.state), views: structuredClone(d.views), revisions: flags.history ? d.revisions.slice() : [], imported: flags.imported ? d.imported : null }, ...flags };
+        const writes: DocumentWrite[] = [...batch].flatMap(([id, flags]) => {
+          const d = this.data.documents.find(d => d.id === id);
+          // It may have been removed since it changed
+          return d ? [{ document: { ...d, state: copyState(d.state), views: structuredClone(d.views), revisions: flags.history ? d.revisions.slice() : [], imported: flags.imported ? d.imported : null }, ...flags }] : [];
         });
         try {
           await this.backend!.commit(this.data.active, this.data.documents.map(d => d.id), writes);
@@ -151,10 +152,14 @@ export class Documents {
     return { id: this.id(), title: title.trim() || "Untitled", updated: this.now(), state: copyState(state), revisions: [], views: [], imported: null };
   }
   private persist(): boolean {
+    const kept = this.keep();
+    this.onChange();
+    return kept;
+  }
+  private keep(): boolean {
     if (!this.readable || this.blocked) return false;
     if (this.backend) {
       this.pending = true;
-      this.onChange();
       if (!this.queued) { this.queued = true; queueMicrotask(() => { this.queued = false; void this.flush(); }); }
       return true;
     }
@@ -187,10 +192,13 @@ export class Documents {
     const unchanged = d.state.code === next.code && d.state.base === next.base
       && JSON.stringify({ ...d.state, code: "", base: "" }) === JSON.stringify({ ...next, code: "", base: "" });
     if (this.backend && unchanged && !this.dirty.size) return this.error === null;
-    if (d.state.code !== state.code && (!d.revisions.length || this.now() - d.revisions.at(-1)!.at >= 30_000)) this.checkpoint();
+    if (d.state.code !== state.code) {
+      if (!d.revisions.length || this.now() - d.revisions.at(-1)!.at >= 30_000) this.checkpoint();
+      // Another look at it, or opening it, is not a change of the document
+      d.updated = this.now();
+    }
     d.state = next;
     this.touch(d);
-    d.updated = this.now();
     return this.persist();
   }
   create(title: string, state: SharedState): LocalDocument {
@@ -210,7 +218,36 @@ export class Documents {
     this.persist();
     return this.active;
   }
-  rename(title: string): void { this.current().title = title.trim() || "Untitled"; this.touch(this.current()); this.persist(); }
+  rename(id: string, title: string): void {
+    const d = this.data.documents.find(d => d.id === id);
+    if (!d) return;
+    d.title = title.trim() || "Untitled";
+    this.touch(d);
+    this.persist();
+  }
+  /** A copy to work on, with a history of its own. The open document stays open */
+  copy(id: string): string {
+    const d = this.data.documents.find(d => d.id === id)!;
+    const twin = { ...this.make(`${d.title} copy`, { ...d.state, reading: false }), views: clone(d.views), imported: clone(d.imported) };
+    this.data.documents.push(twin);
+    this.touch(twin, true, true);
+    this.persist();
+    return twin.id;
+  }
+  /** Take a document away, with all that `putBack` needs. The open one stays: open another first */
+  remove(id: string): LocalDocument | null {
+    const at = this.data.documents.findIndex(d => d.id === id);
+    if (at < 0 || id === this.data.active) return null;
+    const [gone] = this.data.documents.splice(at, 1);
+    this.touch(this.current());
+    this.persist();
+    return gone;
+  }
+  putBack(document: LocalDocument): void {
+    this.data.documents.push(document);
+    this.touch(document, true, true);
+    this.persist();
+  }
   restore(at: number): LocalDocument | null {
     const revision = this.current().revisions.find(r => r.at === at);
     if (!revision) return null;
