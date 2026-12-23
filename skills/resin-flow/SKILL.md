@@ -45,15 +45,15 @@ service payments "Payment service" {
 end     done      "Customer has the money"
 
 asked   -> recent
-recent  -> refund   pass "yes"
-recent  -> refused  fail "no"
+recent  -> refund   "yes"
+recent  -> refused  "no"
 refund  -> ledger
 refund  -> done
 ```
 
 - **Shapes**: `start` where it begins, `step` something that is done, `choice` a question, `store` data that is kept, `end` where it stops. Each is `kind name "text"`. A name is letters, digits and underscores, or anything else in backticks.
 - **Connections**: `a -> b "text"` means `b` happens after `a`. `a ~> b` hands over without waiting: a message, an event, a job. One arrow per line.
-- **Answers**: every way out of a `choice` says which answer it is. Put `pass` before the text when the answer lets the flow go on as it should, and `fail` when something is missing, refused or broken. They draw the arrow in green or red. Judge by meaning, not by the word: after "Is anything missing?" the answer "yes" is the `fail`. An answer that is neither, such as a detour, gets no such word.
+- **Answers**: every way out of a `choice` says which answer it is. An arrow that says "yes" is drawn in green and one that says "no" in red, so ask the question in such a way that yes lets the flow go on: "Is everything there?", not "Is anything missing?". resin reads yes and no in English and Korean. For any other answer, write `pass` before the text when the flow goes on as it should and `fail` when something is missing, refused or broken. Either word wins over a yes or no in the text, for a question that has to keep its wording. An answer that is neither good nor bad, such as a detour, gets no such word and says something other than yes or no: "member" and "guest".
 - **Services**: `service name "text" { ... }` holds the shapes one service, team or phase owns. Connections are written outside of it.
 
 For a flow in two versions, mark the lines that are only in one of them. `-` is only as is, `+` is only to be, and a line without a mark is in both:
@@ -95,17 +95,17 @@ When labels or arrows crowd each other in the drawing, place the shapes yourself
 
 ```flow
 start   sent     "Form sent"
-choice  known    "Is the email known?"
+choice  fresh    "Is the email new?"
 end     welcome  "Create the account"
 end     signin   "Ask to sign in"
 
-sent  -> known
-known -> welcome  pass "no"
-known -> signin   fail "yes"
+sent  -> fresh
+fresh -> welcome  "yes"
+fresh -> signin   "no"
 
 layout {
   sent     0,0
-  known    0,144
+  fresh    0,144
   welcome  0,312
   signin   -288,144
 }

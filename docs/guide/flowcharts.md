@@ -32,15 +32,15 @@ A shape is its kind, its name and, in double quotes, what it says. Without a str
 
 ```flow example file=signup.flow direction=down "One shape of every kind"
 start   visit    "Sign-up form sent"
-choice  known    "Is the email known?"
+choice  fresh    "Is the email new?"
 step    create   "Create the account"
 store   users
 end     welcome  "Show the welcome page"
 end     signin   "Ask to sign in"
 
-visit  -> known
-known  -> signin  "yes"
-known  -> create  "no"
+visit  -> fresh
+fresh  -> create  "yes"
+fresh  -> signin  "no"
 create -> users
 create -> welcome
 ```
@@ -77,13 +77,13 @@ A connection joins two shapes, so a chain is written one line per arrow. Two sha
 
 ## Good and bad answers
 
-Write `pass` or `fail` in front of the string to say what an answer means for the flow. The arrow and what it says are then drawn in green or in red, so the way that works out can be followed at a glance.
+An arrow that says yes is drawn in green and one that says no in red, together with what they say, so the way that works out can be followed at a glance. For any other answer, write `pass` or `fail` in front of the string to say what it means for the flow.
 
 | You write | It means | Drawn |
 |---|---|---|
-| `a -> b pass "yes"` | The flow goes on as it should | Green |
-| `a -> b fail "no"` | It does not: something is missing, refused or broken | Red |
-| `a -> b "maybe"` | Neither, or it does not matter | Gray |
+| `a -> b "yes"`, `a -> b pass "in stock"` | The flow goes on as it should | Green |
+| `a -> b "no"`, `a -> b fail "sold out"` | It does not: something is missing, refused or broken | Red |
+| `a -> b "by card"` | Neither, or it does not matter. Say it in other words than yes and no | Gray |
 
 ```flow example file=parcel.flow direction=down "Here yes is the bad answer"
 start   packed   "Parcel is packed"
@@ -95,11 +95,13 @@ end     hold     "Put it on hold"
 packed  -> missing
 missing -> address  pass "no"
 missing -> hold     fail "yes"
-address -> sent     pass "yes"
-address -> hold     fail "no"
+address -> sent     "yes"
+address -> hold     "no"
 ```
 
-resin does not guess this from the string, because whether `yes` is good news depends on the question: after "Is anything missing?" it is not. Any arrow may have one of the two words, not only those out of a `choice`. Color alone does not say which answer an arrow is, so keep the string next to it.
+Whether yes is good news depends on the question: after "Is anything missing?" it is not. A `pass` or `fail` in front of the string wins over a yes or no in it. Or turn the question around, "Is everything there?", and leave the words out.
+
+resin reads yes and no in English and in Korean (`예`, `네`, `아니오`, `아니요`), also when more follows, as in `"no, too late"`. `pass` and `fail` work with every language. Any arrow may have one of them, not only those out of a `choice`. Color alone does not say which answer an arrow is, so keep the string next to it.
 
 ## Services
 
