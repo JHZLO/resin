@@ -12,11 +12,15 @@ const invalid = join(dir, "broken.erd");
 const empty = join(dir, "empty.erd");
 const sql = join(dir, "empty.sql");
 const lint = join(dir, "lint.erd");
+const flow = join(dir, "pay.flow");
+const brokenFlow = join(dir, "broken.flow");
 writeFileSync(valid, "table users {\n  id bigint pk\n}\n");
 writeFileSync(invalid, "table broken {\n  id bigint pk\n");
 writeFileSync(empty, "");
 writeFileSync(sql, "SELECT 1;\n");
 writeFileSync(lint, "table users {\n  name varchar\n}\n");
+writeFileSync(flow, 'start  cart  "Cart is ready"\nstep   pay   "Charge the card"\nend    done\n\ncart -> pay\npay ~> done  "receipt"\n');
+writeFileSync(brokenFlow, "start cart\n\ncart -> pay\n");
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 const run = (...args: string[]) => spawnSync(process.execPath, [cli, ...args], { encoding: "utf8", cwd: dir, env: { ...process.env, NODE_NO_WARNINGS: "1" } });
 
@@ -29,7 +33,7 @@ describe("the command line", () => {
     expect(result.stdout.trim()).toBe(/```text\n([\s\S]*?)\n```/.exec(docs)![1]);
   });
 
-  it.each([[], [valid, "--unknown"], [valid, "--look"], [valid, "--look", "wrong"], [valid, "extra.erd"], ["diff", valid], [valid, "--model", "--ast"], [valid, "--keys", "--names"], [valid, "--names", "--services"], [valid, "--services", "--model"], [valid, "--infer-refs"], [valid, "--markdown"], [valid, "--from-sql", "--curved"], ["diff", valid, valid, "--lint"], [valid, "--look", "graphite", "--look", "dark"], ["fmt"], ["fmt", valid, "--model"], ["fmt", valid, "--curved"], [valid, "--check"], ["diff", valid, valid, "--check"], [valid, "--to-sql"], [valid, "--to-sql", "db2"], [valid, "--service", "a"], [valid, "--to-sql", "mysql", "--curved"], [valid, "--to-sql", "mysql", "--model"], ["fmt", valid, "--to-sql", "mysql"]])("rejects invalid arguments: %j", (...args) => {
+  it.each([[], [valid, "--unknown"], [valid, "--look"], [valid, "--look", "wrong"], [valid, "extra.erd"], ["diff", valid], [valid, "--model", "--ast"], [valid, "--keys", "--names"], [valid, "--names", "--services"], [valid, "--services", "--model"], [valid, "--infer-refs"], [valid, "--markdown"], [valid, "--from-sql", "--curved"], ["diff", valid, valid, "--lint"], [valid, "--look", "graphite", "--look", "dark"], ["fmt"], ["fmt", valid, "--model"], ["fmt", valid, "--curved"], [valid, "--check"], ["diff", valid, valid, "--check"], [valid, "--to-sql"], [valid, "--to-sql", "db2"], [valid, "--service", "a"], [valid, "--to-sql", "mysql", "--curved"], [valid, "--to-sql", "mysql", "--model"], ["fmt", valid, "--to-sql", "mysql"], [flow, "--look", "wrong"], [flow, "--model", "--lint"], [flow, "--model", "--down"], [flow, flow]])("rejects invalid arguments: %j", (...args) => {
     const result = run(...args);
     expect(result.status).toBe(2);
     expect(result.stdout).toBe("");
@@ -192,5 +196,66 @@ describe("the command line", () => {
     expect(missing.status).toBe(1);
     expect(missing.stdout).toBe("");
     expect(missing.stderr).toContain("there is no service `c`");
+  });
+});
+
+describe("flowcharts on the command line", () => {
+  const size = (stdout: string) => /viewBox="0 0 (\d+) (\d+)"/.exec(stdout)!.slice(1).map(Number);
+
+  it("draws a .flow file to the right, or top to bottom with --down, in the look asked for", () => {
+    const right = run(flow, "--look", "dark");
+    expect(right.status).toBe(0);
+    expect(right.stderr).toBe("");
+    expect(right.stdout).toMatch(/^<svg [^>]*class="rz rz-dark"/);
+    expect(right.stdout).toContain(">Charge the card<");
+    const down = run(flow, "--down");
+    expect(down.stdout).toContain('class="rz rz-graphite"');
+    const [rw, rh] = size(right.stdout);
+    const [dw, dh] = size(down.stdout);
+    expect(rw).toBeGreaterThan(rh);
+    expect(dh).toBeGreaterThan(dw);
+  });
+
+  it("prints the model and the syntax tree of a flowchart as JSON", () => {
+    const model = run(flow, "--model");
+    expect(model.status).toBe(0);
+    expect(JSON.parse(model.stdout).connections).toEqual([{ from: "cart", to: "pay", async: false, label: null }, { from: "pay", to: "done", async: true, label: "receipt" }]);
+    const ast = run(flow, "--ast");
+    expect(ast.status).toBe(0);
+    expect(JSON.parse(ast.stdout).nodes).toHaveLength(3);
+  });
+
+  it("lints a flowchart: nothing for a clean one, the findings and status one otherwise", () => {
+    const clean = run(flow, "--lint");
+    expect([clean.status, clean.stdout, clean.stderr]).toEqual([0, "", ""]);
+    const loose = join(dir, "loose.flow");
+    writeFileSync(loose, "start cart\nstep pay\n");
+    const result = run(loose, "--lint");
+    expect(result.status).toBe(1);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toContain(`${loose}:2:6: warning: nothing leads to \`pay\` [no-way-in]`);
+  });
+
+  it.each([[], ["--model"], ["--ast"], ["--lint"]])("keeps stdout empty when a flowchart has an error: %j", (...args) => {
+    const result = run(brokenFlow, ...args);
+    expect(result.status).toBe(1);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toContain("broken.flow:3:9: error: no shape is called `pay`");
+  });
+
+  it.each([["--curved"], ["--keys"], ["--names"], ["--services"], ["--hide", "types"], ["--expand-audit"], ["--from-sql"], ["--to-sql", "mysql"], ["--markdown"], ["--check"]])("says that a schema option is not for flowcharts: %j", (...args) => {
+    const result = run(flow, ...args);
+    expect(result.status).toBe(2);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toMatch(`resin: ${args[0]} is not for flowcharts, which take --look, --down, --model, --ast, --lint\n`);
+  });
+
+  it.each([["fmt", flow], ["diff", flow, flow]])("does not run a schema command on a flowchart: %s", (...args) => {
+    const before = readFileSync(flow, "utf8");
+    const result = run(...args);
+    expect(result.status).toBe(2);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toMatch(`resin: ${args[0]} reads schemas, not flowcharts\n`);
+    expect(readFileSync(flow, "utf8")).toBe(before);
   });
 });

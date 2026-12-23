@@ -2,17 +2,21 @@
 // Command-line entry: `resin <file.erd> [--look <look>] [--curved] [--down] [--hide <parts>] [--keys | --names | --services] [--expand-audit] | --model | --ast | --lint`,
 // `resin diff <before.erd> <after.erd> [--markdown]`, `resin fmt <file.erd>... [--check]`, or
 // `resin <file.sql> --from-sql [--infer-refs]`, or `resin <file.erd> --to-sql <db> [--service <s>]`.
+// A file that ends in .flow is a flowchart: `resin <file.flow> [--look <look>] [--down] | --model | --ast | --lint`.
 // Diagnostics go to stderr in compiler format; the result (the SVG, model JSON, syntax tree JSON or,
 // from SQL, resin source) goes to stdout. Exits with 1 when there are errors.
 
 import { readFileSync, writeFileSync } from "node:fs";
-import { type CardPart, type Model, type SqlDialect, type SvgLook, CARD_PARTS, SQL_DIALECTS, compile, diff, diffMarkdown, format, formatDiagnostic, fromSql, lint, toSql, toSvg } from "./index.ts";
+import { type FlowModel, compileFlow, lintFlow, toFlowSvg } from "./flow/index.ts";
+import { type CardPart, type Diagnostic, type ElkLike, type Model, type SqlDialect, type SvgLook, CARD_PARTS, SQL_DIALECTS, compile, diff, diffMarkdown, format, formatDiagnostic, fromSql, lint, toSql, toSvg } from "./index.ts";
 
 const USAGE = `usage: resin <file.erd> [options]
        resin diff <before.erd> <after.erd> [--markdown] [drawing options]
        resin fmt <file.erd>... [--check]
        resin <file.sql> --from-sql [--infer-refs]
        resin <file.erd> --to-sql <db> [--service <s>]
+       resin <file.flow> [--look <look>] [--down]
+       resin <file.flow> --model | --ast | --lint
 
   (no option)      print the diagram as SVG (needs elkjs)
     --look <look>  graphite (default, no background), light or dark (a
@@ -43,6 +47,10 @@ const USAGE = `usage: resin <file.erd> [options]
                    names of the files it changed
     --check        change nothing: print the files that are not formatted,
                    and exit with 1 when there is one
+
+  <file.flow>      a file with this ending is a flowchart. --look, --model,
+                   --ast and --lint do the same for it; --down lays its
+                   shapes out top to bottom
 
   --help           print this help and exit
   --               treat the remaining arguments as file names`;
@@ -90,6 +98,11 @@ for (let i = 0; i < args.length; i++) {
 }
 const command = files[0] === "diff" || files[0] === "fmt" ? files[0] : null;
 const file = command ? files[1] : files[0];
+const isFlow = (path: string): boolean => path.endsWith(".flow");
+if (command && files.slice(1).some(isFlow)) usageError(`${command} reads schemas, not flowcharts`);
+const FLOW_OPTIONS = ["--look", "--down", "--model", "--ast", "--lint"];
+const schemaOnly = !command && file && isFlow(file) ? [...flags].find((flag) => !FLOW_OPTIONS.includes(flag)) : undefined;
+if (schemaOnly) usageError(`${schemaOnly} is not for flowcharts, which take ${FLOW_OPTIONS.join(", ")}`);
 if (command === "fmt") {
   if (!file) usageError("fmt needs at least one file");
   if ([...flags].some((flag) => flag !== "--check")) usageError("fmt accepts --check only");
@@ -118,15 +131,43 @@ const drawing = {
   audit: flags.has("--expand-audit") ? ("expand" as const) : ("collapse" as const),
 };
 
-/** Draw a model as SVG. Layout needs elkjs: the core does not depend on it, only this entry point loads it */
-async function draw(model: Model): Promise<string> {
+/** Layout needs elkjs: the core does not depend on it, only this entry point loads it */
+async function loadElk(): Promise<ElkLike> {
   const { default: ELK } = await import("elkjs").catch((error: NodeJS.ErrnoException) => {
     // elkjs is an optional peer of the package, so an npm install of resin alone lacks it
     throw error.code === "ERR_MODULE_NOT_FOUND" ? new Error("drawing needs the elkjs package (npm install elkjs)") : error;
   });
+  return new ELK();
+}
+
+async function draw(model: Model): Promise<string> {
   // Every service folded; a table outside every service keeps its name only
   const fold = flags.has("--services") ? model.services.map((s) => s.name) : undefined;
-  return (await toSvg(model, new ELK(), { ...drawing, fold })).svg + "\n";
+  return (await toSvg(model, await loadElk(), { ...drawing, fold })).svg + "\n";
+}
+
+async function drawFlow(model: FlowModel): Promise<string> {
+  // A flowchart with a layout of its own is drawn without elkjs
+  const elk: ElkLike = { layout: async (graph) => (await loadElk()).layout(graph) };
+  return (await toFlowSvg(model, elk, drawing)).svg + "\n";
+}
+
+/** Print what the options ask for, of a schema or a flowchart, and its problems */
+async function print<Doc, Resolved>(source: string, result: { doc: Doc; model: Resolved | null; diagnostics: Diagnostic[] }, check: (doc: Doc) => Diagnostic[], svg: (model: Resolved) => Promise<string>): Promise<void> {
+  if (flags.has("--lint")) {
+    // Lint needs a document that compiled; with errors there is nothing to lint yet
+    const findings = result.model ? check(result.doc) : [];
+    const all = [...result.diagnostics, ...findings].sort((a, b) => a.span.line - b.span.line || a.span.col - b.span.col);
+    for (const d of all) console.error(formatDiagnostic(d, source, file) + "\n");
+    process.exit(result.model === null || findings.length > 0 ? 1 : 0);
+  }
+
+  for (const d of result.diagnostics) console.error(formatDiagnostic(d, source, file) + "\n");
+
+  if (!result.model) process.exit(1);
+  if (flags.has("--ast")) console.log(JSON.stringify(result.doc, null, 2));
+  else if (flags.has("--model")) console.log(JSON.stringify(result.model, null, 2));
+  else process.stdout.write(await svg(result.model));
 }
 
 try {
@@ -175,9 +216,8 @@ try {
     process.exit(0);
   }
 
-  const result = compile(source);
-
   if (flags.has("--to-sql")) {
+    const result = compile(source);
     for (const d of result.diagnostics) console.error(formatDiagnostic(d, source, file) + "\n");
     if (!result.model) process.exit(1);
     const ddl = toSql(result.model, { dialect: dialect as SqlDialect, service });
@@ -186,21 +226,8 @@ try {
     process.exit(0);
   }
 
-  if (flags.has("--lint")) {
-    // Lint needs a document that compiled; with errors there is nothing to lint yet
-    const findings = result.model ? lint(result.doc) : [];
-    const all = [...result.diagnostics, ...findings].sort((a, b) => a.span.line - b.span.line || a.span.col - b.span.col);
-    for (const d of all) console.error(formatDiagnostic(d, source, file) + "\n");
-    process.exit(result.model === null || findings.length > 0 ? 1 : 0);
-  }
-
-  for (const d of result.diagnostics) console.error(formatDiagnostic(d, source, file) + "\n");
-
-  if (!result.model) process.exit(1);
-  if (flags.has("--ast")) console.log(JSON.stringify(result.doc, null, 2));
-  else if (flags.has("--model")) console.log(JSON.stringify(result.model, null, 2));
-  else process.stdout.write(await draw(result.model));
-
+  if (isFlow(file)) await print(source, compileFlow(source), lintFlow, drawFlow);
+  else await print(source, compile(source), lint, draw);
 } catch (error) {
   console.error(`resin: ${(error as Error).message}`);
   process.exit(1);

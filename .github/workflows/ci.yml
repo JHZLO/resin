@@ -28,7 +28,7 @@ jobs:
         run: pnpm build:site
       - name: Run the CLI on the examples, from source and as built for npm
         run: |
-          for f in examples/*.erd; do
+          for f in examples/*.erd examples/*.flow; do
             pnpm -s resin "$f" > /dev/null
             pnpm -s resin "$f" --model > /dev/null
             node dist/src/cli.js "$f" > /dev/null
