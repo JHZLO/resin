@@ -39,6 +39,7 @@ source ──lex──> tokens ──parse──> syntax tree ──check──>
 | `viewer/` | `@jhzlo/resin/viewer` and `viewer.css`: the canvas (`canvas.ts`, which paints the dot grid under the cards with CSS) and the table, service and column panels (`details.ts`). The playground is built on it |
 | `playground/` | The web playground: the editor, the documents and the controls around the viewer |
 | `playground/flow/` | Its flowchart page: the board (`canvas.ts`) and the text are one document, and either edits the other |
+| `skills/` | The agent skills people install, one folder each that works on its own, so `scripts/link.mjs` is the same file in both. `.claude-plugin/marketplace.json` offers them as a plugin |
 | `docs/guide/` | The docs, one Markdown page each. `` ```erd example `` blocks are drawn by resin when the site is built |
 | `website/` | The landing page's and the docs' style and script, the code highlighter, and the logo (`brand/mark.svg`) |
 | `scripts/build-site.mjs` | Builds `site/`: the landing page, the docs and the playground, for GitHub Pages |
@@ -55,7 +56,8 @@ A grammar change goes **spec, then tests, then implementation**, in that order.
 3. Implement it: `lexer.ts` → `parser.ts` → `checker.ts` → `model.ts` → `svg.ts`,
    as far as the change reaches.
 4. Use the new syntax in an example under `examples/`. Review the golden diff, then `pnpm test -u`.
-5. Update the page under `docs/guide/` that covers the construct.
+5. Update the page under `docs/guide/` that covers the construct, and the skill under `skills/`
+   if it teaches it.
 6. Make sure `pnpm check` and `pnpm build:site` pass. The site build compiles every example in the
    docs and stops on any that does not compile cleanly.
 

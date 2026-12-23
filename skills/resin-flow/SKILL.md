@@ -1,0 +1,133 @@
+---
+name: resin-flow
+description: Draw a flowchart with resin and answer with a link that opens it in the resin playground, where the reader can look around and edit it. Use this whenever the user asks for a flowchart, a flow or process diagram, a decision tree, or wants to see conditions, branches, steps or a procedure as a picture, even if they do not name resin. Also use it to show how a flow works today and how it is going to work (as is and to be, before and after, what a change does to a process). For tables, columns and their relations use resin-erd.
+license: MIT
+compatibility: Needs Node.js 22.18 or newer. Checking and drawing a flowchart fetch the resin command from npm.
+---
+
+# Flowcharts with resin
+
+Answer a request for a flowchart with a link to the resin playground, not with a drawing made by hand. The link holds the whole document, so it opens as a finished picture that the reader can edit.
+
+A flowchart is a text file that ends in `.flow`. Write it in a temporary folder unless the user wants to keep it in the project.
+
+## 1. Collect the facts
+
+Read the code, the document or the conversation the flow comes from before drawing. Every question, answer and result on the chart must come from there. If something is not known, leave it out and say so.
+
+- Draw one flow per document, and name its start, its questions and its ends the way the people who use it would.
+- Begin the file with a `%%` comment that says where the facts come from: the file, the commit or the date.
+- Above about 25 shapes, split the flow at a natural border, such as one document per service, and give a link for each.
+
+## 2. Choose one version or two
+
+| The user wants to see | Write |
+|---|---|
+| How it works, or how a new flow should work | One version, without marks |
+| As is and to be, before and after, a proposal, what a pull request changes | One document with `-` and `+` marks |
+| Only one side of a change | The document with marks, opened with `--view as-is` or `--view to-be` |
+
+Keep the two versions in one document, not in two files or two links. For how to show them, use `changes` when most of the flow stays, which is the default, and `both` when so much moves that the two are easier to read next to each other, or when the user asks to see them that way.
+
+## 3. Write the document
+
+```flow
+%% Refunds, from src/refunds/service.ts at 3f2a91c
+start   asked     "Refund asked for"
+choice  recent    "Paid less than 30 days ago?"
+end     refused   "Tell the customer no"
+
+service payments "Payment service" {
+  step   refund   "Refund the card"
+  store  ledger
+}
+
+end     done      "Customer has the money"
+
+asked   -> recent
+recent  -> refund   pass "yes"
+recent  -> refused  fail "no"
+refund  -> ledger
+refund  -> done
+```
+
+- **Shapes**: `start` where it begins, `step` something that is done, `choice` a question, `store` data that is kept, `end` where it stops. Each is `kind name "text"`. A name is letters, digits and underscores, or anything else in backticks.
+- **Connections**: `a -> b "text"` means `b` happens after `a`. `a ~> b` hands over without waiting: a message, an event, a job. One arrow per line.
+- **Answers**: every way out of a `choice` says which answer it is. Put `pass` before the text when the answer lets the flow go on as it should, and `fail` when something is missing, refused or broken. They draw the arrow in green or red. Judge by meaning, not by the word: after "Is anything missing?" the answer "yes" is the `fail`. An answer that is neither, such as a detour, gets no such word.
+- **Services**: `service name "text" { ... }` holds the shapes one service, team or phase owns. Connections are written outside of it.
+
+For a flow in two versions, mark the lines that are only in one of them. `-` is only as is, `+` is only to be, and a line without a mark is in both:
+
+```flow
+  start  asked    "Refund asked for"
+- step   approve  "Wait for the manager"
+- step   pay      "Transfer it by hand"
++ step   pay      "Refund the card"
+  end    done     "Customer has the money"
+
+  asked   -> approve
+  approve -> pay
++ asked   -> pay
+- pay     -> done  "in 5 days"
++ pay     -> done  "the same day"
+```
+
+- A shape or a connection that changes is written twice under the same name, once with `-` and once with `+`.
+- A connection of a shape that is in one version only is in that version only, and needs no mark.
+- Do not show a change with words such as "new" or "removed" in the text. The marks do that.
+
+The rest of the language is in [Flowcharts](https://jhzlo.github.io/resin/docs/flowcharts/).
+
+## 4. Check it and look at it
+
+```bash
+npx -y "@jhzlo/resin@^1.1.0" refund.flow --lint
+npx -y -p "@jhzlo/resin@^1.1.0" -p elkjs resin refund.flow --down --look light > refund.svg
+```
+
+1. Fix every problem `--lint` prints. Beside errors it finds a `choice` with fewer than two ways out, a way out without its answer, a shape nothing leads to, and a step that leads nowhere. The last one goes for what follows a `~>` too: finish it with an `end` or a `store`.
+2. For two versions, run `npx -y "@jhzlo/resin@^1.1.0" refund.flow --markdown`, which lists the changes. Compare the list with what you meant to change.
+3. If you can look at images, look at the drawing, with the `--view` the link is going to have. Choose the direction that reads better: `--down` for a long flow, left to right for a short one.
+
+If npx cannot fetch resin, check the document yourself for what `--lint` finds, make the link, and tell the user that resin has not checked it. The playground shows any problem under the editor.
+
+When labels or arrows crowd each other in the drawing, place the shapes yourself with a `layout` block at the end of the document. Each line is the middle of a shape, x to the right and y down:
+
+```flow
+start   sent     "Form sent"
+choice  known    "Is the email known?"
+end     welcome  "Create the account"
+end     signin   "Ask to sign in"
+
+sent  -> known
+known -> welcome  pass "no"
+known -> signin   fail "yes"
+
+layout {
+  sent     0,0
+  known    0,144
+  welcome  0,312
+  signin   -288,144
+}
+```
+
+Put the way that works out in one straight column, and what ends early in a column next to it. Rows 144 to 168 apart and columns 264 to 312 apart leave room for the labels.
+
+## 5. Make the link
+
+`scripts/link.mjs` is in the same folder as this file. Run it where the document is:
+
+```bash
+node <folder of this skill>/scripts/link.mjs refund.flow --down --title "Refunds"
+node <folder of this skill>/scripts/link.mjs refund.flow --view both --title "Refunds"
+```
+
+`--down` lays the flow out top to bottom, `--view` opens a flow in two versions as `changes`, `both`, `as-is` or `to-be`, and `--title` is the name it gets in the playground. When resin finds an error in the document, the script prints it and makes no link.
+
+## 6. Answer
+
+1. Start with the link, as a Markdown link with a short text. The address itself is long, so do not show it.
+2. Say in a few lines what the flow shows and what you left out or could not confirm. For two versions, list what changes.
+3. Give the path of the `.flow` file.
+
+Everything in the document travels inside the link. Nothing is sent to a server, but anyone who gets the link can read it, so say that when the flow describes something internal.

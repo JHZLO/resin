@@ -1,0 +1,20 @@
+{
+  "name": "resin",
+  "description": "Agent skills that draw ERDs and flowcharts with resin",
+  "owner": {
+    "name": "JHZLO",
+    "url": "https://github.com/JHZLO"
+  },
+  "plugins": [
+    {
+      "name": "resin",
+      "description": "Draw ERDs and flowcharts with resin, and answer with a link that opens them in the playground.",
+      "source": "./skills",
+      "skills": ["./resin-erd", "./resin-flow"],
+      "homepage": "https://jhzlo.github.io/resin/docs/agent-skills/",
+      "repository": "https://github.com/JHZLO/resin",
+      "license": "MIT",
+      "keywords": ["erd", "database", "schema", "flowchart", "diagram"]
+    }
+  ]
+}
