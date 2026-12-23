@@ -40,7 +40,7 @@ describe("toFlowSvg", () => {
   });
 
   it("paints no background in graphite, and a file of its own follows the reader's theme", async () => {
-    const plain = CHECKOUT.replace(/(?:pass|fail) "/g, '"');
+    const plain = CHECKOUT.replace(/(?:pass|fail) "(?:yes|no)"/g, '"maybe"');
     const inline = (await draw(plain)).svg;
     expect(inline).not.toContain("<style>");
     expect(inline).not.toContain("rz-stage");
@@ -113,6 +113,14 @@ describe("what an answer means", () => {
       expect(colors(svg, "stop")).toEqual([fail, fail, fail]);
       for (const color of [pass, fail]) expect(colors(svg, "ask")).not.toContain(color);
     }
+  });
+
+  it("reads a plain yes or no without a word for it, and the word first", async () => {
+    const color = async (said: string) => colors((await draw(`choice ok\nstep to\nok -> to ${said}\n`, { look: "light" })).svg, "to")[0];
+    const [pass, fail] = ["#1A7F37", "#B42318"];
+    for (const yes of ['"yes"', '"Yes"', '"예"', '"네"', '"yes, today"', '"예 (당일 포함)"', 'pass "no"']) expect(await color(yes), yes).toBe(pass);
+    for (const no of ['"no"', '"NO"', '"아니오"', '"아니요"', '"아니오"'.normalize("NFD"), '"no: too late"', 'fail "예"']) expect(await color(no), no).toBe(fail);
+    for (const other of ['"maybe"', '"no change"', '"nothing"', '"yesterday"', '"예약"', '"constructor"']) expect([pass, fail], other).not.toContain(await color(other));
   });
 
   it("leaves the lines to what differs in a drawing that marks it", async () => {

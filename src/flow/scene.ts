@@ -31,6 +31,11 @@ interface Marked {
 /** What a color stands for */
 export type Hue = ChangeKind | Outcome;
 
+const PLAIN_ANSWERS: ReadonlyMap<string, Outcome> = new Map([["yes", "pass"], ["예", "pass"], ["네", "pass"], ["no", "fail"], ["아니오", "fail"], ["아니요", "fail"]]);
+/** What an answer means without a `pass` or `fail`: a plain yes or no, alone or in front of punctuation, so
+ *  that "no, too late" is one and "no change" is not */
+const plainAnswer = (label: string | null): Outcome | null => PLAIN_ANSWERS.get(/^\p{L}+(?=\s*(?:$|[,.:;(]))/u.exec(label?.normalize() ?? "")?.[0].toLowerCase() ?? "") ?? null;
+
 export interface SceneShape extends FlowBox, Marked {
   kind: NodeKind;
   service: string | null;
@@ -44,6 +49,7 @@ export interface SceneLine extends Marked {
   async: boolean;
   /** What the line is colored by. In a drawing that marks what differs, only that */
   hue: Hue | null;
+  /** What is written, or what a plain yes or no means */
   outcome: Outcome | null;
   label: string | null;
   /** What it said before, when that is shown in front of what it says */
@@ -146,7 +152,10 @@ export function flowScene(model: FlowModel, at: ReadonlyMap<string, FlowPoint>, 
   const keys = lineKeys(model.connections);
   const routes = routeLinks(shapes.map(boxOf), links, around(areas, shapes), direction === "down", keys.map((key) => kept?.get(key)));
   const plain = ![...model.shapes, ...model.connections].some((x) => x.change);
-  const lines: SceneLine[] = model.connections.map((c, i) => ({ key: keys[i], from: c.from, to: c.to, async: c.async, hue: c.change?.kind ?? (plain ? c.outcome : null), outcome: c.outcome, label: c.label, was: saidBefore(c), ...marked(c), points: routes[i], at: { x: 0, y: 0, horizontal: true } }));
+  const lines: SceneLine[] = model.connections.map((c, i) => {
+    const outcome = c.outcome ?? plainAnswer(c.label);
+    return { key: keys[i], from: c.from, to: c.to, async: c.async, hue: c.change?.kind ?? (plain ? outcome : null), outcome, label: c.label, was: saidBefore(c), ...marked(c), points: routes[i], at: { x: 0, y: 0, horizontal: true } };
+  });
   const placed: { x: number; y: number; w: number; h: number }[] = [];
   for (const line of lines) {
     line.at = labelSpot(line, lines, shapes, areas, placed);

@@ -274,13 +274,13 @@ test("changes a shape and a connection from the bar", async ({ page }) => {
 });
 
 test("colors a connection by what its answer means, and takes the color off again", async ({ page }) => {
-  await open(page, 'choice ok "In stock?"\nstep ship "Ship it"\nend sorry "Refund"\n\nok -> ship "yes"\nok -> sorry "no"\n');
+  await open(page, 'choice ok "In stock?"\nstep ship "Ship it"\nend sorry "Refund"\n\nok -> ship "plenty"\nok -> sorry "sold out"\n');
   // WebKit does not click text inside a drawing that is moved, so the pointer goes to where it is
-  const label = page.locator(".fl-label", { hasText: "yes" });
+  const label = page.locator(".fl-label", { hasText: "plenty" });
   const at = await label.evaluate(el => { const box = el.getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; });
   await page.mouse.click(at.x, at.y);
-  /** The colors of the two connectors, line and label: the one that says yes, then the other */
-  const paint = () => page.evaluate(() => ["yes", "no"].map(said => {
+  /** The colors of the two connectors, line and label: the one that is selected, then the other */
+  const paint = () => page.evaluate(() => ["plenty", "sold out"].map(said => {
     const label = [...document.querySelectorAll(".fl-label")].find(el => el.textContent === said)!;
     return [getComputedStyle(label.parentElement!.querySelector(".fl-stroke")!).stroke, getComputedStyle(label).fill];
   }));
@@ -288,18 +288,32 @@ test("colors a connection by what its answer means, and takes the color off agai
   const good = page.locator("#ctx").getByRole("button", { name: "Good answer" });
   const bad = page.locator("#ctx").getByRole("button", { name: "Bad answer" });
   await good.click();
-  await expect.poll(() => code(page)).toContain('ok -> ship pass "yes"\nok -> sorry "no"');
+  await expect.poll(() => code(page)).toContain('ok -> ship pass "plenty"\nok -> sorry "sold out"');
   await expect(good).toHaveAttribute("aria-pressed", "true");
   await expect.poll(paint).toEqual([["rgb(26, 127, 55)", "rgb(26, 127, 55)"], plain]);
   await bad.click();
-  await expect.poll(() => code(page)).toContain('ok -> ship fail "yes"');
+  await expect.poll(() => code(page)).toContain('ok -> ship fail "plenty"');
   await expect(good).toHaveAttribute("aria-pressed", "false");
   await expect.poll(paint).toEqual([["rgb(180, 35, 24)", "rgb(180, 35, 24)"], plain]);
   await bad.click();
-  await expect.poll(() => code(page)).toContain('ok -> ship "yes"');
+  await expect.poll(() => code(page)).toContain('ok -> ship "plenty"');
   await expect(bad).toHaveAttribute("aria-pressed", "false");
   await page.keyboard.press("Escape");
   await expect.poll(async () => (await paint())[0]).toEqual(plain);
+});
+
+test("colors an answer that says yes or no by itself", async ({ page }) => {
+  await open(page, 'choice ok "In stock?"\nstep ship "Ship it"\nend sorry "Refund"\n\nok -> ship "예"\nok -> sorry "아니오"\n');
+  const label = page.locator(".fl-label", { hasText: "아니오" });
+  const strokes = () => page.evaluate(() => [...document.querySelectorAll(".fl-stroke")].map(el => getComputedStyle(el).stroke));
+  await expect.poll(strokes).toEqual(["rgb(26, 127, 55)", "rgb(180, 35, 24)"]);
+  const at = await label.evaluate(el => { const box = el.getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; });
+  await page.mouse.click(at.x, at.y);
+  await expect(page.locator("#ctx").getByRole("button", { name: "Bad answer" })).toHaveAttribute("aria-pressed", "true");
+  await page.locator("#ctx").getByRole("button", { name: "Good answer" }).click();
+  await expect.poll(() => code(page)).toContain('ok -> sorry pass "아니오"');
+  await page.keyboard.press("Escape");
+  await expect.poll(strokes).toEqual(["rgb(26, 127, 55)", "rgb(26, 127, 55)"]);
 });
 
 const planned = 'start cart "Cart is ready"\n- step pay "Pay by invoice"\n+ step pay "Pay by card"\n- step wait "Wait for the money"\nend done "Receipt"\n\ncart -> pay\npay -> wait\nwait -> done\n+ pay -> done\n';

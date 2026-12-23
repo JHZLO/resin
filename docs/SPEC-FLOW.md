@@ -68,9 +68,13 @@ on. Both ends must be shapes of the document. Two shapes may be connected more t
 the connections differ in arrow or string. A shape may be connected to itself.
 
 `pass` and `fail` in front of the string say what the answer means for the flow: `pass`, it goes on as
-it should; `fail`, it does not. They are written, never taken from the string, because `yes` is good
-news after "Payment accepted?" and bad news after "Anything missing?". Any connection may have one: a
-step can fail as well as an answer. An outcome is not an answer, so it does not stand in for the string.
+it should; `fail`, it does not. Any connection may have one: a step can fail as well as an answer. An
+outcome is not an answer, so it does not stand in for the string.
+
+A plain yes or no needs neither: without one of the two words, yes is drawn as `pass` and no as `fail`.
+These are the strings `yes`, `예` and `네`, and `no`, `아니오` and `아니요`, in either case, alone or
+followed by `,` `.` `:` `;` or `(`. A word that is written wins, because `yes` is good news after
+"Payment accepted?" and bad news after "Anything missing?". The model keeps what is written.
 
 Connections are written outside services, because most of what matters in them crosses a border.
 
