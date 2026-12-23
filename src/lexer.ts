@@ -47,7 +47,8 @@ const SINGLE: Record<string, TokenKind> = {
 const isIdentStart = (c: string): boolean => /[A-Za-z_]/.test(c);
 const isIdentPart = (c: string): boolean => /[A-Za-z0-9_]/.test(c);
 
-export function lex(source: string): { tokens: Token[]; diagnostics: Diagnostic[] } {
+/** `signed`: read `-12` as one number, for the coordinates of a flowchart's layout */
+export function lex(source: string, signed = false): { tokens: Token[]; diagnostics: Diagnostic[] } {
   const tokens: Token[] = [];
   const diagnostics: Diagnostic[] = [];
   let i = 0;
@@ -92,8 +93,9 @@ export function lex(source: string): { tokens: Token[]; diagnostics: Diagnostic[
       i++;
       continue;
     }
-    if (c >= "0" && c <= "9") {
+    if ((c >= "0" && c <= "9") || (signed && c === "-" && /[0-9]/.test(source[i + 1] ?? ""))) {
       const start = i;
+      i++;
       while (i < source.length && source[i] >= "0" && source[i] <= "9") i++;
       push("number", source.slice(start, i), start, i);
       continue;

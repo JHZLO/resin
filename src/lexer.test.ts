@@ -75,6 +75,19 @@ describe("lex", () => {
     expect(tokens.map((t) => t.kind)).toEqual(["ident", "ident", "lbrace", "eof"]);
   });
 
+  it("reads a sign as part of a number only when asked to, and only right before a digit", () => {
+    const signed = lex("a -12,-0 3 -> b", true);
+    expect(signed.diagnostics).toEqual([]);
+    expect(signed.tokens.map((t) => [t.kind, t.value])).toEqual([
+      ["ident", "a"], ["number", "-12"], ["comma", ","], ["number", "-0"], ["number", "3"], ["arrow", "->"], ["ident", "b"], ["eof", ""],
+    ]);
+    expect(signed.tokens[1].span).toEqual({ line: 1, col: 3, len: 3 });
+    expect(lex("- 1", true).diagnostics).toMatchObject([{ message: "unexpected character `-`", span: { line: 1, col: 1, len: 1 } }]);
+    // A schema has no signed numbers
+    expect(lex("-12").diagnostics.map((d) => d.message)).toEqual(["unexpected character `-`"]);
+    expect(lex("-12").tokens[0]).toMatchObject({ kind: "number", value: "12" });
+  });
+
   it("reports and skips unexpected characters", () => {
     const { tokens, diagnostics } = lex("a @ b");
     expect(diagnostics[0]).toMatchObject({ message: "unexpected character `@`", span: { line: 1, col: 3, len: 1 } });

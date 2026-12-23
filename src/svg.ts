@@ -189,7 +189,7 @@ export interface ElkLike {
   layout(graph: ElkGraphIn): Promise<ElkGraphOut>;
 }
 
-const SANS = "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Geist', 'Segoe UI', 'Apple SD Gothic Neo', 'Noto Sans KR', system-ui, sans-serif";
+export const SANS = "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Geist', 'Segoe UI', 'Apple SD Gothic Neo', 'Noto Sans KR', system-ui, sans-serif";
 const MONO = "'SF Mono', 'Geist Mono', ui-monospace, Menlo, Consolas, monospace";
 
 // ---- text width ----
@@ -210,9 +210,9 @@ const isWide = (ch: string): boolean => {
 };
 const cells = (s: string): number => [...s].reduce((n, ch) => n + (isWide(ch) ? 2 : 1), 0);
 const monoW = (s: string, size: number): number => cells(s) * size * 0.6;
-const sansW = (s: string, size: number): number => [...s].reduce((w, ch) => w + (isWide(ch) ? size : size * 0.57), 0);
+export const sansW = (s: string, size: number): number => [...s].reduce((w, ch) => w + (isWide(ch) ? size : size * 0.57), 0);
 
-const esc = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+export const esc = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const f = (v: number): number => Math.round(v * 10) / 10;
 const f3 = (v: number): number => Math.round(v * 1000) / 1000;
 const up8 = (v: number): number => Math.ceil(v / 8) * 8;
@@ -326,8 +326,17 @@ const LOOKS: Record<SvgLook, Look> = {
 /** The stage a look stands on, for a page that paints it itself; null for graphite */
 export const stageOf = (look: SvgLook): Stage | null => LOOKS[look].stage;
 
-const fill = ([c, a]: Ink): string => (a === 1 ? `fill="${c}"` : `fill="${c}" fill-opacity="${a}"`);
-const stroke = ([c, a]: Ink): string => (a === 1 ? `stroke="${c}"` : `stroke="${c}" stroke-opacity="${a}"`);
+/** A service's area. On a stage the wash is the text color, faint, and the edge is the cards' edge */
+export const areaInk = (look: SvgLook): { wash: Ink; edge: Ink } => {
+  const { ink, stage } = LOOKS[look];
+  return stage ? { wash: [ink.text[0], stage.dark ? 0.04 : 0.03], edge: stage.rim } : { wash: [C, 0.035], edge: [C, 0.22] };
+};
+
+/** The text, the quiet text and the connectors of a look */
+export const inkOf = (look: SvgLook): Pick<Inks, "text" | "muted" | "line"> => LOOKS[look].ink;
+
+export const fill = ([c, a]: Ink): string => (a === 1 ? `fill="${c}"` : `fill="${c}" fill-opacity="${a}"`);
+export const stroke = ([c, a]: Ink): string => (a === 1 ? `stroke="${c}"` : `stroke="${c}" stroke-opacity="${a}"`);
 const stop = (offset: number, [c, a]: Ink): string => `<stop offset="${offset}" stop-color="${c}" stop-opacity="${a}"/>`;
 
 // ---- card metrics (on an 8-unit grid) ----
@@ -739,7 +748,7 @@ export function moveCard(scene: SvgScene, boxes: SvgBox[], table: string, x: num
   return {
     box,
     links,
-    areas: areas.length ? serviceAreas(areas, boxes, LOOKS[scene.look], id, down) : null,
+    areas: areas.length ? serviceAreas(areas, boxes, scene.look, id, down) : null,
     width: Math.max(scene.width, Math.ceil(maxOf(boxes.map((b) => b.x + b.w + 40)))),
     height: Math.max(scene.height, Math.ceil(maxOf(boxes.map((b) => b.y + b.h + 40)))),
   };
@@ -840,7 +849,7 @@ function views(model: Model, opts: { columns: "all" | "keys" | "none"; audit: "c
   return { views: out, relations };
 }
 
-const STANDALONE_STYLE = "<style>.rz{color:#1f2328}@media (prefers-color-scheme:dark){.rz{color:#e6edf3}}</style>";
+export const STANDALONE_STYLE = "<style>.rz{color:#1f2328}@media (prefers-color-scheme:dark){.rz{color:#e6edf3}}</style>";
 
 /** Graphite's wash and shadow. A stage look's cards are solid and flat, so it needs neither */
 function cardDefs(L: Look, id: (name: string) => string): string {
@@ -862,7 +871,7 @@ function cardDefs(L: Look, id: (name: string) => string): string {
 }
 
 /** The stage for files: its color and a dot grid, sized to the drawing */
-function stageSvg(S: Stage, id: (name: string) => string, W: number, H: number): { defs: string; under: string } {
+export function stageSvg(S: Stage, id: (name: string) => string, W: number, H: number): { defs: string; under: string } {
   const step = GRID_STEP;
   const defs =
     `<pattern id="${id("grid")}" width="${step}" height="${step}" x="${-step / 2}" y="${-step / 2}" patternUnits="userSpaceOnUse">` +
@@ -898,7 +907,8 @@ const serviceLabelW = (sv: ModelService): number => sansW(sv.name, 13) * 1.04 + 
 
 /** Areas under the cards: a faint wash, an even edge and the name at the top left. The wash is masked
  *  out where the cards are, so a card's panel is the same color inside an area as outside it */
-function serviceAreas(areas: Area[], boxes: SvgBox[], L: Look, id: (name: string) => string, down: boolean): string {
+function serviceAreas(areas: Area[], boxes: SvgBox[], look: SvgLook, id: (name: string) => string, down: boolean): string {
+  const L = LOOKS[look];
   const s: string[] = [];
   const holes = boxes.map((b) => `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="${RX}" fill="black"/>`).join("");
   s.push(`<mask id="${id("areas")}" maskUnits="userSpaceOnUse"><rect x="-1e5" y="-1e5" width="2e5" height="2e5" fill="white"/>${holes}</mask>`);
@@ -909,9 +919,7 @@ function serviceAreas(areas: Area[], boxes: SvgBox[], L: Look, id: (name: string
     s.push(`<mask id="${id("names")}" maskUnits="userSpaceOnUse"><rect x="-1e5" y="-1e5" width="2e5" height="2e5" fill="white"/>${names}</mask>`);
   }
   s.push('<g class="rz-services">');
-  // On a stage the wash is the text color, faint; the edge is the cards' edge
-  const wash: Ink = L.stage ? [L.ink.text[0], L.stage.dark ? 0.04 : 0.03] : [C, 0.035];
-  const edge: Ink = L.stage ? L.stage.rim : [C, 0.22];
+  const { wash, edge } = areaInk(look);
   for (const a of areas) {
     s.push(`<g class="rz-svc" data-svc="${esc(a.service.name)}">`);
     s.push(`<rect x="${a.x}" y="${a.y}" width="${a.w}" height="${a.h}" rx="${SERVICE_RX}" ${fill(wash)} mask="url(#${id("areas")})"/>`);
@@ -1088,7 +1096,7 @@ export async function toSvg(model: Model, elk: ElkLike, options: SvgOptions = {}
       s.push(`<rect class="rz-s" data-t="${esc(b.table)}" x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="${RX}" fill="currentColor" filter="url(#${id("shadow")})"/>`);
     s.push("</g>");
   }
-  if (areas.length) s.push(serviceAreas(areas, boxes, L, id, down));
+  if (areas.length) s.push(serviceAreas(areas, boxes, look, id, down));
 
   s.push(down && areas.length ? `<g class="rz-rels" mask="url(#${id("names")})">` : '<g class="rz-rels">');
   const links: SvgLink[] = [];

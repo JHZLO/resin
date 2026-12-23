@@ -27,6 +27,10 @@
       "types": "./dist/src/index.d.ts",
       "default": "./dist/src/index.js"
     },
+    "./flow": {
+      "types": "./dist/src/flow/index.d.ts",
+      "default": "./dist/src/flow/index.js"
+    },
     "./viewer": {
       "types": "./dist/viewer/index.d.ts",
       "default": "./dist/viewer/index.js"

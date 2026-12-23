@@ -1,0 +1,148 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import type { Diagnostic } from "../diagnostics.ts";
+import { FLOW_LINT_RULES, checkFlow, compileFlow, formatDiagnostic, lintFlow } from "./index.ts";
+import { parseFlow } from "./parser.ts";
+
+const brief = (d: Diagnostic) => [`${d.severity} ${d.span.line}:${d.span.col}+${d.span.len}`, d.message, d.hint ?? null];
+/** Check a document whose syntax is right */
+const run = (source: string) => {
+  const { doc, diagnostics } = parseFlow(source);
+  expect(diagnostics).toEqual([]);
+  return checkFlow(doc).map(brief);
+};
+/** Lint a document that has to compile without errors: [rule, line:col+len, message] */
+const findings = (source: string) => {
+  const r = compileFlow(source);
+  expect(r.model, JSON.stringify(r.diagnostics)).not.toBeNull();
+  return lintFlow(r.doc).map((d) => [d.rule, `${d.span.line}:${d.span.col}+${d.span.len}`, d.message]);
+};
+const EXAMPLE = readFileSync(join(import.meta.dirname, "../../examples/checkout.flow"), "utf8");
+
+describe("checkFlow", () => {
+  it("accepts a connection above its shapes, across services, and from a shape to itself", () => {
+    expect(run("a -> b\nservice s {\n  step a\n}\nservice t {\n  step b\n}\nb -> b\nlayout {\n  a 0,0\n}")).toEqual([]);
+  });
+
+  it("rejects two shapes with one name, also in two services", () => {
+    expect(run("service s {\n  step a\n}\nservice t {\n  choice a\n}")).toEqual([["error 5:10+1", "duplicate shape `a`", "the first one is on line 2"]]);
+  });
+
+  it("rejects two services with one name, and lets a service share its name with a shape", () => {
+    expect(run("service s {\n}\nservice s {\n}")).toEqual([["error 3:9+1", "duplicate service `s`", "the first one is on line 1"]]);
+    expect(run("service orders {\n  store orders\n}")).toEqual([]);
+  });
+
+  it("rejects a connection to a name that is not a shape, at that name", () => {
+    expect(run("step cart\nservice s {\n}\ncart -> s\nnobody -> `my shape`")).toEqual([
+      ["error 4:9+1", "no shape is called `s`", "add it: `step s`"],
+      ["error 5:1+6", "no shape is called `nobody`", "add it: `step nobody`"],
+      ["error 5:11+10", "no shape is called `my shape`", "add it: `step `my shape``"],
+    ]);
+  });
+
+  it("suggests the shape whose name is one slip away", () => {
+    const hint = (name: string) => run(`step cart\nstep pay\n${name} -> pay`)[0][2];
+    for (const slip of ["Cart", "crt", "carts", "cort"]) expect(hint(slip), slip).toBe("did you mean `cart`?");
+    for (const other of ["cartel", "ship", "ca"]) expect(hint(other), other).toBe(`add it: \`step ${other}\``);
+  });
+
+  it("rejects a second position for one shape", () => {
+    expect(run("step a\nlayout {\n  a 1,2\n  a 3,4\n}")).toEqual([["error 4:3+1", "duplicate position for `a`", "the first one is on line 3"]]);
+  });
+
+  it("warns about the same connection twice, and not when the arrow, the string or the way differs", () => {
+    expect(run('step a\nstep b\na -> b "x"\na -> b\na ~> b "x"\nb -> a "x"\n  a  ->  b  "x"')).toEqual([
+      ["warning 7:3+13", "the same connection is already there", "it is on line 3"],
+    ]);
+    // An empty string says as little as no string
+    expect(run('step a\nstep b\na -> b\na -> b ""')).toEqual([["warning 4:1+9", "the same connection is already there", "it is on line 3"]]);
+  });
+
+  it("warns about a position for a name that is not a shape", () => {
+    expect(run("step a\nlayout {\n  a 1,2\n  gone 3,4\n}")).toEqual([
+      ["warning 4:3+4", "no shape is called `gone`", "remove the line, or name a shape of this document"],
+    ]);
+  });
+});
+
+describe("compileFlow", () => {
+  it("gives a model with warnings, and none with errors", () => {
+    expect(compileFlow("step a\na -> a\na -> a").model).not.toBeNull();
+    expect(compileFlow("step a\na -> b").model).toBeNull();
+    expect(compileFlow("step a b").model).toBeNull();
+  });
+
+  it("does not check a document whose syntax is wrong, so one slip is one error", () => {
+    expect(compileFlow("stp a\nstep b\nb -> a").diagnostics.map((d) => d.message)).toEqual(["unknown kind of shape `stp`"]);
+  });
+
+  it("reports in source order", () => {
+    expect(compileFlow("a -> b\nstep c\nstep c").diagnostics.map((d) => `${d.span.line}:${d.span.col}`)).toEqual(["1:1", "1:6", "3:6"]);
+  });
+
+  it("resolves what shapes and arrows say, their service and their place", () => {
+    const { model } = compileFlow('service s "Does it" {\n  step a "Do it"\n  step b ""\n}\na ~> b ""\nlayout {\n  b -12,24\n}');
+    expect(model).toEqual({
+      shapes: [
+        { name: "a", kind: "step", label: "Do it", service: "s", at: null },
+        { name: "b", kind: "step", label: "b", service: "s", at: { x: -12, y: 24 } },
+      ],
+      connections: [{ from: "a", to: "b", async: true, label: null }],
+      services: [{ name: "s", description: "Does it" }],
+      placed: true,
+    });
+    expect(compileFlow("step a").model!.placed).toBe(false);
+    expect(compileFlow("step a\nlayout {\n}").model!.placed).toBe(true);
+  });
+});
+
+describe("lintFlow", () => {
+  it("has nothing to say about a whole flow, and the example is one", () => {
+    expect(findings("start a\nchoice b\nstep c\nend d\na -> b\nb -> c \"yes\"\nb -> d \"no\"\nc -> d")).toEqual([]);
+    expect(findings(EXAMPLE)).toEqual([]);
+  });
+
+  it("choice-exits: a choice with fewer than two ways out", () => {
+    expect(findings('start a\nchoice b\nchoice c\nend d\na -> b\na -> c\nb -> d "yes"')).toEqual([
+      ["choice-exits", "2:8+1", "choice `b` has only one way out"],
+      ["choice-exits", "3:8+1", "choice `c` has no way out"],
+    ]);
+  });
+
+  it("choice-label: a way out that does not say which answer it is, at the connection", () => {
+    const source = 'start a\nchoice b\nend c\nend d\na -> b\nb -> c "yes"\nb -> d\nb ~> d ""';
+    expect(findings(source)).toEqual([
+      ["choice-label", "7:1+6", "a way out of `b` does not say which answer it is"],
+      ["choice-label", "8:1+9", "a way out of `b` does not say which answer it is"],
+    ]);
+    expect(lintFlow(parseFlow(source).doc)[0].hint).toBe('add the answer: `b -> d "no"`');
+  });
+
+  it("no-way-in: a shape nothing leads to, other than a start", () => {
+    expect(findings("start a\nstep b\nstore c\nend d\nb -> d")).toEqual([
+      ["no-way-out", "1:7+1", "`a` leads nowhere"],
+      ["no-way-in", "2:6+1", "nothing leads to `b`"],
+      ["no-way-in", "3:7+1", "nothing leads to `c`"],
+    ]);
+  });
+
+  it("no-way-out: a step or a start that leads nowhere; a store and an end may", () => {
+    expect(findings("start a\nstep b\nstore c\nend d\na -> b\na -> c\na -> d")).toEqual([["no-way-out", "2:6+1", "`b` leads nowhere"]]);
+  });
+
+  it("does not take a connection to itself for a way in or out", () => {
+    expect(findings("step a\na -> a")).toEqual([
+      ["no-way-in", "1:6+1", "nothing leads to `a`"],
+      ["no-way-out", "1:6+1", "`a` leads nowhere"],
+    ]);
+  });
+
+  it("gives every finding a hint and its rule, which the readable form shows", () => {
+    const source = "choice a\nstep b";
+    const found = lintFlow(parseFlow(source).doc);
+    expect(found.every((d) => d.severity === "warning" && d.hint && FLOW_LINT_RULES.some((r) => r === d.rule))).toBe(true);
+    expect(formatDiagnostic(found[0], source, "a.flow").split("\n")[0]).toBe("a.flow:1:8: warning: choice `a` has no way out [choice-exits]");
+  });
+});

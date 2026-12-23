@@ -1,0 +1,38 @@
+// Public entry point for flowcharts, `@jhzlo/resin/flow`. Like the schema language's (../index.ts):
+// one source text through parse, check and, when there are no errors, the model.
+
+import { type Diagnostic, hasErrors, sortDiagnostics } from "../diagnostics.ts";
+import type { FlowDocument } from "./ast.ts";
+import { checkFlow } from "./checker.ts";
+import { type FlowModel, lowerFlow } from "./model.ts";
+import { parseFlow } from "./parser.ts";
+
+export type * from "./ast.ts";
+export type * from "./model.ts";
+export type { Diagnostic, Severity } from "../diagnostics.ts";
+export type { ElkLike, SvgLook } from "../svg.ts";
+export type { Direction } from "./geometry.ts";
+export type { FlowScene, SceneArea, SceneLine, SceneShape } from "./scene.ts";
+export type { FlowSvgOptions, FlowSvgResult } from "./svg.ts";
+export type { FlowLintRule } from "./checker.ts";
+export { formatDiagnostic, hasErrors } from "../diagnostics.ts";
+export { NODE_KINDS } from "./ast.ts";
+export { FLOW_LINT_RULES, checkFlow, lintFlow } from "./checker.ts";
+export { lowerFlow } from "./model.ts";
+export { parseFlow } from "./parser.ts";
+export { toFlowSvg } from "./svg.ts";
+
+export interface CompileFlowResult {
+  doc: FlowDocument;
+  /** null when there is at least one error */
+  model: FlowModel | null;
+  /** In source order */
+  diagnostics: Diagnostic[];
+}
+
+export function compileFlow(source: string): CompileFlowResult {
+  const { doc, diagnostics: syntax } = parseFlow(source);
+  // With syntax errors the tree is incomplete; checking it would add bogus errors ("no shape is called")
+  const diagnostics = hasErrors(syntax) ? syntax : [...syntax, ...checkFlow(doc)];
+  return { doc, model: hasErrors(diagnostics) ? null : lowerFlow(doc), diagnostics: sortDiagnostics(diagnostics) };
+}

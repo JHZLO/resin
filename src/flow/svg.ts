@@ -1,0 +1,197 @@
+// The drawing of a flow: the outlines, the connectors and the areas, as SVG text. The colors, the
+// type and the board are the schema drawing's (../svg.ts), so both kinds of document look like one
+// product. The parts are exported for the canvas, which draws the same shapes and moves them.
+
+import { CARD_RADIUS, type ElkLike, GRID_STEP, type Ink, SANS, STANDALONE_STYLE, type SvgLook, areaInk, esc, fill, inkOf, stageOf, stageSvg, stroke } from "../svg.ts";
+import type { NodeKind } from "./ast.ts";
+import { type Direction, FONT, LABEL_HALF, LABEL_PAD, LINE, labelWidth, layoutFlow } from "./geometry.ts";
+import type { FlowModel, FlowPoint } from "./model.ts";
+import { type FlowScene, HEAD, type SceneArea, type SceneLine, type SceneShape, flowScene } from "./scene.ts";
+
+/** How the corners of a connector are rounded */
+const BENDS = 8;
+/** Half the width of the arrowhead */
+const HEAD_HALF = 4.5;
+/** The height of the top of a `store` */
+const LID = 7;
+
+/** What a flow is painted with. A page may use custom properties for the colors */
+export interface FlowInk {
+  text: Ink;
+  muted: Ink;
+  line: Ink;
+  /** What a shape stands out with, and its edge */
+  panel: Ink;
+  rim: Ink;
+  /** The filled shape, and what it says */
+  solid: Ink;
+  onSolid: Ink;
+  wash: Ink;
+  edge: Ink;
+  /** The board, painted behind a label so its dots do not run through it; null when it is unknown */
+  board: Ink | null;
+}
+
+const f = (v: number): number => Math.round(v * 10) / 10;
+
+/** The outline of a shape around its own middle */
+export function outline(kind: NodeKind, w: number, h: number): string {
+  let [x, y] = [w / 2, h / 2];
+  if (kind === "choice") {
+    // Rounding takes the tips off, so the sides start a little farther out: connectors end at the tips
+    const cut = 9 / Math.hypot(x, y);
+    [x, y] = [x / (1 - cut / 2), y / (1 - cut / 2)];
+    const [cx, cy] = [f(x * cut), f(y * cut)];
+    return `M${-cx} ${f(-y + cy)}Q0 ${f(-y)} ${cx} ${f(-y + cy)}L${f(x - cx)} ${-cy}Q${f(x)} 0 ${f(x - cx)} ${cy}L${cx} ${f(y - cy)}Q0 ${f(y)} ${-cx} ${f(y - cy)}L${f(-x + cx)} ${cy}Q${f(-x)} 0 ${f(-x + cx)} ${-cy}Z`;
+  }
+  if (kind === "store") return `M${-x} ${f(-y + LID)}A${x} ${LID} 0 0 1 ${x} ${f(-y + LID)}V${f(y - LID)}A${x} ${LID} 0 0 1 ${-x} ${f(y - LID)}Z`;
+  const r = kind === "step" ? CARD_RADIUS : y;
+  return `M${f(-x + r)} ${f(-y)}H${f(x - r)}A${r} ${r} 0 0 1 ${f(x)} ${f(-y + r)}V${f(y - r)}A${r} ${r} 0 0 1 ${f(x - r)} ${f(y)}H${f(-x + r)}A${r} ${r} 0 0 1 ${f(-x)} ${f(y - r)}V${f(-y + r)}A${r} ${r} 0 0 1 ${f(-x + r)} ${f(-y)}Z`;
+}
+
+/** What is inside a shape's group: its outline and what it says, around its own middle */
+export function shapeMarkup(s: Pick<SceneShape, "kind" | "w" | "h" | "lines">, ink: FlowInk): string {
+  const d = outline(s.kind, s.w, s.h);
+  const solid = s.kind === "start";
+  const rim = solid ? "" : s.kind === "end" ? `${stroke(ink.text)} stroke-width="1.8"` : `${stroke(ink.rim)} stroke-width="1.2"`;
+  const lid = s.kind === "store" ? `<path d="M${-s.w / 2} ${f(-s.h / 2 + LID)}A${s.w / 2} ${LID} 0 0 0 ${s.w / 2} ${f(-s.h / 2 + LID)}" fill="none" ${rim}/>` : "";
+  // The text of a store stands in the middle of its side, under the lid
+  const top = (s.kind === "store" ? LID : 0) - ((s.lines.length - 1) * LINE) / 2 + FONT * 0.35;
+  const text = s.lines.map((line, i) => `<text y="${f(top + i * LINE)}">${esc(line)}</text>`).join("");
+  return `<path class="fl-shape" d="${d}" ${fill(solid ? ink.solid : ink.panel)} ${rim}/>${lid}<g class="fl-text" ${fill(solid ? ink.onSolid : ink.text)} text-anchor="middle" font-size="${FONT}" font-weight="500">${text}</g>`;
+}
+
+/** A line through corners, rounded */
+export function linePath(points: readonly FlowPoint[]): string {
+  if (points.length < 2) return "";
+  let d = `M${f(points[0].x)} ${f(points[0].y)}`;
+  for (let i = 1; i < points.length - 1; i++) {
+    const [p, c, n] = [points[i - 1], points[i], points[i + 1]];
+    const toward = (q: FlowPoint): string => {
+      const long = Math.hypot(q.x - c.x, q.y - c.y);
+      const k = long ? Math.min(BENDS, long / 2) / long : 0;
+      return `${f(c.x + (q.x - c.x) * k)} ${f(c.y + (q.y - c.y) * k)}`;
+    };
+    d += `L${toward(p)}Q${f(c.x)} ${f(c.y)} ${toward(n)}`;
+  }
+  const last = points[points.length - 1];
+  return `${d}L${f(last.x)} ${f(last.y)}`;
+}
+
+/** The arrowhead at the end of a line that arrives in direction (dx, dy) */
+export function headPath(end: FlowPoint, dx: number, dy: number): string {
+  const back = (side: number): string => `${f(end.x - dx * HEAD - dy * HEAD_HALF * side)} ${f(end.y - dy * HEAD + dx * HEAD_HALF * side)}`;
+  return `M${f(end.x)} ${f(end.y)}L${back(1)}L${back(-1)}Z`;
+}
+
+/** The direction a line arrives in */
+export function arrival(points: readonly FlowPoint[]): [number, number] {
+  const [p, q] = [points[points.length - 2], points[points.length - 1]];
+  const long = Math.hypot(q.x - p.x, q.y - p.y) || 1;
+  return [(q.x - p.x) / long, (q.y - p.y) / long];
+}
+
+/** The stretches of a connector that are drawn: without the arrowhead, and cut for its label */
+export function strokes(points: readonly FlowPoint[], label: string | null, at: SceneLine["at"]): FlowPoint[][] {
+  const [dx, dy] = arrival(points);
+  const end = points[points.length - 1];
+  const line = [...points.slice(0, -1), { x: end.x - dx * (HEAD - 1), y: end.y - dy * (HEAD - 1) }];
+  if (!label) return [line];
+  const half = at.horizontal ? labelWidth(label) / 2 + LABEL_PAD : LABEL_HALF;
+  for (let i = 1; i < line.length; i++) {
+    const [p, q] = [line[i - 1], line[i]];
+    const [s, e, c] = at.horizontal ? [p.x, q.x, at.x] : [p.y, q.y, at.y];
+    if (at.horizontal ? Math.abs(p.y - q.y) > 0.5 || Math.abs(p.y - at.y) > 0.5 : Math.abs(p.x - q.x) > 0.5 || Math.abs(p.x - at.x) > 0.5) continue;
+    if (c < Math.min(s, e) || c > Math.max(s, e)) continue;
+    const sign = Math.sign(e - s) || 1;
+    const point = (v: number): FlowPoint => (at.horizontal ? { x: v, y: p.y } : { x: p.x, y: v });
+    const out: FlowPoint[][] = [];
+    if ((c - half * sign - s) * sign > 1) out.push([...line.slice(0, i), point(c - half * sign)]);
+    else if (i > 1) out.push(line.slice(0, i));
+    if ((e - (c + half * sign)) * sign > 1) out.push([point(c + half * sign), ...line.slice(i)]);
+    else if (i < line.length - 1) out.push(line.slice(i));
+    return out;
+  }
+  return [line];
+}
+
+export const DASH = "5 4";
+
+/** What is inside a connector's group */
+export function lineMarkup(l: Pick<SceneLine, "points" | "label" | "at" | "async">, ink: FlowInk): string {
+  const end = l.points[l.points.length - 1];
+  const d = strokes(l.points, l.label, l.at).map(linePath).join("");
+  const label = l.label ? `<text class="fl-label" x="${f(l.at.x)}" y="${f(l.at.y + 4)}" text-anchor="middle" font-size="12" ${fill(ink.muted)}${ink.board ? ` ${stroke(ink.board)} stroke-width="4" stroke-linejoin="round" paint-order="stroke"` : ""}>${esc(l.label)}</text>` : "";
+  return `<path class="fl-stroke" d="${d}" fill="none" ${stroke(ink.line)} stroke-width="1.5"${l.async ? ` stroke-dasharray="${DASH}"` : ""}/><path class="fl-head" d="${headPath(end, ...arrival(l.points))}" ${fill(ink.line)} ${stroke(ink.line)} stroke-width="1" stroke-linejoin="round"/>${label}`;
+}
+
+/** What is inside a service's group, around the area's top left corner */
+export function areaMarkup(a: Pick<SceneArea, "name" | "description" | "w" | "h">, ink: FlowInk): string {
+  const description = a.description ? `<tspan dx="8" font-size="12" font-weight="400" ${fill(ink.muted)}>${esc(a.description)}</tspan>` : "";
+  return `<rect class="fl-area" width="${a.w}" height="${a.h}" rx="12" ${fill(ink.wash)} ${stroke(ink.edge)}/><text class="fl-area-name" x="16" y="27" font-size="13" font-weight="600" ${fill(ink.text)}>${esc(a.name)}${description}</text>`;
+}
+
+/** The whole scene, in the order it is painted */
+export function sceneMarkup(scene: FlowScene, ink: FlowInk): string {
+  return [
+    ...scene.areas.map((a) => `<g class="fl-service" data-service="${esc(a.name)}" transform="translate(${a.x} ${a.y})">${areaMarkup(a, ink)}</g>`),
+    ...scene.lines.map((l) => `<g class="fl-line" data-from="${esc(l.from)}" data-to="${esc(l.to)}">${lineMarkup(l, ink)}</g>`),
+    ...scene.shapes.map((s) => `<g class="fl-node" data-name="${esc(s.name)}" transform="translate(${s.x} ${s.y})">${shapeMarkup(s, ink)}</g>`),
+  ].join("\n");
+}
+
+export interface FlowSvgOptions {
+  /** graphite (default, no background), light or dark (a whiteboard) */
+  look?: SvgLook;
+  /** Which way a flow without a layout of its own is read. Default: "right" */
+  direction?: Direction;
+  /** For an SVG file of its own: graphite then follows the reader's light or dark setting */
+  standalone?: boolean;
+}
+
+export interface FlowSvgResult {
+  svg: string;
+  width: number;
+  height: number;
+  /** Where every part is */
+  scene: FlowScene;
+}
+
+/** Empty board around a drawing */
+const MARGIN = 24;
+
+/** Draw a flow. The layout needs ELK (`new ELK()` from elkjs) unless the document has its own */
+export async function toFlowSvg(model: FlowModel, elk: ElkLike, options: FlowSvgOptions = {}): Promise<FlowSvgResult> {
+  const direction = options.direction ?? "right";
+  return sceneSvg(flowScene(model, await layoutFlow(model, elk, direction), direction), options);
+}
+
+/** A scene as a drawing of its own */
+export function sceneSvg(scene: FlowScene, options: Omit<FlowSvgOptions, "direction"> = {}): FlowSvgResult {
+  const { look = "graphite", standalone = false } = options;
+  const stage = stageOf(look);
+  // The board's dots keep their places under the shapes: the drawing starts on one of them
+  const from = { x: Math.floor((scene.bounds.x - MARGIN) / GRID_STEP) * GRID_STEP, y: Math.floor((scene.bounds.y - MARGIN) / GRID_STEP) * GRID_STEP };
+  const width = Math.ceil(scene.bounds.x + scene.bounds.w + MARGIN - from.x);
+  const height = Math.ceil(scene.bounds.y + scene.bounds.h + MARGIN - from.y);
+  const board = stage ? stageSvg(stage, (name) => `fl-${name}`, width, height) : null;
+  const label = `Flowchart: ${scene.shapes.length} ${scene.shapes.length === 1 ? "shape" : "shapes"}`;
+  const svg = [
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" class="rz rz-${look}" role="img" aria-label="${label}" font-family="${SANS}">`,
+    standalone && !stage ? STANDALONE_STYLE : "",
+    board ? `<defs>${board.defs}</defs>${board.under}` : "",
+    `<g transform="translate(${-from.x} ${-from.y})">`,
+    sceneMarkup(scene, flowInk(look)),
+    "</g></svg>",
+  ].filter(Boolean).join("\n");
+  return { svg, width, height, scene };
+}
+
+/** The paint of a look. graphite does not know its background, so its solid shape is a stronger wash */
+function flowInk(look: SvgLook): FlowInk {
+  const stage = stageOf(look);
+  const { text, muted, line } = inkOf(look);
+  const area = areaInk(look);
+  if (stage) return { text, muted, line, ...area, panel: [stage.panel, 1], rim: stage.rim, solid: text, onSolid: [stage.base, 1], board: [stage.base, 1] };
+  return { text, muted, line, ...area, panel: [text[0], 0.03], rim: [text[0], 0.32], solid: [text[0], 0.16], onSolid: text, board: null };
+}

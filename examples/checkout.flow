@@ -1,0 +1,27 @@
+%% From a full cart to a paid order.
+
+service storefront "Where people shop" {
+  start  cart      "Cart is ready"
+  step   place     "Place the order"
+  end    thanks    "Show the receipt"
+}
+
+service payments {
+  step   charge    "Charge the card"
+  choice accepted  "Payment accepted?"
+  step   retry     "Ask for another card"
+}
+
+service orders {
+  store  book      "orders"
+  step   confirm   "Confirm the order"
+}
+
+cart     -> place
+place    -> charge
+charge   -> accepted
+accepted -> confirm  "yes"
+accepted -> retry    "no"
+retry    -> charge
+confirm  -> book
+confirm  ~> thanks   "order confirmed"

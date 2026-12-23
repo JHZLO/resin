@@ -1,0 +1,192 @@
+import { describe, expect, it } from "vitest";
+import { parseFlow } from "./parser.ts";
+
+const doc = (source: string) => {
+  const r = parseFlow(source);
+  expect(r.diagnostics, source).toEqual([]);
+  return r.doc;
+};
+/** What is wrong with a source: [line:col+len, message, hint] */
+const wrong = (source: string) => parseFlow(source).diagnostics.map((d) => [`${d.span.line}:${d.span.col}+${d.span.len}`, d.message, d.hint ?? null]);
+
+const KINDS = "a shape is `start`, `step`, `choice`, `store` or `end`";
+const LINES = "a line is a shape, a connection, a `service` or the `layout`";
+const POSITION = "write `name x,y`, the middle of the shape";
+
+describe("parseFlow", () => {
+  it("reads the five kinds of shape, with and without what they say", () => {
+    const { nodes } = doc('start a\nstep b "Do it"\nchoice c "Sure?"\nstore d\nend e "Done"');
+    expect(nodes.map((n) => [n.kind, n.name.text, n.label?.text ?? null, n.service])).toEqual([
+      ["start", "a", null, null],
+      ["step", "b", "Do it", null],
+      ["choice", "c", "Sure?", null],
+      ["store", "d", null, null],
+      ["end", "e", "Done", null],
+    ]);
+  });
+
+  it("knows where every part of a shape is written", () => {
+    const [n] = doc('\n  step   pay  "Pay now"  %% soon').nodes;
+    expect(n.kindSpan).toEqual({ line: 2, col: 3, len: 4 });
+    expect(n.name.span).toEqual({ line: 2, col: 10, len: 3 });
+    expect(n.label!.span).toEqual({ line: 2, col: 15, len: 9 });
+    expect(n.span).toEqual({ line: 2, col: 3, len: 21 });
+  });
+
+  it("reads -> as waiting and ~> as not waiting, with what the arrow says", () => {
+    const { connections } = doc('a -> b\nb  ~> c  "mail"');
+    expect(connections.map((c) => [c.from.text, c.to.text, c.async, c.label?.text ?? null])).toEqual([
+      ["a", "b", false, null],
+      ["b", "c", true, "mail"],
+    ]);
+    expect(connections[0].span).toEqual({ line: 1, col: 1, len: 6 });
+    expect(connections[1].arrow).toEqual({ line: 2, col: 4, len: 2 });
+    expect(connections[1].span).toEqual({ line: 2, col: 1, len: 15 });
+  });
+
+  it("gives the shapes of a service their service, and keeps document order", () => {
+    const { nodes, services } = doc('step a\nservice pay "Charges cards" {\n  step b\n\n  %% the money\n  store c\n}\nservice empty {\n}\nstep d');
+    expect(nodes.map((n) => [n.name.text, n.service?.text ?? null])).toEqual([["a", null], ["b", "pay"], ["c", "pay"], ["d", null]]);
+    expect(services.map((s) => [s.name.text, s.description])).toEqual([["pay", "Charges cards"], ["empty", null]]);
+    expect(services[0].span).toEqual({ line: 2, col: 1, len: 7 });
+    expect(services[0].close).toEqual({ line: 7, col: 1, len: 1 });
+  });
+
+  it("reads positions, also negative ones", () => {
+    const { layout } = doc("layout {\n  a  24,-96\n  `my shape`  -12 , 0\n}");
+    expect(layout!.positions.map((p) => [p.name.text, p.x, p.y])).toEqual([["a", 24, -96], ["my shape", -12, 0]]);
+    expect(layout!.positions[0].at).toEqual({ line: 2, col: 6, len: 6 });
+    expect(layout!.positions[0].span).toEqual({ line: 2, col: 3, len: 9 });
+    expect(layout!.close).toEqual({ line: 4, col: 1, len: 1 });
+  });
+
+  it("tells a flow without a layout from one with an empty layout", () => {
+    expect(doc("step a").layout).toBeNull();
+    expect(doc("step a\nlayout {}").layout!.positions).toEqual([]);
+  });
+
+  it("accepts a block on one line, and a document of nothing", () => {
+    expect(doc("service s { step a }").nodes[0].service!.text).toBe("s");
+    expect(doc("layout { a 1,2 }").layout!.positions).toHaveLength(1);
+    expect(doc("%% nothing yet\n\n")).toEqual({ nodes: [], connections: [], services: [], layout: null });
+  });
+
+  it("lets a shape be called like a keyword, because keywords are contextual", () => {
+    const { nodes, connections } = doc("step start\nend layout\nstep service\nstart -> layout\nlayout -> service\nservice ~> start");
+    expect(nodes.map((n) => [n.kind, n.name.text])).toEqual([["step", "start"], ["end", "layout"], ["step", "service"]]);
+    expect(connections.map((c) => [c.from.text, c.to.text])).toEqual([["start", "layout"], ["layout", "service"], ["service", "start"]]);
+  });
+
+  it("never reads a backtick name as a keyword", () => {
+    const { nodes, connections } = doc("step `주문 확정`\nstep `step`\n`step` -> `주문 확정`");
+    expect(nodes.map((n) => n.name)).toMatchObject([{ text: "주문 확정", quoted: true }, { text: "step", quoted: true }]);
+    expect(connections[0]).toMatchObject({ from: { text: "step", quoted: true }, to: { text: "주문 확정" } });
+    expect(wrong("`step` a")).toEqual([["1:8+1", "expected `->` or `~>` after `step`, found `a`", LINES]]);
+  });
+
+  it("unescapes quotes and backslashes in what a shape says", () => {
+    expect(doc('step a "say \\"hi\\" \\\\ %% -> {"').nodes[0].label!.text).toBe('say "hi" \\ %% -> {');
+  });
+});
+
+describe("a line that is not a statement", () => {
+  it.each([
+    ['decision paid "Paid?"', "1:1+8", "unknown kind of shape `decision`", KINDS],
+    ["service s {\n  box a\n}", "2:3+3", "unknown kind of shape `box`", KINDS],
+    ["cart", "1:5+0", "expected `->` or `~>` after `cart`, found end of file", LINES],
+    ['cart "yes" -> pay', "1:6+5", "expected `->` or `~>` after `cart`, found a string", LINES],
+    ["layout\n", "1:7+1", "expected `->` or `~>` after `layout`, found end of line", LINES],
+    ['"Pay"', "1:1+5", "unexpected a string", LINES],
+    ["-> pay", "1:1+2", "unexpected `->`", LINES],
+    ["}", "1:1+1", "unexpected `}`", "there is no block to close here"],
+  ])("%j", (source, at, message, hint) => {
+    expect(wrong(source)).toEqual([[at, message, hint]]);
+  });
+});
+
+describe("a statement that is not finished, or goes on", () => {
+  it.each([
+    ["choice", "1:7+0", "expected a name for the choice, found end of file", 'write `choice name "what it says"`'],
+    ['step "Pay"', "1:6+5", "expected a name for the step, found a string", 'write `step name "what it says"`'],
+    ["step pay now", "1:10+3", "unexpected `now`", "one statement per line"],
+    ["step a -> b", "1:8+2", "unexpected `->`", "one statement per line"],
+    ["a ->\n", "1:5+1", "expected the shape the connection leads to, found end of line", null],
+    ["a -> b yes", "1:8+3", "unexpected `yes`", "one statement per line"],
+    ["a -> b ~> c", "1:8+2", "a connection joins two shapes", "write the next one on its own line: `b -> ...`"],
+    ["service {\n}", "1:9+1", "expected a service name, found `{`", null],
+    ["service s x {\n}", "1:11+1", "expected `{`, found `x`", null],
+    ["service s {\n} x", "2:3+1", "unexpected `x`", "one statement per line"],
+    ["service s {\n  step a\n", "1:9+1", "service `s` is missing its closing `}`", null],
+    ["layout {\n  a 1,2\n", "1:1+6", "`layout` is missing its closing `}`", null],
+  ])("%j", (source, at, message, hint) => {
+    expect(wrong(source)).toEqual([[at, message, hint]]);
+  });
+});
+
+describe("what does not go into a block", () => {
+  it("rejects a connection written inside a service, and says where it goes", () => {
+    expect(wrong("service s {\n  step a\n  a -> a\n  start ~> a\n}")).toEqual([
+      ["3:3+1", "connections are written outside services", "move it below the closing `}` of `s`"],
+      ["4:3+5", "connections are written outside services", "move it below the closing `}` of `s`"],
+    ]);
+  });
+
+  it("rejects a service inside a service, and reads on after it", () => {
+    const source = "service s {\n  service t {\n    step x\n  }\n  step y\n}\nstep z";
+    expect(wrong(source)).toEqual([["2:3+7", "services cannot be nested", "close `s` before opening another service"]]);
+    expect(parseFlow(source).doc.nodes.map((n) => [n.name.text, n.service?.text ?? null])).toEqual([["y", "s"], ["z", null]]);
+  });
+
+  it("rejects a layout inside a service without taking its closing brace for the service's", () => {
+    const source = "service s {\n  step a\n  layout {\n    a 1,2\n  }\n  step b\n}\nstep c";
+    expect(wrong(source)).toEqual([["3:3+6", "expected a shape in service `s`, found `layout`", KINDS]]);
+    expect(parseFlow(source).doc.nodes.map((n) => [n.name.text, n.service?.text ?? null])).toEqual([["a", "s"], ["b", "s"], ["c", null]]);
+  });
+
+  it("rejects a second layout and keeps the first", () => {
+    const source = "step a\nlayout {\n  a 1,2\n}\nlayout {\n  a 3,4\n}";
+    expect(wrong(source)).toEqual([["5:1+6", "a document has one `layout`", "the first one is on line 2"]]);
+    expect(parseFlow(source).doc.layout!.positions.map((p) => p.x)).toEqual([1]);
+  });
+
+  it.each([
+    ["a", "2:4+1", "expected the x coordinate, found end of line"],
+    ["a 1", "2:6+1", "expected `,` between x and y, found end of line"],
+    ["a 1 2", "2:7+1", "expected `,` between x and y, found `2`"],
+    ["a 1,b", "2:7+1", "expected the y coordinate, found `b`"],
+    ["a 1.5,2", "2:6+1", "expected `,` between x and y, found `.`"],
+    ['"a" 1,2', "2:3+3", "expected the name of a shape, found a string"],
+  ])("rejects the position %j", (entry, at, message) => {
+    expect(wrong(`layout {\n  ${entry}\n}`)).toEqual([[at, message, POSITION]]);
+  });
+});
+
+describe("recovery", () => {
+  it("reports every wrong line in one run and keeps the right ones", () => {
+    const source = "step a\nstep\nfoo b\nservice s {\n  bar\n  step c\n}\na ->\na -> c\nlayout {\n  a 1\n  c 1,2\n}";
+    const r = parseFlow(source);
+    expect(r.diagnostics.map((d) => d.span.line)).toEqual([2, 3, 5, 8, 11]);
+    expect(r.doc.nodes.map((n) => n.name.text)).toEqual(["a", "c"]);
+    expect(r.doc.connections).toHaveLength(1);
+    expect(r.doc.layout!.positions.map((p) => p.name.text)).toEqual(["c"]);
+  });
+
+  it("skips the whole block of a wrong line, so its closing brace is not a second error", () => {
+    for (const head of ["group g", "service", 'service s "x" y', "step a", ""]) {
+      const source = `${head} {\n  step x\n}\nstep y`;
+      expect(wrong(source), source).toHaveLength(1);
+      expect(parseFlow(source).doc.nodes.map((n) => n.name.text), source).toEqual(["y"]);
+    }
+  });
+
+  it("leaves the closing brace to a service on one line", () => {
+    expect(wrong("service s { box a }\nstep b")).toEqual([["1:13+3", "unknown kind of shape `box`", KINDS]]);
+  });
+
+  it("reports what the lexer found as well", () => {
+    expect(wrong("step 주문\nstep b @").map(([at, message]) => [at, message])).toEqual([
+      ["1:6+2", "names with non-ASCII letters must be wrapped in backticks"],
+      ["2:8+1", "unexpected character `@`"],
+    ]);
+  });
+});

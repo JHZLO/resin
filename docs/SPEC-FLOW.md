@@ -1,0 +1,122 @@
+# resin flowchart language specification (v0.1)
+
+A resin flowchart is a separate kind of document, kept in a `.flow` file. It shares the lexical rules,
+the names, the comments and the diagnostics of the schema language ([SPEC.md](SPEC.md)), and has its
+own statements: shapes, connections, services and a layout.
+
+The rule behind the language is the one behind resin: **state what is true, not how it looks**. A shape
+is named by what it means (`choice`, not "diamond"), so a flow can be checked as well as drawn. The
+only thing a document says about looks is where a shape was put by hand, and that is kept apart from
+the flow, in one block at the end.
+
+## 1. Goals
+
+- A flow reads as a list of steps and a list of arrows. No styling, no ports, no coordinates needed.
+- Everything a person can do on a canvas is a small, readable change to the text, and the other way
+  around.
+- Moving a shape never touches the lines that say what the flow does.
+
+Not goals: free drawing, colors, text boxes, images, sequence diagrams.
+
+## 2. Lexical rules
+
+As in SPEC.md §2: `%%` starts a comment, a name is `[A-Za-z_][A-Za-z0-9_]*` or anything in backticks,
+a string is on one line with `\"` and `\\` as escapes, and a statement ends at the end of its line.
+
+Numbers appear in `layout` only. There they may be negative: `-` directly followed by a digit.
+
+Keywords are contextual: `service`, `layout`, `start`, `step`, `choice`, `store`, `end`. A shape may be
+called `start` (`step start`), and `start -> pay` is a connection.
+
+## 3. Grammar
+
+```
+document   = { NEWLINE | service | shape | connection | layout }
+service    = "service" name [ STRING ] "{" { NEWLINE | shape } "}"
+shape      = kind name [ STRING ]
+kind       = "start" | "step" | "choice" | "store" | "end"
+connection = name ( "->" | "~>" ) name [ STRING ]
+layout     = "layout" "{" { NEWLINE | position } "}"
+position   = name NUMBER "," NUMBER
+```
+
+## 4. Meaning
+
+### 4.1 Shapes
+
+| Kind | Means | Outline |
+| --- | --- | --- |
+| `start` | where the flow begins | filled pill |
+| `step` | something that is done | card |
+| `choice` | a question; the flow leaves by one of its answers | diamond |
+| `store` | data that is kept: a table, a queue, a cache | cylinder |
+| `end` | where the flow stops | heavy pill |
+
+The string is what the shape says. Without one it says its name.
+
+### 4.2 Connections
+
+`a -> b` means **b happens after a**. `a ~> b` means **a hands over to b and does not wait**: a
+message, an event, a job. It is drawn dashed.
+
+The string is what the arrow says: the answer that leads this way out of a `choice`, or what is passed
+on. Both ends must be shapes of the document. Two shapes may be connected more than once, as long as
+the connections differ in arrow or string. A shape may be connected to itself.
+
+Connections are written outside services, because most of what matters in them crosses a border.
+
+### 4.3 Services
+
+`service payments "Charges cards" { ... }` holds the shapes one service runs, and is drawn as an area
+around them. Services do not nest.
+
+### 4.4 Layout
+
+Without a `layout` block the shapes are laid out for you, along the direction the drawing is asked for.
+What leads comes before what it leads to, in whatever order they are written; a connection that closes
+a loop leads back.
+
+With one, each entry is where the **middle** of a shape is, in drawing units, x to the right and y
+down. A shape without an entry is put next to the shape that leads to it, on free ground. There is at
+most one block, by convention at the end of the document.
+
+Removing the block gives the flow back to the automatic layout. Nothing else in the document depends
+on it.
+
+## 5. Diagnostics
+
+Errors stop the drawing.
+
+- a line that is not a statement, with a hint for the statements it looks like
+- two shapes, or two services, with one name
+- a connection to a name that is not a shape
+- a connection written inside a service, a service inside a service
+- a second `layout` block, or a second position for one shape
+
+Warnings do not.
+
+- the same connection twice
+- a position for a name that is not a shape
+
+## 6. Lint rules
+
+Checked on request, on a document without errors, like the rules of SPEC.md §9.
+
+| Rule | Finds |
+| --- | --- |
+| `choice-exits` | a `choice` with fewer than two ways out |
+| `choice-label` | a way out of a `choice` that does not say which answer it is |
+| `no-way-in` | a shape nothing leads to, other than a `start` |
+| `no-way-out` | a `step` or a `start` that leads nowhere: an `end` is missing, or a connection is |
+
+## 7. Drawing
+
+The middles of shapes laid out for you stand on a 12 unit grid. A shape's size follows from what it
+says, and shapes whose middles line up are joined by a straight line.
+
+Connectors run at right angles, around the shapes, and leave a shape in the middle of a side. The same
+rules draw a flow laid out for you and one laid out by hand. Moving a shape changes the connectors at
+that shape, and those that have to make way for it.
+
+What a connector says stands in the line: the line is cut for it, not painted over, so the drawing
+works on any background.
