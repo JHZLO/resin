@@ -3,10 +3,10 @@ import { join } from "node:path";
 import ELK from "elkjs";
 import { describe, expect, it } from "vitest";
 import { sansW } from "../svg.ts";
-import { type Direction, LABEL_HALF, labelWidth, layoutFlow } from "./geometry.ts";
+import { type Direction, LABEL_HALF, LINE, labelWidth, layoutFlow } from "./geometry.ts";
 import { compileFlow } from "./index.ts";
 import type { FlowPoint } from "./model.ts";
-import { type FlowScene, type SceneLine, flowScene, lineKeys, routeTo } from "./scene.ts";
+import { FLOW_VIEWS, type FlowScene, type FlowView, type SceneLine, flowScene, lineKeys, routeTo, viewScene } from "./scene.ts";
 
 const elk = new ELK();
 const DIRECTIONS: readonly Direction[] = ["right", "down"];
@@ -29,7 +29,7 @@ const overlap = (a: Rect, b: Rect) => Math.abs(a.x - b.x) < (a.w + b.w) / 2 && M
 const stretches = (l: SceneLine) => l.points.slice(1).map((q, i) => [l.points[i], q] as const);
 /** A stretch as a rectangle without a width */
 const thin = ([p, q]: readonly [FlowPoint, FlowPoint]): Rect => ({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2, w: Math.abs(p.x - q.x), h: Math.abs(p.y - q.y) });
-const labelBox = (l: SceneLine): Rect => ({ x: l.at.x, y: l.at.y, w: labelWidth(l.label!), h: 2 * LABEL_HALF });
+const labelBox = (l: SceneLine): Rect => ({ x: l.at.x, y: l.at.y, w: labelWidth(l), h: 2 * LABEL_HALF });
 const labelled = (scene: FlowScene) => scene.lines.filter((l) => l.label);
 /** Whether a label stands in a stretch of its own line that runs the way it says */
 const onLine = (l: SceneLine) => stretches(l).some((s) => (s[0].y === s[1].y) === l.at.horizontal && Math.abs(thin(s).x - l.at.x) <= thin(s).w / 2 && Math.abs(thin(s).y - l.at.y) <= thin(s).h / 2);
@@ -88,7 +88,7 @@ describe("flowScene", () => {
 
       it("knows how much room all of it takes", async () => {
         const { shapes, lines, areas, bounds, ...rest } = await sceneOf(FLOWS[name], direction);
-        expect(rest).toEqual({});
+        expect(rest).toEqual({ titles: [] });
         const parts: Rect[] = [...shapes, ...areas.map((a) => ({ x: a.x + a.w / 2, y: a.y + a.h / 2, w: a.w, h: a.h })), ...lines.flatMap((l) => stretches(l).map(thin)), ...lines.filter((l) => l.label).map(labelBox)];
         const edge = (side: (r: Rect) => number, pick: (...v: number[]) => number) => pick(...parts.map(side));
         expect([bounds.x, bounds.y, bounds.x + bounds.w, bounds.y + bounds.h]).toEqual([
@@ -110,7 +110,7 @@ describe("flowScene", () => {
 
   it("leaves out the area of a service without shapes, and has no size when there is nothing", async () => {
     expect((await sceneOf("service s {\n}\nstep a")).areas).toEqual([]);
-    expect(await sceneOf("")).toEqual({ shapes: [], lines: [], areas: [], bounds: { x: 0, y: 0, w: 0, h: 0 } });
+    expect(await sceneOf("")).toEqual({ shapes: [], lines: [], areas: [], titles: [], bounds: { x: 0, y: 0, w: 0, h: 0 } });
   });
 
   it("tells apart the connections between the same two shapes", async () => {
@@ -179,5 +179,63 @@ describe("lineKeys", () => {
     const after = flowScene(model!, new Map([...at, ["retry", { x: x + 60, y: y + 96 }]]), "right", kept);
     for (const l of after.lines) if (kept.has(l.key)) expect(l.points).toBe(kept.get(l.key));
     expect(after.lines.filter((l) => !kept.has(l.key)).map((l) => l.points)).not.toEqual(before.lines.filter((l) => !kept.has(l.key)).map((l) => l.points));
+  });
+});
+
+describe("the views of a flow with two versions", () => {
+  const SOURCE = 'service s {\n  start  a  "Begin"\n- step   b  "By hand"\n+ step   b  "By card"\n}\n- step c\n+ store d\na -> b\n- b -> c "after a week"\nb -> c\n+ b ~> d "at once"\n- a -> b "old"\n+ a -> b "new"';
+  const views = async (source: string, direction: Direction = "right") => {
+    const { model } = compileFlow(source);
+    const at = await layoutFlow(model!, elk, direction);
+    return Object.fromEntries(FLOW_VIEWS.map((view) => [view, viewScene(model!, at, direction, view)])) as Record<FlowView, FlowScene>;
+  };
+  const shapesOf = (scene: FlowScene) => scene.shapes.map((s) => [s.name, s.lines.join(" "), s.was.join(" "), s.change, s.gone]);
+  const linesOf = (scene: FlowScene) => scene.lines.map((l) => [`${l.from}>${l.to}`, l.label, l.was, l.change, l.gone]);
+
+  it("draws one version as a flow of its own", async () => {
+    const all = await views(SOURCE);
+    expect(shapesOf(all["as-is"])).toEqual([["a", "Begin", "", null, false], ["b", "By hand", "", null, false], ["c", "c", "", null, false]]);
+    expect(shapesOf(all["to-be"])).toEqual([["a", "Begin", "", null, false], ["b", "By card", "", null, false], ["d", "d", "", null, false]]);
+    expect(linesOf(all["to-be"])).toEqual([["a>b", null, null, null, false], ["b>d", "at once", null, null, false], ["a>b", "new", null, null, false]]);
+  });
+
+  it("draws both over each other, with what was there before", async () => {
+    const { changes } = await views(SOURCE);
+    expect(shapesOf(changes)).toEqual([["a", "Begin", "", null, false], ["b", "By card", "By hand", "changed", false], ["c", "c", "", "removed", true], ["d", "d", "", "added", false]]);
+    expect(linesOf(changes)).toEqual([["a>b", null, null, null, false], ["b>c", "after a week", null, "removed", true], ["b>c", null, null, "removed", true], ["b>d", "at once", null, "added", false], ["a>b", "new", "old", "changed", false]]);
+    // A changed shape has room for both texts
+    const [one, two] = ["a", "b"].map((name) => changes.shapes.find((s) => s.name === name)!);
+    expect(two.h - one.h).toBe(LINE + 8);
+    for (const l of changes.lines.filter((l) => l.label)) expect(onLine(l), l.key).toBe(true);
+  });
+
+  it("puts the two next to each other, each as it is, with every shape in the same place of its own", async () => {
+    for (const direction of DIRECTIONS) {
+      const { both, changes } = await views(SOURCE, direction);
+      expect(both.titles.map((t) => t.text)).toEqual(["As is", "To be"]);
+      expect(new Set(both.shapes.map((s) => s.name)).size).toBe(6);
+      expect(new Set(both.lines.map((l) => l.key)).size).toBe(both.lines.length);
+      expect(both.shapes.map((s) => [s.lines[0], s.change, s.gone])).toEqual([["Begin", null, false], ["By hand", "changed", false], ["c", "removed", false], ["Begin", null, false], ["By card", "changed", false], ["d", "added", false]]);
+      const [asIs, toBe] = [both.shapes.slice(0, 3), both.shapes.slice(3)];
+      const place = (name: string) => changes.shapes.find((s) => s.name === name)!;
+      const off = { x: toBe[0].x - asIs[0].x, y: toBe[0].y - asIs[0].y };
+      expect([off.x % 24, off.y % 24, Math.min(off.x, off.y)]).toEqual([0, 0, 0]);
+      for (const s of asIs) expect([s.x, s.y]).toEqual([place(s.name.split("\n")[0]).x, place(s.name.split("\n")[0]).y]);
+      for (const s of toBe) expect([s.x - off.x, s.y - off.y]).toEqual([place(s.name).x, place(s.name).y]);
+      expect(asIs.some((s) => toBe.some((t) => overlap(s, t)))).toBe(false);
+      for (const { x, y, w, h } of both.shapes) {
+        expect(Math.min(x - w / 2 - both.bounds.x, y - h / 2 - both.bounds.y)).toBeGreaterThanOrEqual(0);
+        expect(Math.min(both.bounds.x + both.bounds.w - x - w / 2, both.bounds.y + both.bounds.h - y - h / 2)).toBeGreaterThanOrEqual(0);
+      }
+      for (const t of both.titles) expect(both.shapes.filter((s) => overlap(s, { x: t.x + 25, y: t.y - 6, w: 50, h: 16 }))).toEqual([]);
+    }
+  });
+
+  it("is the same drawing in every view but `both` without a mark", async () => {
+    const all = await views(EXAMPLE);
+    expect(all.changes).toEqual(all["as-is"]);
+    expect(all.changes).toEqual(all["to-be"]);
+    expect(all.both.shapes).toHaveLength(2 * all.changes.shapes.length);
+    expect((await views("")).both).toEqual((await views("")).changes);
   });
 });

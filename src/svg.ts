@@ -897,7 +897,10 @@ const DIFF_HUES: Record<"dark" | "light" | "ink", Record<ChangeKind, string>> = 
   ink: { added: "#2DA44E", removed: "#E5534B", changed: "#C69026" },
 };
 const DIFF_LABEL: Record<ChangeKind, string> = { added: "NEW", removed: "REMOVED", changed: "CHANGED" };
-const diffHue = (L: Look, kind: ChangeKind): string => DIFF_HUES[L.stage ? (L.stage.dark ? "dark" : "light") : "ink"][kind];
+const diffHues = (L: Look): Record<ChangeKind, string> => DIFF_HUES[L.stage ? (L.stage.dark ? "dark" : "light") : "ink"];
+const diffHue = (L: Look, kind: ChangeKind): string => diffHues(L)[kind];
+/** The colors of a diff in a look, for the other kinds of document */
+export const diffInk = (look: SvgLook): Record<ChangeKind, string> => diffHues(LOOKS[look]);
 
 /** `hue` indexes the hues by the service's place among every service of the model, so a part of a
  *  model draws a service in the same color as the whole */

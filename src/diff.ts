@@ -70,7 +70,7 @@ function tableDetails(a: ModelTable, b: ModelTable): string[] {
 }
 
 /** `items` of `after` with the `before` items that are gone put back after their old predecessor */
-function merge<T>(before: T[], after: T[], key: (x: T) => string, gone: (x: T) => T): T[] {
+export function merge<T>(before: T[], after: T[], key: (x: T) => string, gone: (x: T) => T): T[] {
   const out = [...after];
   const kept = new Set(after.map(key));
   let last: string | null = null;

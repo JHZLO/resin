@@ -9,17 +9,20 @@ import { parseFlow } from "./parser.ts";
 
 export type * from "./ast.ts";
 export type * from "./model.ts";
+export type { Change, ChangeKind } from "../diff.ts";
 export type { Diagnostic, Severity } from "../diagnostics.ts";
 export type { ElkLike, SvgLook } from "../svg.ts";
 export type { Direction } from "./geometry.ts";
-export type { FlowScene, SceneArea, SceneLine, SceneShape } from "./scene.ts";
+export type { FlowScene, FlowView, SceneArea, SceneLine, SceneShape } from "./scene.ts";
 export type { FlowSvgOptions, FlowSvgResult } from "./svg.ts";
 export type { FlowLintRule } from "./checker.ts";
 export { formatDiagnostic, hasErrors } from "../diagnostics.ts";
-export { NODE_KINDS } from "./ast.ts";
+export { FLOW_VERSIONS, NODE_KINDS } from "./ast.ts";
 export { FLOW_LINT_RULES, checkFlow, lintFlow } from "./checker.ts";
+export { diffFlow, diffFlowMarkdown, flowVersion } from "./diff.ts";
 export { lowerFlow } from "./model.ts";
 export { parseFlow } from "./parser.ts";
+export { FLOW_VIEWS } from "./scene.ts";
 export { toFlowSvg } from "./svg.ts";
 
 export interface CompileFlowResult {

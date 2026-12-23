@@ -31,6 +31,8 @@ export interface FlowBox {
   h: number;
   /** What the shape says, wrapped */
   lines: string[];
+  /** What it said before, wrapped, when that is shown above what it says */
+  was: string[];
 }
 
 export const snap = (v: number): number => Math.round(v / STEP) * STEP;
@@ -60,23 +62,33 @@ export function wrap(text: string, max: number, size = FONT): string[] {
   return lines;
 }
 
-/** A shape's size from its kind and what it says */
-export function sizeOf(shape: Pick<FlowShape, "kind" | "label">): { w: number; h: number; lines: string[] } {
+/** A shape's size from its kind and what it says, also before when the shape holds both */
+export function sizeOf(shape: Pick<FlowShape, "kind" | "label" | "change">): Pick<FlowBox, "w" | "h" | "lines" | "was"> {
   const { kind, label } = shape;
-  const lines = wrap(label, kind === "choice" ? 116 : kind === "store" ? 148 : 172);
-  const tw = lines.reduce((m, l) => Math.max(m, sansW(l, FONT)), 0);
-  const th = lines.length * LINE;
+  const said = (text: string) => wrap(text, kind === "choice" ? 116 : kind === "store" ? 148 : 172);
+  const before = shape.change?.was?.label;
+  const text = { lines: said(label), was: before !== undefined && before !== label ? said(before) : [] };
+  const all = [...text.was, ...text.lines];
+  const tw = all.reduce((m, l) => Math.max(m, sansW(l, FONT)), 0);
+  const th = all.length * LINE;
   if (kind === "choice") {
     // The corners of the text stay inside the diamond: tw / w + th / h < 1
     const h = Math.max(72, th * 2 + 24);
-    return { w: Math.max(120, wide(tw / (0.94 - th / h))), h, lines };
+    return { w: Math.max(120, wide(tw / (0.94 - th / h))), h, ...text };
   }
-  if (kind === "store") return { w: Math.max(96, wide(tw + 32)), h: th + 46, lines };
-  if (kind === "step") return { w: Math.max(120, wide(tw + 32)), h: th + 30, lines };
-  return { w: Math.max(96, wide(tw + 40)), h: th + 22, lines };
+  if (kind === "store") return { w: Math.max(96, wide(tw + 32)), h: th + 46, ...text };
+  if (kind === "step") return { w: Math.max(120, wide(tw + 32)), h: th + 30, ...text };
+  return { w: Math.max(96, wide(tw + 40)), h: th + 22, ...text };
 }
 
-export const labelWidth = (text: string): number => sansW(text, 12);
+/** Between what a connector said before and what it says */
+export const LABEL_GAP = 6;
+
+/** The room that takes which a connector says, after what it said before when it shows both */
+export const labelWidth = ({ label, was }: { label: string | null; was?: string | null }): number => (was ? sansW(was, 12) : 0) + (was && label ? LABEL_GAP : 0) + (label ? sansW(label, 12) : 0);
+
+/** What a connection said before, when that is not what it says */
+export const saidBefore = ({ label, change }: Pick<FlowLink, "label" | "change">): string | null => (change?.was && change.was.label !== label ? change.was.label : null);
 
 /** Middles for every shape: the ones put by hand, or a layered layout along `direction` */
 export async function layoutFlow(model: FlowModel, elk: ElkLike, direction: Direction): Promise<Map<string, FlowPoint>> {
@@ -103,8 +115,8 @@ export async function layoutFlow(model: FlowModel, elk: ElkLike, direction: Dire
   // ELK reads the room between shapes from the block they are in. Layers are as far apart as the
   // widest label between them needs: beside it the line turns, and ends in its arrowhead
   const spacing = (name: string | null) => {
-    const labels = model.connections.filter((c) => c.label && c.from !== c.to && home(c) === name && !back(c));
-    const widest = down ? 0 : labels.reduce((m, c) => Math.max(m, labelWidth(c.label!)), 0);
+    const ahead = model.connections.filter((c) => c.from !== c.to && home(c) === name && !back(c));
+    const widest = down ? 0 : ahead.reduce((m, c) => Math.max(m, labelWidth({ label: c.label, was: saidBefore(c) })), 0);
     return {
       "elk.spacing.nodeNode": "36",
       "elk.spacing.edgeNode": "24",
@@ -202,7 +214,7 @@ export function placeFlow(model: FlowModel, direction: Direction): Map<string, F
 }
 
 /** Free ground for `shape` one step past `from` along `direction`; without `from`, past everything */
-export function beside(model: FlowModel, at: ReadonlyMap<string, FlowPoint>, shape: Pick<FlowShape, "kind" | "label">, from: FlowShape | null, direction: Direction | "left" | "up"): FlowPoint {
+export function beside(model: FlowModel, at: ReadonlyMap<string, FlowPoint>, shape: Pick<FlowShape, "kind" | "label" | "change">, from: FlowShape | null, direction: Direction | "left" | "up"): FlowPoint {
   const size = sizeOf(shape);
   const boxes = model.shapes.flatMap((s) => {
     const p = at.get(s.name);

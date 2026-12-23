@@ -100,7 +100,7 @@ describe("layoutFlow without a layout block", () => {
     const label = "a long answer, all of it on the arrow";
     for (const shapes of ["step a\nstep b", "step b\nstep a", "service s {\n  step a\n  step b\n}", "service s {\n  step b\n  step a\n}", "service s {\n  step b\n}\nstep a"]) {
       const [a, b] = boxes(modelOf(`${shapes}\na -> b "${label}"`), await layoutFlow(modelOf(`${shapes}\na -> b "${label}"`), elk, "right"));
-      expect(Math.abs(a.x - b.x) - (a.w + b.w) / 2, shapes).toBeGreaterThan(labelWidth(label));
+      expect(Math.abs(a.x - b.x) - (a.w + b.w) / 2, shapes).toBeGreaterThan(labelWidth({ label }));
     }
   });
 

@@ -1,0 +1,31 @@
+%% A refund, today and from now on:
+%% `-` is only as is, `+` is only to be.
+
+service support "Answers customers" {
+  start  asked     "Refund asked for"
+- step   copy      "Copy the mail over"
+- step   check     "Look the order up"
++ step   check     "Find it by its number"
+  choice allowed   "Within the rules?"
+- step   approve   "Wait for the manager"
+  end    declined  "Explain why not"
+}
+
+service payments {
+- step   pay       "Transfer it by hand"
++ step   pay       "Refund the card"
++ store  refunds   "refunds"
+  end    done      "Customer has the money"
+}
+
+asked   -> copy
+copy    -> check
++ asked -> check
+check   -> allowed
+allowed -> approve   "yes"
+approve -> pay
++ allowed -> pay     "yes"
+allowed -> declined  "no"
+- pay   -> done      "in 5 days"
++ pay   -> done      "the same day"
++ pay   ~> refunds

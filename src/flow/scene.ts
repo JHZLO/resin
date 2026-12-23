@@ -2,24 +2,46 @@
 // of the services. The still SVG (svg.ts) and the editable canvas (../../playground/flow/canvas.ts) both
 // draw a scene, so they show the same picture.
 
+import type { ChangeKind } from "../diff.ts";
 import { sansW } from "../svg.ts";
-import type { NodeKind } from "./ast.ts";
-import { AREA, type Direction, type FlowBox, LABEL_HALF, LABEL_PAD, labelWidth, sizeOf } from "./geometry.ts";
+import type { FlowVersion, NodeKind } from "./ast.ts";
+import { flowVersion } from "./diff.ts";
+import { AREA, type Direction, type FlowBox, LABEL_HALF, LABEL_PAD, STEP, labelWidth, saidBefore, sizeOf } from "./geometry.ts";
 import type { FlowModel, FlowPoint } from "./model.ts";
 import { type RouteArea, type RouteBox, routeLinks, routeMore } from "./route.ts";
 
-export interface SceneShape extends FlowBox {
+/** What a drawing shows of a flow that holds two versions: one of them, the two next to each other, or
+ *  over each other with what differs marked */
+export type FlowView = FlowVersion | "both" | "changes";
+export const FLOW_VIEWS: readonly FlowView[] = ["as-is", "to-be", "both", "changes"];
+
+/** In `both` the parts as they are have this behind their names, so that every name is there once. A
+ *  name in a document is on one line */
+export const AS_IS = "\nas-is";
+/** The name a part has in the document */
+export const ownName = (name: string): string => name.split("\n")[0];
+
+/** How a part differs between the two versions */
+interface Marked {
+  change: ChangeKind | null;
+  /** Only as is, in a drawing of what is to be: faded and struck through */
+  gone: boolean;
+}
+
+export interface SceneShape extends FlowBox, Marked {
   kind: NodeKind;
   service: string | null;
 }
 
-export interface SceneLine {
+export interface SceneLine extends Marked {
   /** Tells apart two connections between the same shapes; stable while the document's order is */
   key: string;
   from: string;
   to: string;
   async: boolean;
   label: string | null;
+  /** What it said before, when that is shown in front of what it says */
+  was: string | null;
   /** Corners, from the side it leaves to the side it enters */
   points: FlowPoint[];
   /** The middle of the label, and whether it stands in a horizontal stretch; where it would stand
@@ -40,6 +62,8 @@ export interface FlowScene {
   shapes: SceneShape[];
   lines: SceneLine[];
   areas: SceneArea[];
+  /** What stands over each version in `both`, from the left end of its base line */
+  titles: { text: string; x: number; y: number }[];
   /** The rectangle around all of it */
   bounds: { x: number; y: number; w: number; h: number };
 }
@@ -58,9 +82,50 @@ export function lineKeys(connections: readonly { from: string; to: string }[]): 
   });
 }
 
+/** The scene of one view. Every view stands on the positions of the whole model, so a shape that is in
+ *  two of them does not move */
+export function viewScene(model: FlowModel, at: ReadonlyMap<string, FlowPoint>, direction: Direction, view: FlowView, kept?: ReadonlyMap<string, FlowPoint[]>): FlowScene {
+  if (view === "both") return bothScene(model, at, direction);
+  return flowScene(view === "changes" ? model : flowVersion(model, view), at, direction, kept);
+}
+
+/** Between the two versions, and the room for the title over each */
+const APART = 72;
+const TITLE = 48;
+
+function bothScene(model: FlowModel, at: ReadonlyMap<string, FlowPoint>, direction: Direction): FlowScene {
+  const [asIs, toBe] = (["as-is", "to-be"] as const).map((version) => {
+    const scene = flowScene(flowVersion(model, version, true), at, direction);
+    // Each version is drawn as it is: nothing in it is gone
+    return { ...scene, shapes: scene.shapes.map((s) => ({ ...s, gone: false })), lines: scene.lines.map((l) => ({ ...l, gone: false })) };
+  });
+  const all = new Bounds();
+  for (const { shapes, bounds: b } of [asIs, toBe]) if (shapes.length) all.rect(b.x + b.w / 2, b.y + b.h / 2, b.w, b.h);
+  if (all.l > all.r) return toBe;
+  const [w, h] = [all.r - all.l, all.b - all.t];
+  // Whichever way the two are drawn larger, in a frame that is wider than high
+  const below = Math.max(w / 1.6, 2 * h + APART + TITLE) <= Math.max((2 * w + APART) / 1.6, h);
+  const past = (v: number) => Math.ceil(v / (2 * STEP)) * 2 * STEP;
+  const [dx, dy] = below ? [0, past(h + APART + TITLE)] : [past(w + APART), 0];
+
+  const own = (name: string): string => name + AS_IS;
+  const move = <T extends FlowPoint>(p: T): T => ({ ...p, x: p.x + dx, y: p.y + dy });
+  const title = (text: string, x: number, y: number) => ({ text, x, y: y - TITLE / 2 });
+  return {
+    shapes: [...asIs.shapes.map((s) => ({ ...s, name: own(s.name), service: s.service && own(s.service) })), ...toBe.shapes.map(move)],
+    lines: [
+      ...asIs.lines.map((l) => ({ ...l, key: own(l.key), from: own(l.from), to: own(l.to) })),
+      ...toBe.lines.map((l) => ({ ...l, points: l.points.map(move), at: move(l.at) })),
+    ],
+    areas: [...asIs.areas.map((a) => ({ ...a, name: own(a.name) })), ...toBe.areas.map(move)],
+    titles: [title("As is", all.l, all.t), title("To be", all.l + dx, all.t + dy)],
+    bounds: { x: all.l, y: all.t - TITLE, w: w + dx, h: h + dy + TITLE },
+  };
+}
+
 /** `kept` has the corners of connectors, by their key, that stay as they are */
 export function flowScene(model: FlowModel, at: ReadonlyMap<string, FlowPoint>, direction: Direction, kept?: ReadonlyMap<string, FlowPoint[]>): FlowScene {
-  const shapes: SceneShape[] = model.shapes.map((s) => ({ name: s.name, kind: s.kind, service: s.service, ...sizeOf(s), ...at.get(s.name)! }));
+  const shapes: SceneShape[] = model.shapes.map((s) => ({ name: s.name, kind: s.kind, service: s.service, ...marked(s), ...sizeOf(s), ...at.get(s.name)! }));
   const areas: SceneArea[] = model.services.flatMap((service) => {
     const own = shapes.filter((s) => s.service === service.name);
     if (!own.length) return [];
@@ -74,11 +139,12 @@ export function flowScene(model: FlowModel, at: ReadonlyMap<string, FlowPoint>, 
   const links = model.connections.map((c) => ({ from: index.get(c.from)!, to: index.get(c.to)! }));
   const keys = lineKeys(model.connections);
   const routes = routeLinks(shapes.map(boxOf), links, around(areas, shapes), direction === "down", keys.map((key) => kept?.get(key)));
-  const lines: SceneLine[] = model.connections.map((c, i) => ({ key: keys[i], ...c, points: routes[i], at: { x: 0, y: 0, horizontal: true } }));
+  const lines: SceneLine[] = model.connections.map((c, i) => ({ key: keys[i], from: c.from, to: c.to, async: c.async, label: c.label, was: saidBefore(c), ...marked(c), points: routes[i], at: { x: 0, y: 0, horizontal: true } }));
   const placed: { x: number; y: number; w: number; h: number }[] = [];
   for (const line of lines) {
     line.at = labelSpot(line, lines, shapes, areas, placed);
-    if (line.label) placed.push({ x: line.at.x, y: line.at.y, w: labelWidth(line.label), h: 2 * LABEL_HALF });
+    const w = labelWidth(line);
+    if (w) placed.push({ x: line.at.x, y: line.at.y, w, h: 2 * LABEL_HALF });
   }
 
   const all = new Bounds();
@@ -86,8 +152,10 @@ export function flowScene(model: FlowModel, at: ReadonlyMap<string, FlowPoint>, 
   for (const a of areas) all.rect(a.x + a.w / 2, a.y + a.h / 2, a.w, a.h);
   for (const l of lines) for (const p of l.points) all.rect(p.x, p.y, 0, 0);
   for (const p of placed) all.rect(p.x, p.y, p.w, p.h);
-  return { shapes, lines, areas, bounds: shapes.length ? { x: all.l, y: all.t, w: all.r - all.l, h: all.b - all.t } : { x: 0, y: 0, w: 0, h: 0 } };
+  return { shapes, lines, areas, titles: [], bounds: shapes.length ? { x: all.l, y: all.t, w: all.r - all.l, h: all.b - all.t } : { x: 0, y: 0, w: 0, h: 0 } };
 }
+
+const marked = ({ change }: { change?: { kind: ChangeKind } }): Marked => ({ change: change?.kind ?? null, gone: change?.kind === "removed" });
 
 const boxOf = (s: Pick<SceneShape, "x" | "y" | "w" | "h" | "kind">): RouteBox => ({ x: s.x, y: s.y, w: s.w, h: s.h, choice: s.kind === "choice" });
 
@@ -128,7 +196,7 @@ class Bounds {
 /** Where a connector's label stands: in a stretch no other connector shares, wide enough for it,
  *  clear of the shapes and of the labels placed before it */
 function labelSpot(line: SceneLine, lines: readonly SceneLine[], shapes: readonly SceneShape[], areas: readonly SceneArea[], placed: readonly { x: number; y: number; w: number; h: number }[]): FlowPoint & { horizontal: boolean } {
-  const w = line.label ? labelWidth(line.label) : 0;
+  const w = labelWidth(line);
   // An answer is read where the choice is, anything else in the middle of its way
   const early = shapes.find((s) => s.name === line.from)?.kind === "choice";
   const taken = [...shapes, ...placed];

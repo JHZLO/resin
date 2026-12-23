@@ -22,6 +22,8 @@ export type TokenKind =
   | "question"
   | "arrow" // ->
   | "tildeArrow" // ~>
+  | "plus" // + and - in a flowchart: the version a line is only in
+  | "minus"
   | "newline"
   | "eof";
 
@@ -47,8 +49,8 @@ const SINGLE: Record<string, TokenKind> = {
 const isIdentStart = (c: string): boolean => /[A-Za-z_]/.test(c);
 const isIdentPart = (c: string): boolean => /[A-Za-z0-9_]/.test(c);
 
-/** `signed`: read `-12` as one number, for the coordinates of a flowchart's layout */
-export function lex(source: string, signed = false): { tokens: Token[]; diagnostics: Diagnostic[] } {
+/** `flow`: read a flowchart, which has marks (`+`, `-`) and signed numbers (`-12` in its layout) */
+export function lex(source: string, flow = false): { tokens: Token[]; diagnostics: Diagnostic[] } {
   const tokens: Token[] = [];
   const diagnostics: Diagnostic[] = [];
   let i = 0;
@@ -93,11 +95,16 @@ export function lex(source: string, signed = false): { tokens: Token[]; diagnost
       i++;
       continue;
     }
-    if ((c >= "0" && c <= "9") || (signed && c === "-" && /[0-9]/.test(source[i + 1] ?? ""))) {
+    if ((c >= "0" && c <= "9") || (flow && c === "-" && /[0-9]/.test(source[i + 1] ?? ""))) {
       const start = i;
       i++;
       while (i < source.length && source[i] >= "0" && source[i] <= "9") i++;
       push("number", source.slice(start, i), start, i);
+      continue;
+    }
+    if (flow && (c === "+" || c === "-")) {
+      push(c === "+" ? "plus" : "minus", c, i, i + 1);
+      i++;
       continue;
     }
     if (c === "`") {

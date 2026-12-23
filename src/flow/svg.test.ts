@@ -17,6 +17,7 @@ const draw = (source: string, options?: FlowSvgOptions) => {
 };
 const count = (svg: string, needle: string) => svg.split(needle).length - 1;
 const CHECKOUT = readFileSync(join(EXAMPLES, "checkout.flow"), "utf8");
+const REFUND = readFileSync(join(EXAMPLES, "refund.flow"), "utf8");
 
 describe("toFlowSvg", () => {
   it("draws every shape, connection and service once, and says how many shapes there are", async () => {
@@ -96,18 +97,55 @@ describe("toFlowSvg", () => {
   });
 });
 
+describe("a flow as is and to be", () => {
+  const group = (svg: string, name: string) => svg.split("\n").find((l) => l.includes(`data-name="${name}"`))!;
+
+  it("marks what differs, in the colors of a schema's diff", async () => {
+    for (const [look, hues] of [["graphite", ["#2DA44E", "#E5534B", "#C69026"]], ["light", ["#1A7F37", "#B42318", "#9A6700"]], ["dark", ["#3FB950", "#F97066", "#E3B341"]]] as const) {
+      const { svg } = await draw(REFUND, { look });
+      const [added, removed, changed] = ["refunds", "copy", "check"].map((name) => group(svg, name));
+      [added, removed, changed].forEach((g, i) => {
+        expect(count(g, 'class="fl-badge"')).toBe(1);
+        expect(g).toContain(`stroke="${hues[i]}"`);
+      });
+      expect([added, removed, changed].map((g) => count(g, "line-through"))).toEqual([0, 1, 1]);
+      expect(changed).toMatch(/line-through"[^>]*>Look the order up<\/text><text [^>]*>Find it by its number</);
+      expect(group(svg, "asked")).not.toContain("fl-badge");
+      expect(svg).toMatch(/line-through"[^>]*>in 5 days<\/tspan><tspan dx="6">the same day<\/tspan>/);
+    }
+  });
+
+  it("strikes nothing through when it draws one version, or each on its own", async () => {
+    for (const view of ["as-is", "to-be", "both"] as const) expect((await draw(REFUND, { view })).svg).not.toContain("line-through");
+    expect((await draw(REFUND, { view: "to-be" })).svg).not.toContain("fl-badge");
+  });
+
+  it("draws both under their titles, with the names of the document", async () => {
+    const { svg } = await draw(REFUND, { view: "both" });
+    expect([...svg.matchAll(/class="fl-title"[^>]*>([^<]+)</g)].map((m) => m[1])).toEqual(["As is", "To be"]);
+    expect([count(svg, 'data-name="pay"'), count(svg, 'data-service="payments"'), count(svg, 'data-from="asked"')]).toEqual([2, 2, 2]);
+    expect(svg).toContain('aria-label="Flowchart: 9 shapes"');
+    expect(svg).not.toMatch(/"[^"<>]*\n/);
+  });
+
+  it("draws a plain flow the same in every view of one version", async () => {
+    const plain = (await draw(CHECKOUT)).svg;
+    for (const view of ["as-is", "to-be", "changes"] as const) expect((await draw(CHECKOUT, { view })).svg).toBe(plain);
+  });
+});
+
 describe("strokes", () => {
   it("cuts the line for what it says and ends it inside the arrowhead", async () => {
     for (const direction of ["right", "down"] as const)
       for (const l of (await draw(CHECKOUT, { direction })).scene.lines) {
-        const parts = strokes(l.points, l.label, l.at);
+        const parts = strokes(l.points, labelWidth(l), l.at);
         const end = l.points[l.points.length - 1];
         const tip = parts[parts.length - 1].at(-1)!;
         expect(parts[0][0]).toEqual(l.points[0]);
         expect(Math.hypot(tip.x - end.x, tip.y - end.y)).toBeCloseTo(HEAD - 1);
         if (!l.label) expect(parts).toHaveLength(1);
         else {
-          const [hw, hh] = l.at.horizontal ? [labelWidth(l.label) / 2 + LABEL_PAD, 0.5] : [0.5, LABEL_HALF];
+          const [hw, hh] = l.at.horizontal ? [labelWidth(l) / 2 + LABEL_PAD, 0.5] : [0.5, LABEL_HALF];
           for (const part of parts)
             part.slice(1).forEach((q, i) => {
               const p = part[i];
@@ -132,4 +170,12 @@ describe("golden svg", () => {
       await expect(svg + "\n").toMatchFileSnapshot(join(EXAMPLES, `checkout.${look}.svg`));
     });
   }
+  it("refund.flow", async () => {
+    const { svg } = await draw(REFUND, { standalone: true });
+    await expect(svg + "\n").toMatchFileSnapshot(join(EXAMPLES, "refund.svg"));
+  });
+  it("refund.flow, both next to each other", async () => {
+    const { svg } = await draw(REFUND, { view: "both", standalone: true });
+    await expect(svg + "\n").toMatchFileSnapshot(join(EXAMPLES, "refund.both.svg"));
+  });
 });

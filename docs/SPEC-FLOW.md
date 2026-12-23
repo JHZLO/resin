@@ -15,6 +15,7 @@ the flow, in one block at the end.
 - Everything a person can do on a canvas is a small, readable change to the text, and the other way
   around.
 - Moving a shape never touches the lines that say what the flow does.
+- A flow and what it is to become are one document: what differs is marked, and the rest is written once.
 
 Not goals: free drawing, colors, text boxes, images, sequence diagrams.
 
@@ -33,9 +34,10 @@ called `start` (`step start`), and `start -> pay` is a connection.
 ```
 document   = { NEWLINE | service | shape | connection | layout }
 service    = "service" name [ STRING ] "{" { NEWLINE | shape } "}"
-shape      = kind name [ STRING ]
+shape      = [ mark ] kind name [ STRING ]
 kind       = "start" | "step" | "choice" | "store" | "end"
-connection = name ( "->" | "~>" ) name [ STRING ]
+connection = [ mark ] name ( "->" | "~>" ) name [ STRING ]
+mark       = "-" | "+"
 layout     = "layout" "{" { NEWLINE | position } "}"
 position   = name NUMBER "," NUMBER
 ```
@@ -83,15 +85,45 @@ most one block, by convention at the end of the document.
 Removing the block gives the flow back to the automatic layout. Nothing else in the document depends
 on it.
 
+### 4.5 As is and to be
+
+A document can hold two versions of a flow: the way it works today, **as is**, and the way it is going
+to work, **to be**. A mark in front of a shape or a connection says which one it is in:
+
+| Mark | As is | To be |
+| --- | --- | --- |
+| none | yes | yes |
+| `-` | yes | no |
+| `+` | no | yes |
+
+A name stands for one shape in each version. A shape that changes is written twice, once with `-` as
+it is and once with `+` as it is to be; the two may differ in kind, in what they say and in service.
+
+A connection is in a version when its mark allows it and both of its shapes are in that version, so
+what leads to a removed shape is gone with it, marked or not. Between the same two shapes, a `-`
+connection and a `+` connection are one connection that changes.
+
+Services and the `layout` have no mark. A service is drawn in the versions that have a shape in it. A
+shape has one position, so what stays does not move from one version to the other.
+
+A document can be drawn in four ways: `as-is` and `to-be` show one version as a flow of its own,
+`both` shows them next to each other, and `changes`, the default, draws them over each other with what
+differs marked. Without a mark in the document all but `both` are the same drawing.
+
+Two documents compare by what each is to be: the older one is then as is, the newer one to be.
+
 ## 5. Diagnostics
 
 Errors stop the drawing.
 
 - a line that is not a statement, with a hint for the statements it looks like
-- two shapes, or two services, with one name
+- two shapes, or two services, with one name; two shapes only when they share a version
 - a connection to a name that is not a shape
 - a connection written inside a service, a service inside a service
 - a second `layout` block, or a second position for one shape
+- a mark on anything but a shape or a connection
+- a connection that is in neither version: its shapes never meet, or its mark rules out the one where
+  they do
 
 Warnings do not.
 
@@ -109,6 +141,9 @@ Checked on request, on a document without errors, like the rules of SPEC.md §9.
 | `no-way-in` | a shape nothing leads to, other than a `start` |
 | `no-way-out` | a `step` or a `start` that leads nowhere: an `end` is missing, or a connection is |
 
+In a document with marks the rules look at each version as a flow of its own. What they find in only
+one of them says which: `to be, nothing leads to ...`.
+
 ## 7. Drawing
 
 The middles of shapes laid out for you stand on a 12 unit grid. A shape's size follows from what it
@@ -120,3 +155,8 @@ that shape, and those that have to make way for it.
 
 What a connector says stands in the line: the line is cut for it, not painted over, so the drawing
 works on any background.
+
+In `changes` a shape that is added is green with a `+` badge, one that is removed red, faded and struck
+through with a `-` badge, one that changes amber with a `~` badge, what it said struck through above
+what it says. Connectors take the same colors. In `both` the version on the left, or above, is the one
+as is. The badges stay there; nothing is struck through, because each version is drawn as it is.

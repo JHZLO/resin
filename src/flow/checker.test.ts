@@ -67,6 +67,31 @@ describe("checkFlow", () => {
   });
 });
 
+describe("checkFlow, with two versions", () => {
+  it("lets a shape have one line as is and one to be, in two services as well", () => {
+    expect(run("service s {\n- step a\n}\nservice t {\n+ choice a\n}\nstep b\na -> b\n- b -> a\n+ b -> a")).toEqual([]);
+  });
+
+  it("rejects two shapes with one name in one version, and says how to replace one", () => {
+    expect(run('step a\n+ step a "New"')).toEqual([["error 2:8+1", "duplicate shape `a`", "to replace the one on line 1, mark that one `-`"]]);
+    expect(run('- step a\nstep a "New"')).toEqual([["error 2:6+1", "duplicate shape `a`", "to replace the one on line 1, mark this one `+`"]]);
+    expect(run("+ step a\n+ step a")).toEqual([["error 2:8+1", "duplicate shape `a`", "the first one is on line 1"]]);
+  });
+
+  it("rejects a connection that is in neither version", () => {
+    expect(run("- step a\n+ step b\nstep c\na -> b\n+ a -> c\n- c -> b\na -> c\nc -> b")).toEqual([
+      ["error 4:1+6", "`a -> b` is in neither version", "`a` is only as is, and `b` only to be"],
+      ["error 5:1+8", "`a -> c` is in neither version", "`a` is only as is, and the connection only to be"],
+      ["error 6:1+8", "`c -> b` is in neither version", "`b` is only to be, and the connection only as is"],
+    ]);
+  });
+
+  it("warns of the same connection twice only in one version", () => {
+    expect(run('step a\nstep b\n- a -> b "x"\n+ a -> b "x"')).toEqual([]);
+    expect(run("step a\nstep b\na -> b\n+ a -> b")).toEqual([["warning 4:1+8", "the same connection is already there", "it is on line 3"]]);
+  });
+});
+
 describe("compileFlow", () => {
   it("gives a model with warnings, and none with errors", () => {
     expect(compileFlow("step a\na -> a\na -> a").model).not.toBeNull();
@@ -89,7 +114,7 @@ describe("compileFlow", () => {
         { name: "a", kind: "step", label: "Do it", service: "s", at: null },
         { name: "b", kind: "step", label: "b", service: "s", at: { x: -12, y: 24 } },
       ],
-      connections: [{ from: "a", to: "b", async: true, label: null }],
+      connections: [{ from: "a", to: "b", async: true, label: null, index: 0 }],
       services: [{ name: "s", description: "Does it" }],
       placed: true,
     });
@@ -144,5 +169,15 @@ describe("lintFlow", () => {
     const found = lintFlow(parseFlow(source).doc);
     expect(found.every((d) => d.severity === "warning" && d.hint && FLOW_LINT_RULES.some((r) => r === d.rule))).toBe(true);
     expect(formatDiagnostic(found[0], source, "a.flow").split("\n")[0]).toBe("a.flow:1:8: warning: choice `a` has no way out [choice-exits]");
+  });
+
+  it("looks at each version as a flow of its own, and says which one a finding is about", () => {
+    const source = 'start a\n- step fax\n+ step mail\nend b\na -> fax\n+ a -> mail\nfax -> b';
+    expect(findings(source)).toEqual([
+      ["no-way-out", "3:8+4", "to be, `mail` leads nowhere"],
+      ["no-way-in", "4:5+1", "to be, nothing leads to `b`"],
+    ]);
+    // In both versions, or without marks, once and as ever
+    expect(findings("start a\n- step b\nstep c\na -> b\nb -> a")).toContainEqual(["no-way-in", "3:6+1", "nothing leads to `c`"]);
   });
 });

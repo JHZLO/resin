@@ -6,7 +6,7 @@
 import type { Ident, Span } from "../ast.ts";
 import { type Diagnostic, error } from "../diagnostics.ts";
 import { type Token, type TokenKind, lex } from "../lexer.ts";
-import { type FlowConnection, type FlowDocument, type FlowLayout, type FlowNode, type FlowPosition, type FlowService, type Label, NODE_KINDS, type NodeKind } from "./ast.ts";
+import { type FlowConnection, type FlowDocument, type FlowLayout, type FlowMark, type FlowNode, type FlowPosition, type FlowService, type Label, NODE_KINDS, type NodeKind } from "./ast.ts";
 
 /** Thrown to abandon a line. The diagnostic has already been recorded */
 class LineError extends Error {}
@@ -116,12 +116,24 @@ class Parser {
     }
   }
 
+  /** The mark a line may start with, and the check that it stands before something it can mark */
+  private mark(): FlowMark | null {
+    const t = this.peek();
+    if (t.kind !== "plus" && t.kind !== "minus") return null;
+    this.next();
+    if (this.atWord("service")) this.fail("a service has no mark", t.span, "mark the shapes in it");
+    if (this.atWord("layout") && this.at("lbrace", 1)) this.fail("`layout` has no mark", t.span, "a shape stands in the same place as is and to be");
+    if (!this.at("ident")) this.fail(`expected a shape or a connection after \`${t.value}\`, found ${describe(this.peek())}`, this.peek().span, "a mark is for a shape or a connection: `- step old`, `+ a -> b`");
+    return { version: t.kind === "plus" ? "to-be" : "as-is", span: t.span };
+  }
+
   private statement(): void {
+    const mark = this.mark();
     const t = this.peek();
     if (this.atWord("service")) this.service();
     else if (this.atWord("layout") && this.at("lbrace", 1)) this.layout();
-    else if (this.atKind()) this.shape(null);
-    else if (t.kind === "ident") this.connection();
+    else if (this.atKind()) this.shape(null, mark);
+    else if (t.kind === "ident") this.connection(mark);
     else {
       this.diagnostics.push(error(`unexpected ${describe(t)}`, t.span, t.kind === "rbrace" ? "there is no block to close here" : "a line is a shape, a connection, a `service` or the `layout`"));
       if (t.kind === "rbrace") this.next();
@@ -129,17 +141,17 @@ class Parser {
     }
   }
 
-  private shape(service: Ident | null): void {
+  private shape(service: Ident | null, mark: FlowMark | null): void {
     const kw = this.next();
     const kind = kw.value as NodeKind;
     const name = this.name(`a name for the ${kind}`, `write \`${kind} name "what it says"\``);
     const label = this.label();
     this.endOfStatement();
-    const node: FlowNode = { kind, kindSpan: kw.span, name, label, service, span: join(kw.span, (label ?? name).span) };
+    const node: FlowNode = { mark, kind, kindSpan: kw.span, name, label, service, span: join(mark?.span ?? kw.span, (label ?? name).span) };
     this.doc.nodes.push(node);
   }
 
-  private connection(): void {
+  private connection(mark: FlowMark | null): void {
     const from = this.name("a shape");
     const t = this.peek();
     if (!this.atArrow()) {
@@ -152,7 +164,7 @@ class Parser {
     const label = this.label();
     if (this.atArrow()) this.fail("a connection joins two shapes", this.peek().span, `write the next one on its own line: \`${to.text} -> ...\``);
     this.endOfStatement();
-    const connection: FlowConnection = { from, to, async: arrow.kind === "tildeArrow", arrow: arrow.span, label, span: join(from.span, (label ?? to).span) };
+    const connection: FlowConnection = { mark, from, to, async: arrow.kind === "tildeArrow", arrow: arrow.span, label, span: join(mark?.span ?? from.span, (label ?? to).span) };
     this.doc.connections.push(connection);
   }
 
@@ -162,7 +174,8 @@ class Parser {
     const description = this.at("string") ? this.next().value : null;
     this.expect("lbrace", "`{`");
     const close = this.block(() => {
-      if (this.atKind()) return this.shape(name);
+      const mark = this.mark();
+      if (this.atKind()) return this.shape(name, mark);
       const t = this.peek();
       if (this.atWord("service")) {
         this.diagnostics.push(error("services cannot be nested", t.span, `close \`${name.text}\` before opening another service`));

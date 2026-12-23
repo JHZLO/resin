@@ -3,7 +3,8 @@
 
 import type { Ident, Span } from "../ast.ts";
 import { type Diagnostic, error, sortDiagnostics, warning } from "../diagnostics.ts";
-import type { FlowDocument } from "./ast.ts";
+import { FLOW_VERSIONS, type FlowConnection, type FlowDocument, type FlowVersion } from "./ast.ts";
+import { hasMarks, isIn, versionOf, versionsOf } from "./versions.ts";
 
 const code = (s: string): string => `\`${s}\``;
 
@@ -18,22 +19,47 @@ export function checkFlow(doc: FlowDocument): Diagnostic[] {
     }
     return new Set(first.keys());
   };
-  const shapes = unique(doc.nodes.map((n) => n.name), "shape");
+  for (const [i, n] of doc.nodes.entries()) {
+    // Two shapes may share a name when no version has both
+    const before = doc.nodes.slice(0, i).find((o) => o.name.text === n.name.text && FLOW_VERSIONS.some((v) => isIn(o.mark, v) && isIn(n.mark, v)));
+    if (!before) continue;
+    const line = before.name.span.line;
+    const replace = n.mark?.version === "to-be" && !before.mark ? "that one `-`" : before.mark?.version === "as-is" && !n.mark ? "this one `+`" : null;
+    out.push(error(`duplicate shape ${code(n.name.text)}`, n.name.span, replace ? `to replace the one on line ${line}, mark ${replace}` : `the first one is on line ${line}`));
+  }
+  const shapes = new Set(doc.nodes.map((n) => n.name.text));
   unique(doc.services.map((s) => s.name), "service");
   unique(doc.layout?.positions.map((p) => p.name) ?? [], "position for");
 
   const seen = new Map<string, number>();
+  const versions = versionsOf(doc);
   for (const c of doc.connections) {
     for (const end of [c.from, c.to])
       if (!shapes.has(end.text)) out.push(error(`no shape is called ${code(end.text)}`, end.span, nearest(end.text, shapes) ?? `add it: \`step ${end.quoted ? code(end.text) : end.text}\``));
-    const key = JSON.stringify([c.from.text, c.to.text, c.async, c.label?.text || null]);
-    const before = seen.get(key);
+    const own = versions(c);
+    if (!own.length && shapes.has(c.from.text) && shapes.has(c.to.text)) out.push(error(`${code(`${c.from.text} ${c.async ? "~>" : "->"} ${c.to.text}`)} is in neither version`, c.span, neverMeet(doc, c)));
+    const keys = own.map((v) => JSON.stringify([v, c.from.text, c.to.text, c.async, c.label?.text || null]));
+    const before = keys.map((key) => seen.get(key)).find((line) => line !== undefined);
     if (before !== undefined) out.push(warning("the same connection is already there", c.span, `it is on line ${before}`));
-    else seen.set(key, c.span.line);
+    for (const key of keys) if (!seen.has(key)) seen.set(key, c.span.line);
   }
   for (const p of doc.layout?.positions ?? [])
     if (!shapes.has(p.name.text)) out.push(warning(`no shape is called ${code(p.name.text)}`, p.name.span, "remove the line, or name a shape of this document"));
   return out;
+}
+
+/** Why a connection is in neither version: two parts of it are in one each */
+function neverMeet(doc: FlowDocument, c: FlowConnection): string {
+  const only = (version: FlowVersion) => (version === "as-is" ? "only as is" : "only to be");
+  const parts = [c.from, c.to].flatMap((end) => {
+    const own = doc.nodes.filter((n) => n.name.text === end.text);
+    const version = FLOW_VERSIONS.find((v) => own.every((n) => n.mark?.version === v));
+    return version ? [[code(end.text), version] as const] : [];
+  });
+  if (c.mark) parts.push(["the connection", c.mark.version]);
+  const [first] = parts;
+  const other = parts.find((p) => p[1] !== first[1])!;
+  return `${first[0]} is ${only(first[1])}, and ${other[0]} ${only(other[1])}`;
 }
 
 /** A name one slip away from `name`: another case, or one letter added, dropped or changed */
@@ -57,8 +83,18 @@ export const FLOW_LINT_RULES: readonly FlowLintRule[] = ["choice-exits", "choice
 
 const finding = (rule: FlowLintRule, message: string, span: Span, hint: string): Diagnostic => ({ severity: "warning", message, span, hint, rule });
 
-/** Run only on a document without errors */
+/** Run only on a document without errors. Two versions are looked at one by one: what is found in both is
+ *  told once, anything else says which one it is about */
 export function lintFlow(doc: FlowDocument): Diagnostic[] {
+  if (!hasMarks(doc)) return lintOne(doc);
+  const [asIs, toBe] = FLOW_VERSIONS.map((v) => lintOne(versionOf(doc, v)));
+  const key = (d: Diagnostic) => `${d.span.line}:${d.span.col} ${d.message}`;
+  const [inAsIs, inToBe] = [asIs, toBe].map((list) => new Set(list.map(key)));
+  const only = (list: Diagnostic[], other: ReadonlySet<string>, version: string) => list.filter((d) => !other.has(key(d))).map((d) => ({ ...d, message: `${version}, ${d.message}` }));
+  return sortDiagnostics([...asIs.filter((d) => inToBe.has(key(d))), ...only(asIs, inToBe, "as is"), ...only(toBe, inAsIs, "to be")]);
+}
+
+function lintOne(doc: FlowDocument): Diagnostic[] {
   const out: Diagnostic[] = [];
   for (const n of doc.nodes) {
     const name = n.name.text;

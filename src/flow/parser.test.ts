@@ -189,4 +189,27 @@ describe("recovery", () => {
       ["2:8+1", "unexpected character `@`"],
     ]);
   });
+
+  it("reads the version a shape or a connection is only in", () => {
+    const { nodes, connections } = doc('service s {\n- step a "Old"\n  + step a "New"\n}\n-step b\nstep c\n- a -> b\n+ `a` ~> c "mail"\na -> c');
+    expect(nodes.map((n) => [n.name.text, n.mark?.version ?? null])).toEqual([["a", "as-is"], ["a", "to-be"], ["b", "as-is"], ["c", null]]);
+    expect(connections.map((c) => [c.to.text, c.mark?.version ?? null])).toEqual([["b", "as-is"], ["c", "to-be"], ["c", null]]);
+    // The mark is part of the statement
+    expect(nodes[1].mark!.span).toEqual({ line: 3, col: 3, len: 1 });
+    expect(nodes[1].span).toEqual({ line: 3, col: 3, len: 14 });
+    expect(connections[0].span).toEqual({ line: 7, col: 1, len: 8 });
+  });
+
+  it("rejects a mark on anything else", () => {
+    const either = "a mark is for a shape or a connection: `- step old`, `+ a -> b`";
+    expect(wrong("+ service s {\n  step a\n}\nstep b")).toEqual([["1:1+1", "a service has no mark", "mark the shapes in it"]]);
+    expect(wrong("- layout {\n  a 0,0\n}")).toEqual([["1:1+1", "`layout` has no mark", "a shape stands in the same place as is and to be"]]);
+    expect(wrong("+")).toEqual([["1:2+0", "expected a shape or a connection after `+`, found end of file", either]]);
+    expect(wrong('- "text"\n+ + step a')).toEqual([
+      ["1:3+6", "expected a shape or a connection after `-`, found a string", either],
+      ["2:3+1", "expected a shape or a connection after `+`, found `+`", either],
+    ]);
+    expect(wrong("service s {\n  + a -> b\n}")).toEqual([["2:5+1", "connections are written outside services", "move it below the closing `}` of `s`"]]);
+    expect(wrong("- decision a")).toEqual([["1:3+8", "unknown kind of shape `decision`", KINDS]]);
+  });
 });

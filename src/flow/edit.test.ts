@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { type TextChange, addShape, changesBetween, clearLayout, connect, moveToService, nameFrom, place, reconnect, remove, renameService, renameShape, setAsync, setConnectionLabel, setKind, setLabel } from "./edit.ts";
-import { compileFlow } from "./index.ts";
+import { type TextChange, addShape, changesBetween, clearLayout, connect, keepVersion, moveToService, nameFrom, place, reconnect, remove, renameService, renameShape, restore, setAsync, setConnectionLabel, setKind, setLabel } from "./edit.ts";
+import { type FlowModel, NODE_KINDS, compileFlow, flowVersion } from "./index.ts";
 
 const flow = `%% A small shop
 
@@ -201,6 +201,176 @@ describe("layout", () => {
     expect(clearLayout(place(flow, at))).toBe(flow);
     expect(clearLayout("layout {\n  a 1,2\n}\n\nstep a\n")).toBe("step a\n");
     expect(clearLayout(flow)).toBe(flow);
+  });
+});
+
+describe("an edit of what is to be", () => {
+  it("keeps the line as is, and writes the new one under it with the comment", () => {
+    expect(setLabel(flow, "pay", "Take the money", true)).toContain('  start  cart  "Cart"\n- step   pay   "Pay"\n+ step   pay   "Take the money"\n}');
+    expect(setLabel(flow, "ship", "Send it", true)).toContain('- step   ship  "Ship it"\n+ step   ship  "Send it"  %% by hand\n');
+    expect(setKind(flow, "pay", "choice", true)).toContain('- step   pay   "Pay"\n+ choice pay   "Pay"\n');
+    expect(setConnectionLabel(flow, 0, "go", true)).toContain('- cart -> pay\n+ cart -> pay   "go"\npay  -> ship');
+    expect(setAsync(flow, 1, true, true)).toContain('- pay  -> ship  "paid"\n+ pay  ~> ship  "paid"\n');
+    expect(reconnect(flow, 0, "to", "ship", true)).toContain("- cart -> pay\n+ cart -> ship\n");
+  });
+
+  it("changes a line that is marked already in its place", () => {
+    const once = setLabel(flow, "pay", "Take the money", true);
+    expect(setKind(once, "pay", "choice", true)).toBe(once.replace("+ step   pay", "+ choice pay"));
+    const added = addShape(flow, "store", { service: "shop", label: "Orders", tracked: true });
+    expect(added.source).toContain('  step   pay   "Pay"\n+ store  store1 "Orders"\n}');
+    expect(setLabel(added.source, "store1", "Sales", true)).toBe(added.source.replace("Orders", "Sales"));
+  });
+
+  it("is one line again when it says what the line as is says", () => {
+    for (const [there, back] of [
+      [(s: string) => setLabel(s, "pay", "Take", true), (s: string) => setLabel(s, "pay", "Pay", true)],
+      [(s: string) => setLabel(s, "ship", "Send", true), (s: string) => setLabel(s, "ship", "Ship it", true)],
+      [(s: string) => setKind(s, "cart", "end", true), (s: string) => setKind(s, "cart", "start", true)],
+      [(s: string) => setAsync(s, 0, true, true), (s: string) => setAsync(s, 1, false, true)],
+      [(s: string) => reconnect(s, 1, "from", "cart", true), (s: string) => reconnect(s, 2, "from", "pay", true)],
+      [(s: string) => moveToService(s, ["cart"], null, true), (s: string) => moveToService(s, ["cart"], "shop", true)],
+      [(s: string) => remove(s, { connections: [1] }, true), (s: string) => connect(s, { from: "pay", to: "ship", label: "paid" }, true)],
+    ] as const) {
+      expect(there(flow)).not.toBe(flow);
+      expect(back(there(flow))).toBe(flow);
+    }
+  });
+
+  it("writes what is new with a mark, in the columns of the lines around it", () => {
+    expect(addShape(flow, "step", { tracked: true }).source).toContain('step   ship  "Ship it"  %% by hand\n+ step   step1\n');
+    expect(addShape("", "start", { tracked: true }).source).toBe("+ start  start1\n");
+    expect(addShape(addShape(flow, "step", { tracked: true }).source, "end").source).toContain("+ step   step1\nend    end1\n");
+    const linked = connect(flow, { from: "cart", to: "ship", label: "gift" }, true);
+    expect(linked).toContain('cart -> pay\n+ cart -> ship  "gift"\npay  -> ship  "paid"\n');
+    expect(connect(linked, { from: "cart", to: "ship", label: "gift" }, true)).toBe(linked);
+    // What the other version has already is in both now
+    expect(connect(linked, { from: "cart", to: "ship", label: "gift" })).toBe(linked.replace("+ cart", "cart"));
+  });
+
+  it("marks what goes, and drops what was only to be", () => {
+    const gone = remove(flow, { shapes: ["pay"], connections: [1] }, true);
+    expect(gone).toContain('- step   pay   "Pay"\n}');
+    expect(gone).toContain('cart -> pay\n- pay  -> ship  "paid"\n');
+    expect(remove(gone, { shapes: ["pay"], connections: [0, 1] }, true)).toBe(gone);
+    const added = connect(addShape(flow, "end", { tracked: true }).source, { from: "ship", to: "end1" }, true);
+    const placed = `${added}\nlayout {\n  cart  0,0\n  end1  9,9\n}\n`;
+    expect(remove(placed, { shapes: ["end1"] }, true)).toBe(`${flow}\nlayout {\n  cart  0,0\n}\n`);
+    // A changed one is gone, and still what it was
+    expect(remove(setLabel(flow, "pay", "Take", true), { shapes: ["pay"] }, true)).toBe(flow.replace("  step   pay", "- step   pay"));
+    // Between what goes and what is new there is no connection left
+    const between = connect(addShape(flow, "end", { tracked: true }).source, { from: "pay", to: "end1" }, true);
+    expect(remove(between, { shapes: ["pay"] }, true)).not.toContain("pay -> end1");
+  });
+
+  it("opens a block on one line, and leaves the version as is to a plain edit", () => {
+    expect(setLabel("service s { step a }\n", "a", "A", true)).toBe('service s {\n- step a\n+ step a "A" }\n');
+    const both = setLabel(flow, "pay", "Take", true);
+    expect(setLabel(both, "pay", "Till")).toContain('- step   pay   "Till"\n+ step   pay   "Take"\n');
+    expect(remove(both, { shapes: ["pay"] })).toContain('"Cart"\n+ step   pay   "Take"\n}');
+    expect(setLabel(remove(flow, { shapes: ["pay"] }, true), "pay", "x", true)).toBe(remove(flow, { shapes: ["pay"] }, true));
+  });
+
+  it("gives a shape that changes one position", () => {
+    const both = setLabel(flow, "pay", "Take", true);
+    expect(place(both, new Map([["pay", { x: 1, y: 2 }]]))).toBe(`${both}\nlayout {\n  pay  1,2\n}\n`);
+  });
+});
+
+describe("taking a change back", () => {
+  const link = (source: string, index: number) => ({ connection: compileFlow(source).model!.connections.find((c) => c.index === index)! });
+
+  it("restores a shape that is gone or changed, with its comment", () => {
+    for (const change of [(s: string) => remove(s, { shapes: ["ship"] }, true), (s: string) => setLabel(s, "ship", "Send", true), (s: string) => moveToService(s, ["cart"], null, true)])
+      expect(restore(change(flow), { shapes: ["cart", "pay", "ship"] })).toBe(flow);
+  });
+
+  it("restores a connection, and the shapes it needs", () => {
+    const relabelled = setConnectionLabel(flow, 1, "sent", true);
+    expect(restore(relabelled, link(relabelled, 2))).toBe(flow);
+    const cut = remove(flow, { connections: [0] }, true);
+    expect(restore(cut, link(cut, 0))).toBe(flow);
+    const without = remove(flow, { shapes: ["pay"] }, true);
+    expect(restore(without, link(without, 0))).toBe(flow);
+    // The shape at its other end may go on being another one
+    const more = setLabel(without, "ship", "Send", true);
+    expect(restore(more, link(more, 1))).toBe(setLabel(flow, "ship", "Send", true));
+  });
+
+  it("ends with one version and no marks", () => {
+    const plan = `service old {\n- step   mail  "Send a mail"\n}\n\n${flow}\nlayout {\n  mail  0,0\n  pay   1,2\n}\n`.replace("cart -> pay", "cart -> mail\n+ cart -> pay\nmail -> pay");
+    const change = setLabel(plan, "pay", "Take", true);
+    expect(keepVersion(change, "to-be")).toBe(`${flow.replace('"Pay"', '"Take"')}\nlayout {\n  pay   1,2\n}\n`);
+    expect(keepVersion(change, "as-is")).toBe(plan.replace("- step", "  step").replace("+ cart -> pay\n", ""));
+    expect(keepVersion(flow, "to-be")).toBe(flow);
+  });
+});
+
+describe("any edits in a row", () => {
+  /** The same numbers every time */
+  function* numbers(seed: number): Generator<number, never> {
+    for (let v = seed; ; ) yield (v = (v * 48271) % 2147483647);
+  }
+  /** What a flow says, however it is written: without places, and without the order of its lines */
+  const says = ({ shapes, connections }: FlowModel) => [
+    shapes.map((s) => [s.name, s.kind, s.label, s.service].join("|")).sort(),
+    connections.map((c) => [c.from, c.async, c.to, c.label].join("|")).sort(),
+  ];
+  const model = (source: string): FlowModel => {
+    const { model, diagnostics } = compileFlow(source);
+    expect(diagnostics.filter((d) => d.severity === "error"), source).toEqual([]);
+    return model!;
+  };
+
+  it("never change the version as is, and do to the other one what they do to a flow of its own", () => {
+    for (let seed = 1; seed <= 60; seed++) {
+      const random = numbers(seed * 7919);
+      const pick = <T>(items: readonly T[]): T => items[random.next().value % items.length];
+      let source = flow;
+      const asIs = says(model(flow));
+      for (let i = 0; i < 14; i++) {
+        const toBe = flowVersion(model(source), "to-be");
+        const alone = keepVersion(source, "to-be");
+        expect(says(model(alone)), source).toEqual(says(toBe));
+        if (!toBe.shapes.length) break;
+        const [name, other] = [pick(toBe.shapes).name, pick(toBe.shapes).name];
+        const said = pick(["One", "Two", "Cart", "Pay", ""]);
+        const links = model(alone).connections;
+        const n = links.length ? random.next().value % links.length : 0;
+        const index = toBe.connections[n]?.index ?? -1;
+        const kind = pick(NODE_KINDS);
+        const service = pick(["shop", "depot", null]);
+        const home = toBe.shapes.find((s) => s.name === name)!.service;
+        const waits = pick([true, false]);
+        const edit = pick<(s: string, index: number, tracked: boolean) => string>([
+          (s, _, t) => setLabel(s, name, said, t),
+          (s, _, t) => setKind(s, name, kind, t),
+          (s, _, t) => moveToService(s, [name, other], service, t),
+          (s, _, t) => remove(s, { shapes: [name] }, t),
+          (s, i, t) => remove(s, { connections: [i] }, t),
+          (s, i, t) => setConnectionLabel(s, i, said, t),
+          (s, i, t) => setAsync(s, i, waits, t),
+          (s, i, t) => reconnect(s, i, "to", other, t),
+          (s, _, t) => connect(s, { from: name, to: other, label: said || null }, t),
+          (s, _, t) => connect(addShape(s, kind, { name: `new${i}`, service: home, tracked: t }).source, { from: name, to: `new${i}` }, t),
+        ]);
+        const next = edit(source, index, true);
+        expect(says(flowVersion(model(next), "as-is")), `${source}\n=>\n${next}`).toEqual(asIs);
+        expect(says(flowVersion(model(next), "to-be")), `${source}\n=>\n${next}`).toEqual(says(model(edit(alone, n, false))));
+        source = next;
+      }
+      // All of it can be taken back, one part after the other
+      for (let i = 0; i < 80; i++) {
+        const { shapes, connections } = model(source);
+        const shape = shapes.find((s) => s.change);
+        const connection = connections.find((c) => c.change);
+        if (shape) source = shape.change!.kind === "added" ? remove(source, { shapes: [shape.name] }, true) : restore(source, { shapes: [shape.name] });
+        else if (connection) source = connection.change!.kind === "added" ? remove(source, { connections: [connection.index] }, true) : restore(source, { connection });
+        else break;
+      }
+      expect(says(model(source)), source).toEqual(asIs);
+      expect(source).not.toMatch(/^\s*[-+] /m);
+    }
   });
 });
 

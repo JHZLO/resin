@@ -9,6 +9,17 @@ export type NodeKind = "start" | "step" | "choice" | "store" | "end";
 
 export const NODE_KINDS: readonly NodeKind[] = ["start", "step", "choice", "store", "end"];
 
+/** A document can hold two versions of a flow: the way it works, and the way it is going to work */
+export type FlowVersion = "as-is" | "to-be";
+
+export const FLOW_VERSIONS: readonly FlowVersion[] = ["as-is", "to-be"];
+
+/** `-` or `+` in front of a statement: the one version it is in */
+export interface FlowMark {
+  version: FlowVersion;
+  span: Span;
+}
+
 /** A string and its position, quotes included */
 export interface Label {
   text: string;
@@ -26,8 +37,10 @@ export interface FlowDocument {
   layout: FlowLayout | null;
 }
 
-/** `choice paid "Payment accepted?"` */
+/** `choice paid "Payment accepted?"`. A shape that changes has two of them, one in each version */
 export interface FlowNode {
+  /** null: in both versions */
+  mark: FlowMark | null;
   kind: NodeKind;
   /** The keyword */
   kindSpan: Span;
@@ -35,12 +48,14 @@ export interface FlowNode {
   label: Label | null;
   /** The name of the service the shape is written in, or null */
   service: Ident | null;
-  /** The whole statement */
+  /** The whole statement, with its mark */
   span: Span;
 }
 
 /** `cart -> pay "place order"` */
 export interface FlowConnection {
+  /** null: in every version that has both shapes */
+  mark: FlowMark | null;
   from: Ident;
   to: Ident;
   /** `~>`: the first shape does not wait for the second one */
@@ -48,7 +63,7 @@ export interface FlowConnection {
   /** The arrow */
   arrow: Span;
   label: Label | null;
-  /** The whole statement */
+  /** The whole statement, with its mark */
   span: Span;
 }
 

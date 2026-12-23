@@ -1,7 +1,10 @@
 // The resolved flowchart: what a drawing and any other output reads. The syntax tree keeps how the
 // document is written; the model keeps what it says.
 
+import type { Change } from "../diff.ts";
 import type { FlowDocument, NodeKind } from "./ast.ts";
+import { diffFlow } from "./diff.ts";
+import { hasMarks, versionOf } from "./versions.ts";
 
 export interface FlowModel {
   shapes: FlowShape[];
@@ -9,6 +12,12 @@ export interface FlowModel {
   services: { name: string; description: string | null }[];
   /** There is a `layout` block: the shapes stand where they were put */
   placed: boolean;
+}
+
+/** What differs between the two versions of a part that a model holds both of */
+export interface FlowChange<T> extends Change {
+  /** The part as it is, when it changes */
+  was?: T;
 }
 
 export interface FlowShape {
@@ -19,6 +28,8 @@ export interface FlowShape {
   service: string | null;
   /** Where its middle was put by hand, or null */
   at: FlowPoint | null;
+  /** Left out of what is in both versions */
+  change?: FlowChange<FlowShape>;
 }
 
 export interface FlowLink {
@@ -26,6 +37,9 @@ export interface FlowLink {
   to: string;
   async: boolean;
   label: string | null;
+  /** Which connection of its document it is, from 0 */
+  index: number;
+  change?: FlowChange<FlowLink>;
 }
 
 export interface FlowPoint {
@@ -33,8 +47,14 @@ export interface FlowPoint {
   y: number;
 }
 
-/** Call only on a document without errors */
+/** Call only on a document without errors. One with marks gives a model of both versions */
 export function lowerFlow(doc: FlowDocument): FlowModel {
+  const index = new Map(doc.connections.map((c, i) => [c, i]));
+  const lower = (version: FlowDocument) => lowerOne(version, index);
+  return hasMarks(doc) ? diffFlow(lower(versionOf(doc, "as-is")), lower(versionOf(doc, "to-be"))) : lower(doc);
+}
+
+function lowerOne(doc: FlowDocument, index: ReadonlyMap<FlowDocument["connections"][number], number>): FlowModel {
   const at = new Map(doc.layout?.positions.map((p) => [p.name.text, { x: p.x, y: p.y }]));
   return {
     shapes: doc.nodes.map((n) => ({
@@ -44,7 +64,7 @@ export function lowerFlow(doc: FlowDocument): FlowModel {
       service: n.service?.text ?? null,
       at: at.get(n.name.text) ?? null,
     })),
-    connections: doc.connections.map((c) => ({ from: c.from.text, to: c.to.text, async: c.async, label: c.label?.text || null })),
+    connections: doc.connections.map((c) => ({ from: c.from.text, to: c.to.text, async: c.async, label: c.label?.text || null, index: index.get(c)! })),
     services: doc.services.map((s) => ({ name: s.name.text, description: s.description })),
     placed: doc.layout !== null,
   };
