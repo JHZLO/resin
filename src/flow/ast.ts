@@ -85,6 +85,7 @@ export interface FlowService {
 
 export interface FlowLayout {
   positions: FlowPosition[];
+  areas: FlowArea[];
   /** The `layout` keyword */
   span: Span;
   /** The closing brace */
@@ -96,6 +97,20 @@ export interface FlowPosition {
   name: Ident;
   x: number;
   y: number;
+  /** From the first number to the last */
+  at: Span;
+  /** The whole entry */
+  span: Span;
+}
+
+/** `service payments -60,-90 360,240`: the top left corner of a service's area, and its size */
+export interface FlowArea {
+  /** The service */
+  name: Ident;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
   /** From the first number to the last */
   at: Span;
   /** The whole entry */

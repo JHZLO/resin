@@ -36,6 +36,8 @@ export interface FlowBox {
 }
 
 export const snap = (v: number): number => Math.round(v / STEP) * STEP;
+/** The same for the edge of an area, half a step off the grid */
+export const snapEdge = (v: number): number => snap(v - STEP / 2) + STEP / 2;
 const wide = (v: number): number => Math.ceil(v / (2 * STEP)) * 2 * STEP;
 
 /** Break a text at spaces into lines no wider than `max`; a word that is wider breaks inside */
@@ -213,8 +215,9 @@ export function placeFlow(model: FlowModel, direction: Direction): Map<string, F
   return at;
 }
 
-/** Free ground for `shape` one step past `from` along `direction`; without `from`, past everything */
-export function beside(model: FlowModel, at: ReadonlyMap<string, FlowPoint>, shape: Pick<FlowShape, "kind" | "label" | "change">, from: FlowShape | null, direction: Direction | "left" | "up"): FlowPoint {
+/** Free ground for `shape` one step past `from` along `direction`; without `from`, past everything. The
+ *  first shape of a service whose area has a size goes into that area */
+export function beside(model: FlowModel, at: ReadonlyMap<string, FlowPoint>, shape: Pick<FlowShape, "kind" | "label" | "change"> & { service?: string | null }, from: FlowShape | null, direction: Direction | "left" | "up"): FlowPoint {
   const size = sizeOf(shape);
   const boxes = model.shapes.flatMap((s) => {
     const p = at.get(s.name);
@@ -225,7 +228,9 @@ export function beside(model: FlowModel, at: ReadonlyMap<string, FlowPoint>, sha
   let x = 0;
   let y = 0;
   const p = from && at.get(from.name);
-  if (from && p) {
+  const area = model.services.find((s) => s.name === shape.service)?.area;
+  if (area && !model.shapes.some((s) => s.service === shape.service && at.has(s.name))) [x, y] = [area.x + AREA.side + size.w / 2, area.y + AREA.top + size.h / 2];
+  else if (from && p) {
     const own = sizeOf(from);
     x = across ? p.x + sign * ((own.w + size.w) / 2 + 72) : p.x;
     y = across ? p.y : p.y + sign * ((own.h + size.h) / 2 + 60);

@@ -158,6 +158,15 @@ describe("a layout by hand", () => {
     expect(tooClose(model, at, STEP)).toEqual([]);
   });
 
+  it("starts an area that has a size with the first shape of its service", () => {
+    const at = (shapes: string) => Object.fromEntries(placeFlow(modelOf(`step far\nservice s {\n  step a\n  step b\n}\nfar -> a\na -> b\nlayout {\n  service s 594,-90 480,240\n  far 0,0\n${shapes}}`), "right"));
+    const { a, b } = at("");
+    // Its top left corner, and then on from there
+    expect([a, b]).toEqual([{ x: 672, y: -24 }, { x: expect.any(Number), y: -24 }]);
+    expect(b.x).toBeGreaterThan(a.x);
+    expect(at("  b 900,0\n").a.x).toBeLessThan(594);
+  });
+
   it("finds free ground on the grid for shapes nothing leads to, and for all of them", () => {
     for (const layout of ["layout {\n}", "layout {\n  place 5,5\n  book 400,-90\n}"])
       for (const direction of DIRECTIONS) {

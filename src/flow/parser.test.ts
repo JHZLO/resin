@@ -13,6 +13,7 @@ const KINDS = "a shape is `start`, `step`, `choice`, `store` or `end`";
 const LINES = "a line is a shape, a connection, a `service` or the `layout`";
 const AFTER = "a connection ends with `pass` or `fail`, a string, or both in that order";
 const POSITION = "write `name x,y`, the middle of the shape";
+const AREA = "write `service name x,y width,height`, the top left corner and the size of its area";
 
 describe("parseFlow", () => {
   it("reads the five kinds of shape, with and without what they say", () => {
@@ -73,6 +74,14 @@ describe("parseFlow", () => {
     expect(layout!.positions[0].at).toEqual({ line: 2, col: 6, len: 6 });
     expect(layout!.positions[0].span).toEqual({ line: 2, col: 3, len: 9 });
     expect(layout!.close).toEqual({ line: 4, col: 1, len: 1 });
+  });
+
+  it("reads the size of a service's area, and a shape that is called service", () => {
+    const { layout } = doc("layout {\n  service  pay  -60,-90 360,240\n  service `my shop` 0,0 12 , 24\n  service 1,2\n}");
+    expect(layout!.areas.map((a) => [a.name.text, a.x, a.y, a.w, a.h])).toEqual([["pay", -60, -90, 360, 240], ["my shop", 0, 0, 12, 24]]);
+    expect(layout!.areas[0].at).toEqual({ line: 2, col: 17, len: 15 });
+    expect(layout!.areas[0].span).toEqual({ line: 2, col: 3, len: 29 });
+    expect(layout!.positions.map((p) => p.name.text)).toEqual(["service"]);
   });
 
   it("tells a flow without a layout from one with an empty layout", () => {
@@ -177,6 +186,19 @@ describe("what does not go into a block", () => {
     ['"a" 1,2', "2:3+3", "expected the name of a shape, found a string"],
   ])("rejects the position %j", (entry, at, message) => {
     expect(wrong(`layout {\n  ${entry}\n}`)).toEqual([[at, message, POSITION]]);
+  });
+
+  it.each([
+    ["service s", "2:12+1", "expected the x coordinate, found end of line"],
+    ["service s 1,2", "2:16+1", "expected the width, found end of line"],
+    ["service s 1,2 3", "2:18+1", "expected `,` between width and height, found end of line"],
+    ["service s 1,2 3,x", "2:19+1", "expected the height, found `x`"],
+  ])("rejects the size %j", (entry, at, message) => {
+    expect(wrong(`layout {\n  ${entry}\n}`)).toEqual([[at, message, AREA]]);
+  });
+
+  it("rejects what comes after the size of an area", () => {
+    expect(wrong("layout {\n  service s 1,2 3,4 5\n}")).toEqual([["2:21+1", "unexpected `5`", "one statement per line"]]);
   });
 });
 

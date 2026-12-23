@@ -10,8 +10,8 @@
 // the version as is, and of what the two share.
 
 import type { Ident, Span } from "../ast.ts";
-import type { FlowConnection, FlowDocument, FlowNode, FlowVersion, NodeKind, Outcome } from "./ast.ts";
-import type { FlowLink, FlowPoint } from "./model.ts";
+import type { FlowArea, FlowConnection, FlowDocument, FlowNode, FlowPosition, FlowService, FlowVersion, NodeKind, Outcome } from "./ast.ts";
+import type { FlowLink, FlowPoint, FlowRect } from "./model.ts";
 import { parseFlow } from "./parser.ts";
 import { isIn, versionsOf } from "./versions.ts";
 
@@ -67,6 +67,11 @@ class Text {
     const [before, after] = [line.slice(0, span.col - 1), line.slice(span.col - 1 + span.len).trimStart()];
     if (before.trim() || after) this.lines[span.line - 1] = before + after;
     else this.lines.splice(span.line - 1, 1);
+  }
+  /** Drop a service that has nothing in it, with the empty line after it */
+  removeBlock({ span, close }: FlowService): void {
+    this.lines.splice(span.line - 1, close.line - span.line + 1);
+    if (!this.lines[span.line - 1]?.trim()) this.lines.splice(span.line - 1, 1);
   }
   /** Mark a statement. For two versions it becomes two lines, and what else its line holds goes with the
    *  last one. The mark takes the two columns in front of it when they are free */
@@ -276,7 +281,8 @@ export function renameShape(source: string, name: string, next: string): string 
   return text.toString();
 }
 
-/** Give a service another name. Its shapes are written inside it, so only its own line changes */
+/** Give a service another name. Its shapes are written inside it, so only its own line changes, and the
+ *  one with the size of its area */
 export function renameService(source: string, name: string, to: string): string {
   const { doc } = parseFlow(source);
   const service = doc.services.find((s) => s.name.text === name);
@@ -284,7 +290,11 @@ export function renameService(source: string, name: string, to: string): string 
   const next = to.replace(/`/g, "").replace(/\s+/g, " ").trim();
   if (!service || !next || doc.services.some((s) => s.name.text === next)) return source;
   const text = new Text(source);
+  const [area, other] = [name, next].map((n) => doc.layout?.areas.find((a) => a.name.text === n));
+  if (area) text.rename(area.name, next);
   text.replace(service.name.span, written(next));
+  // A size that was left behind by a service of that name
+  if (area && other) text.remove(other.span);
   return text.toString();
 }
 
@@ -402,36 +412,64 @@ export function keepVersion(source: string, version: FlowVersion): string {
     else text.remove(s.span);
   }
   const { layout, services, nodes } = parseFlow(text.toString()).doc;
-  for (const p of fromBelow(layout?.positions ?? [])) if (!names.has(p.name.text) && doc.nodes.some((n) => n.name.text === p.name.text)) text.remove(p.span);
-  // A service that has lost all of its shapes goes too
-  for (const { name, span, close } of fromBelow(services)) {
-    const within = (list: readonly FlowNode[]) => list.some((n) => n.service?.text === name.text);
-    if (!within(doc.nodes) || within(nodes) || text.lines.slice(span.line, close.line - 1).some((l) => l.trim())) continue;
-    text.lines.splice(span.line - 1, close.line - span.line + 1);
-    if (!text.lines[span.line - 1]?.trim()) text.lines.splice(span.line - 1, 1);
-  }
+  const positions = layout?.positions.filter((p) => !names.has(p.name.text) && doc.nodes.some((n) => n.name.text === p.name.text)) ?? [];
+  // A service that has lost all of its shapes goes too, or when there is a comment in it, only its size
+  const holds = (s: FlowService, all: readonly FlowNode[]): boolean => all.some((n) => n.service?.text === s.name.text);
+  const lost = services.filter((s) => holds(s, doc.nodes) && !holds(s, nodes));
+  const areas = layout?.areas.filter((a) => lost.some((s) => s.name.text === a.name.text)) ?? [];
+  for (const part of fromBelow<{ span: Span } | FlowService>([...positions, ...areas, ...lost.filter((s) => isBare(text, s, nodes))])) "close" in part ? text.removeBlock(part) : text.remove(part.span);
   return text.toString();
 }
 
-/** Put shapes somewhere. Without a `layout` block one is written, so then give every shape */
-export function place(source: string, positions: ReadonlyMap<string, FlowPoint>): string {
+/** Whether a service has nothing in it, not even a comment */
+const isBare = (text: Text, { name, span, close }: FlowService, nodes: readonly FlowNode[]): boolean => !nodes.some((n) => n.service?.text === name.text) && !text.lines.slice(span.line, close.line - 1).some((l) => l.trim());
+
+/** Take a service away. Its shapes stay where they are, or go with it. What is as is keeps them, and so
+ *  the service, but not the size of its area */
+export function removeService(source: string, name: string, shapes: "stay" | "go", tracked = false): string {
+  const own = parseFlow(source).doc.nodes.filter((n) => n.service?.text === name && isIn(n.mark, edited(tracked))).map((n) => n.name.text);
+  const text = new Text(place(shapes === "go" ? remove(source, { shapes: own }, tracked) : moveToService(source, own, null, tracked), new Map(), new Map([[name, null]])));
+  const { services, nodes } = parseFlow(text.toString()).doc;
+  const service = services.find((s) => s.name.text === name);
+  if (service && isBare(text, service, nodes)) text.removeBlock(service);
+  return text.toString();
+}
+
+/** Put shapes somewhere, and give the areas of services a size, or with null none. Without a `layout`
+ *  block one is written, so then give every shape */
+export function place(source: string, positions: ReadonlyMap<string, FlowPoint>, areas: ReadonlyMap<string, FlowRect | null> = new Map()): string {
   const { doc } = parseFlow(source);
   const text = new Text(source);
   const at = (p: FlowPoint): string => `${Math.round(p.x)},${Math.round(p.y)}`;
+  const size = (a: FlowRect): string => `${at(a)} ${Math.round(a.w)},${Math.round(a.h)}`;
+  const sized = doc.layout?.areas ?? [];
+  const sizeable = doc.services.map((s) => s.name).filter((id) => areas.get(id.text) || sized.some((a) => a.name.text === id.text));
+  const wide = Math.max(0, ...sizeable.map((id) => spelled(id).length));
+  const newAreas = sizeable.filter((id) => !sized.some((a) => a.name.text === id.text)).map((id) => `  service ${spelled(id).padEnd(wide)}  ${size(areas.get(id.text)!)}`);
   // A shape that changes has two lines and one place
   const known = [...new Map(doc.nodes.map((n) => [n.name.text, n])).values()].filter((n) => positions.has(n.name.text));
   const width = Math.max(0, ...[...known.map((n) => n.name), ...(doc.layout?.positions.map((p) => p.name) ?? [])].map((id) => spelled(id).length));
   const entry = (n: FlowNode): string => `  ${spelled(n.name).padEnd(width)}  ${at(positions.get(n.name.text)!)}`;
   if (!doc.layout) {
-    if (known.length) append(text, ["layout {", ...known.map(entry), "}"]);
+    if (known.length || newAreas.length) append(text, ["layout {", ...newAreas, ...known.map(entry), "}"]);
     return text.toString();
   }
   const has = new Map(doc.layout.positions.map((p) => [p.name.text, p]));
   const fresh = known.filter((n) => !has.has(n.name.text)).map(entry);
-  if (fresh.length) text.insertBefore(doc.layout.close, ...fresh);
-  for (const p of [...doc.layout.positions].reverse()) {
-    const next = positions.get(p.name.text);
-    if (next && (next.x !== p.x || next.y !== p.y)) text.replace(p.at, at(next));
+  // The sizes stand in front of the positions
+  const [first] = doc.layout.positions;
+  const atEnd = [...(first ? [] : newAreas), ...fresh];
+  if (atEnd.length) text.insertBefore(doc.layout.close, ...atEnd);
+  for (const e of fromBelow<FlowPosition | FlowArea>([...doc.layout.positions, ...sized])) {
+    if ("w" in e) {
+      const next = areas.get(e.name.text);
+      if (next === null) text.remove(e.span);
+      else if (next && (next.x !== e.x || next.y !== e.y || next.w !== e.w || next.h !== e.h)) text.replace(e.at, size(next));
+      continue;
+    }
+    const next = positions.get(e.name.text);
+    if (next && (next.x !== e.x || next.y !== e.y)) text.replace(e.at, at(next));
+    if (e === first && newAreas.length) text.insertBefore(e.span, ...newAreas);
   }
   return text.toString();
 }

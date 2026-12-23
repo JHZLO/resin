@@ -113,6 +113,22 @@ describe("flowScene", () => {
     expect(await sceneOf("")).toEqual({ shapes: [], lines: [], areas: [], titles: [], bounds: { x: 0, y: 0, w: 0, h: 0 } });
   });
 
+  it("gives an area the size it was given, and never less than its shapes need", async () => {
+    const areas = async (size: string, shapes = "  step a\n") => (await sceneOf(`service s {\n${shapes}}\nstep far\nlayout {\n${size}  a 0,0\n  far 1200,0\n}`)).areas.map(({ x, y, w, h }) => [x, y, w, h]);
+    const close = [-78, -66, 156, 108];
+    expect(await areas("")).toEqual([close]);
+    expect(await areas("  service s -78,-66 12,12\n")).toEqual([close]);
+    expect(await areas("  service s -200,-100 400,300\n")).toEqual([[-200, -100, 400, 300]]);
+    // To the left of the shape: it reaches over to it
+    expect(await areas("  service s -200,-30 24,24\n")).toEqual([[-200, -66, 278, 108]]);
+  });
+
+  it("draws an area with a size also without a shape in it", async () => {
+    const { areas, bounds } = await sceneOf("service s {\n}\nlayout {\n  service s -12,24 240,120\n}");
+    expect(areas).toHaveLength(1);
+    expect(bounds).toEqual({ x: -12, y: 24, w: 240, h: 120 });
+  });
+
   it("tells apart the connections between the same two shapes", async () => {
     const { lines } = await sceneOf(FLOWS["more than one connection"]);
     expect(new Set(lines.map((l) => l.key)).size).toBe(lines.length);
@@ -229,6 +245,22 @@ describe("the views of a flow with two versions", () => {
       }
       for (const t of both.titles) expect(both.shapes.filter((s) => overlap(s, { x: t.x + 25, y: t.y - 6, w: 50, h: 16 }))).toEqual([]);
     }
+  });
+
+  it("draws the smaller of two areas over the larger one, in whatever order they are written", async () => {
+    const { areas } = await sceneOf("service small {\n  step a\n}\nservice large {\n  step b\n}\nlayout {\n  service large -200,-150 700,400\n  a 0,0\n  b 300,0\n}");
+    expect(areas.map((a) => a.name)).toEqual(["large", "small"]);
+  });
+
+  it("puts the area of each version where that version is", async () => {
+    const size = "\nlayout {\n  service s -300,-300 900,900\n}";
+    const { both, changes } = await views(SOURCE + size);
+    const [asIs, toBe] = both.areas;
+    expect([asIs.w, toBe.w]).toEqual([900, 900]);
+    const off = toBe.x - asIs.x;
+    expect(off + toBe.y - asIs.y).toBeGreaterThanOrEqual(900);
+    expect(asIs.given).toEqual(changes.areas[0].given);
+    expect(toBe.given).toEqual({ ...asIs.given, x: asIs.given!.x + off, y: asIs.given!.y + toBe.y - asIs.y });
   });
 
   it("is the same drawing in every view but `both` without a mark", async () => {

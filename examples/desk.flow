@@ -1,0 +1,23 @@
+%% A layout set by hand: every shape has its place, and the areas have room for what is still to come
+
+service desk "Help desk" {
+  start  call   "Call comes in"
+  step   note   "Write it down"
+  step   solve  "Look it up"
+}
+service lab "Not staffed yet" {
+}
+end  done  "Call them back"
+
+call  -> note
+note  -> solve
+solve -> done  "same day"
+
+layout {
+  service desk  -78,-66 576,276
+  service lab   618,90 240,120
+  call   0,0
+  note   204,0
+  solve  408,0
+  done   738,0
+}

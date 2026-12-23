@@ -90,6 +90,19 @@ describe("diffFlow", () => {
     expect(diffFlow(placed, model("step a\nlayout {\n  a 24,24\n}"))).toMatchObject({ placed: true, shapes: [{ at: { x: 24, y: 24 } }, { at: { x: 120, y: 0 } }] });
   });
 
+  it("keeps the size of an area where its service is drawn", () => {
+    const area = { x: 0, y: 0, w: 120, h: 96 };
+    const m = model("service old {\n- step a\n}\nservice new {\n+ step b\n}\nservice empty {\n}\nlayout {\n  service old 0,0 120,96\n  service new 0,0 120,96\n  service empty 0,0 120,96\n}");
+    const areas = (m: FlowModel) => m.services.map((s) => s.area);
+    expect(areas(m)).toEqual([area, area, area]);
+    expect(areas(flowVersion(m, "as-is"))).toEqual([area, null, area]);
+    expect(areas(flowVersion(m, "to-be"))).toEqual([null, area, area]);
+    // Without the newer one's layout there is no place for it
+    const before = model("service s {\n  step a\n}\nstep b\nlayout {\n  service s 0,0 120,96\n}");
+    expect(areas(diffFlow(before, model("step b")))).toEqual([null]);
+    expect(areas(diffFlow(before, model("step b\nlayout {\n}")))).toEqual([area]);
+  });
+
   it("pairs connections between the same shapes by what they say first", () => {
     const m = diffFlow(model('step a\nstep b\na -> b "x"\na -> b "y"'), model('step a\nstep b\na -> b "y"\na -> b "z"'));
     expect(m.connections.map((c) => [c.label, c.change?.kind ?? null, c.change?.was?.label ?? null])).toEqual([["y", null, null], ["z", "changed", "x"]]);

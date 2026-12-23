@@ -9,9 +9,16 @@ import { hasMarks, versionOf } from "./versions.ts";
 export interface FlowModel {
   shapes: FlowShape[];
   connections: FlowLink[];
-  services: { name: string; description: string | null }[];
+  services: FlowModelService[];
   /** There is a `layout` block: the shapes stand where they were put */
   placed: boolean;
+}
+
+export interface FlowModelService {
+  name: string;
+  description: string | null;
+  /** The size its area was given by hand, or null when it is close around its shapes */
+  area: FlowRect | null;
 }
 
 /** What differs between the two versions of a part that a model holds both of */
@@ -48,6 +55,12 @@ export interface FlowPoint {
   y: number;
 }
 
+/** From the top left corner */
+export interface FlowRect extends FlowPoint {
+  w: number;
+  h: number;
+}
+
 /** Call only on a document without errors. One with marks gives a model of both versions */
 export function lowerFlow(doc: FlowDocument): FlowModel {
   const index = new Map(doc.connections.map((c, i) => [c, i]));
@@ -57,6 +70,7 @@ export function lowerFlow(doc: FlowDocument): FlowModel {
 
 function lowerOne(doc: FlowDocument, index: ReadonlyMap<FlowDocument["connections"][number], number>): FlowModel {
   const at = new Map(doc.layout?.positions.map((p) => [p.name.text, { x: p.x, y: p.y }]));
+  const areas = new Map(doc.layout?.areas.map(({ name, x, y, w, h }) => [name.text, { x, y, w, h }]));
   return {
     shapes: doc.nodes.map((n) => ({
       name: n.name.text,
@@ -66,7 +80,7 @@ function lowerOne(doc: FlowDocument, index: ReadonlyMap<FlowDocument["connection
       at: at.get(n.name.text) ?? null,
     })),
     connections: doc.connections.map((c) => ({ from: c.from.text, to: c.to.text, async: c.async, outcome: c.outcome?.value ?? null, label: c.label?.text || null, index: index.get(c)! })),
-    services: doc.services.map((s) => ({ name: s.name.text, description: s.description })),
+    services: doc.services.map((s) => ({ name: s.name.text, description: s.description, area: areas.get(s.name.text) ?? null })),
     placed: doc.layout !== null,
   };
 }

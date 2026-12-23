@@ -52,6 +52,14 @@ describe("checkFlow", () => {
     expect(run("step a\nlayout {\n  a 1,2\n  a 3,4\n}")).toEqual([["error 4:3+1", "duplicate position for `a`", "the first one is on line 3"]]);
   });
 
+  it("rejects a second size for one area, and one without a width or a height", () => {
+    const layout = (...lines: string[]) => run(`service s {\n}\nlayout {\n  ${lines.join("\n  ")}\n}`);
+    expect(layout("service s 0,0 10,10", "service s 0,0 20,20")).toEqual([["error 5:11+1", "duplicate size for `s`", "the first one is on line 4"]]);
+    for (const size of ["0,10", "10,0", "-10,10"]) expect(layout(`service s 0,0 ${size}`), size).toEqual([[`error 4:13+${4 + size.length}`, "the area of `s` has no size", "its width and its height are above 0"]]);
+    // A shape and a service may share a name, and so may their entries
+    expect(run("service s {\n  step s\n}\nlayout {\n  s 0,0\n  service s 0,0 10,10\n}")).toEqual([]);
+  });
+
   it("warns about the same connection twice, and not when the arrow, the string or the way differs", () => {
     expect(run('step a\nstep b\na -> b "x"\na -> b\na ~> b "x"\nb -> a "x"\n  a  ->  b  "x"')).toEqual([
       ["warning 7:3+13", "the same connection is already there", "it is on line 3"],
@@ -63,6 +71,12 @@ describe("checkFlow", () => {
   it("warns about a position for a name that is not a shape", () => {
     expect(run("step a\nlayout {\n  a 1,2\n  gone 3,4\n}")).toEqual([
       ["warning 4:3+4", "no shape is called `gone`", "remove the line, or name a shape of this document"],
+    ]);
+  });
+
+  it("warns about a size for a name that is not a service", () => {
+    expect(run("step a\nlayout {\n  service a 1,2 3,4\n}")).toEqual([
+      ["warning 3:11+1", "no service is called `a`", "remove the line, or name a service of this document"],
     ]);
   });
 });
@@ -108,14 +122,14 @@ describe("compileFlow", () => {
   });
 
   it("resolves what shapes and arrows say, their service and their place", () => {
-    const { model } = compileFlow('service s "Does it" {\n  step a "Do it"\n  step b ""\n}\na ~> b fail ""\nlayout {\n  b -12,24\n}');
+    const { model } = compileFlow('service s "Does it" {\n  step a "Do it"\n  step b ""\n}\na ~> b fail ""\nlayout {\n  service s -60,-90 360,240\n  b -12,24\n}');
     expect(model).toEqual({
       shapes: [
         { name: "a", kind: "step", label: "Do it", service: "s", at: null },
         { name: "b", kind: "step", label: "b", service: "s", at: { x: -12, y: 24 } },
       ],
       connections: [{ from: "a", to: "b", async: true, outcome: "fail", label: null, index: 0 }],
-      services: [{ name: "s", description: "Does it" }],
+      services: [{ name: "s", description: "Does it", area: { x: -60, y: -90, w: 360, h: 240 } }],
       placed: true,
     });
     expect(compileFlow("step a").model!.placed).toBe(false);

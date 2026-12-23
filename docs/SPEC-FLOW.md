@@ -6,8 +6,8 @@ own statements: shapes, connections, services and a layout.
 
 The rule behind the language is the one behind resin: **state what is true, not how it looks**. A shape
 is named by what it means (`choice`, not "diamond"), so a flow can be checked as well as drawn. The
-only thing a document says about looks is where a shape was put by hand, and that is kept apart from
-the flow, in one block at the end.
+only thing a document says about looks is where a shape was put by hand and how large an area was made,
+and that is kept apart from the flow, in one block at the end.
 
 ## 1. Goals
 
@@ -40,8 +40,9 @@ kind       = "start" | "step" | "choice" | "store" | "end"
 connection = [ mark ] name ( "->" | "~>" ) name [ outcome ] [ STRING ]
 outcome    = "pass" | "fail"
 mark       = "-" | "+"
-layout     = "layout" "{" { NEWLINE | position } "}"
+layout     = "layout" "{" { NEWLINE | position | area } "}"
 position   = name NUMBER "," NUMBER
+area       = "service" name NUMBER "," NUMBER NUMBER "," NUMBER
 ```
 
 ## 4. Meaning
@@ -93,8 +94,13 @@ With one, each entry is where the **middle** of a shape is, in drawing units, x 
 down. A shape without an entry is put next to the shape that leads to it, on free ground. There is at
 most one block, by convention at the end of the document.
 
-Removing the block gives the flow back to the automatic layout. Nothing else in the document depends
-on it.
+The area of a service is close around its shapes. `service payments -60,-90 360,240` gives it a size of
+its own: where its top left corner is, then its width and its height. The area still holds all of its
+shapes: where one reaches past that rectangle, it is drawn larger. A service without shapes is drawn
+only when its area has a size, and its first shape without an entry goes into that area. Of two areas
+that lie on each other, the smaller one is on top.
+
+Removing the block gives the flow back to the automatic layout. What the flow says stays the same.
 
 ### 4.5 As is and to be
 
@@ -114,8 +120,9 @@ A connection is in a version when its mark allows it and both of its shapes are 
 what leads to a removed shape is gone with it, marked or not. Between the same two shapes, a `-`
 connection and a `+` connection are one connection that changes.
 
-Services and the `layout` have no mark. A service is drawn in the versions that have a shape in it. A
-shape has one position, so what stays does not move from one version to the other.
+Services and the `layout` have no mark. A service is drawn in the versions that have a shape in it, and
+in both when it has no shape at all. A shape has one position and an area one size, so what stays does
+not move from one version to the other.
 
 A document can be drawn in four ways: `as-is` and `to-be` show one version as a flow of its own,
 `both` shows them next to each other, and `changes`, the default, draws them over each other with what
@@ -131,7 +138,8 @@ Errors stop the drawing.
 - two shapes, or two services, with one name; two shapes only when they share a version
 - a connection to a name that is not a shape
 - a connection written inside a service, a service inside a service
-- a second `layout` block, or a second position for one shape
+- a second `layout` block, a second position for one shape, or a second size for one area
+- an area without a width or a height
 - a mark on anything but a shape or a connection
 - a connection that is in neither version: its shapes never meet, or its mark rules out the one where
   they do
@@ -139,7 +147,7 @@ Errors stop the drawing.
 Warnings do not.
 
 - the same connection twice
-- a position for a name that is not a shape
+- a position for a name that is not a shape, a size for one that is not a service
 
 ## 6. Lint rules
 

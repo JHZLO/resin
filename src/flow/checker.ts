@@ -28,8 +28,9 @@ export function checkFlow(doc: FlowDocument): Diagnostic[] {
     out.push(error(`duplicate shape ${code(n.name.text)}`, n.name.span, replace ? `to replace the one on line ${line}, mark ${replace}` : `the first one is on line ${line}`));
   }
   const shapes = new Set(doc.nodes.map((n) => n.name.text));
-  unique(doc.services.map((s) => s.name), "service");
+  const services = unique(doc.services.map((s) => s.name), "service");
   unique(doc.layout?.positions.map((p) => p.name) ?? [], "position for");
+  unique(doc.layout?.areas.map((a) => a.name) ?? [], "size for");
 
   const seen = new Map<string, number>();
   const versions = versionsOf(doc);
@@ -45,6 +46,10 @@ export function checkFlow(doc: FlowDocument): Diagnostic[] {
   }
   for (const p of doc.layout?.positions ?? [])
     if (!shapes.has(p.name.text)) out.push(warning(`no shape is called ${code(p.name.text)}`, p.name.span, "remove the line, or name a shape of this document"));
+  for (const { name, w, h, at } of doc.layout?.areas ?? []) {
+    if (w <= 0 || h <= 0) out.push(error(`the area of ${code(name.text)} has no size`, at, "its width and its height are above 0"));
+    if (!services.has(name.text)) out.push(warning(`no service is called ${code(name.text)}`, name.span, "remove the line, or name a service of this document"));
+  }
   return out;
 }
 

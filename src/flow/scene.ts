@@ -7,7 +7,7 @@ import { sansW } from "../svg.ts";
 import type { FlowVersion, NodeKind, Outcome } from "./ast.ts";
 import { flowVersion } from "./diff.ts";
 import { AREA, type Direction, type FlowBox, LABEL_HALF, LABEL_PAD, STEP, labelWidth, saidBefore, sizeOf } from "./geometry.ts";
-import type { FlowModel, FlowPoint } from "./model.ts";
+import type { FlowModel, FlowPoint, FlowRect } from "./model.ts";
 import { type RouteArea, type RouteBox, routeLinks, routeMore } from "./route.ts";
 
 /** What a drawing shows of a flow that holds two versions: one of them, the two next to each other, or
@@ -61,13 +61,11 @@ export interface SceneLine extends Marked {
   at: FlowPoint & { horizontal: boolean };
 }
 
-export interface SceneArea {
+export interface SceneArea extends FlowRect {
   name: string;
   description: string | null;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
+  /** The size it was given by hand. The area is larger where a shape reaches past it */
+  given: FlowRect | null;
 }
 
 export interface FlowScene {
@@ -112,7 +110,7 @@ function bothScene(model: FlowModel, at: ReadonlyMap<string, FlowPoint>, directi
     return { ...scene, shapes: scene.shapes.map((s) => ({ ...s, gone: false })), lines: scene.lines.map((l) => ({ ...l, hue: l.change, gone: false })) };
   });
   const all = new Bounds();
-  for (const { shapes, bounds: b } of [asIs, toBe]) if (shapes.length) all.rect(b.x + b.w / 2, b.y + b.h / 2, b.w, b.h);
+  for (const { bounds: b } of [asIs, toBe]) if (b.w) all.rect(b.x + b.w / 2, b.y + b.h / 2, b.w, b.h);
   if (all.l > all.r) return toBe;
   const [w, h] = [all.r - all.l, all.b - all.t];
   // Whichever way the two are drawn larger, in a frame that is wider than high
@@ -129,7 +127,7 @@ function bothScene(model: FlowModel, at: ReadonlyMap<string, FlowPoint>, directi
       ...asIs.lines.map((l) => ({ ...l, key: own(l.key), from: own(l.from), to: own(l.to) })),
       ...toBe.lines.map((l) => ({ ...l, points: l.points.map(move), at: move(l.at) })),
     ],
-    areas: [...asIs.areas.map((a) => ({ ...a, name: own(a.name) })), ...toBe.areas.map(move)],
+    areas: [...asIs.areas.map((a) => ({ ...a, name: own(a.name) })), ...toBe.areas.map((a) => ({ ...move(a), given: a.given && move(a.given) }))],
     titles: [title("As is", all.l, all.t), title("To be", all.l + dx, all.t + dy)],
     bounds: { x: all.l, y: all.t - TITLE, w: w + dx, h: h + dy + TITLE },
   };
@@ -138,14 +136,18 @@ function bothScene(model: FlowModel, at: ReadonlyMap<string, FlowPoint>, directi
 /** `kept` has the corners of connectors, by their key, that stay as they are */
 export function flowScene(model: FlowModel, at: ReadonlyMap<string, FlowPoint>, direction: Direction, kept?: ReadonlyMap<string, FlowPoint[]>): FlowScene {
   const shapes: SceneShape[] = model.shapes.map((s) => ({ name: s.name, kind: s.kind, service: s.service, ...marked(s), ...sizeOf(s), ...at.get(s.name)! }));
-  const areas: SceneArea[] = model.services.flatMap((service) => {
-    const own = shapes.filter((s) => s.service === service.name);
-    if (!own.length) return [];
+  // The larger one first: of two that lie on each other the smaller one is on top
+  const areas: SceneArea[] = model.services.flatMap(({ name, description, area: given }) => {
+    const own = shapes.filter((s) => s.service === name);
+    if (!own.length && !given) return [];
     const box = new Bounds();
     for (const s of own) box.rect(s.x, s.y, s.w, s.h);
     const [left, top, right, bottom] = [box.l - AREA.side, box.t - AREA.top, box.r + AREA.side, box.b + AREA.bottom];
-    return [{ name: service.name, description: service.description, x: left, y: top, w: right - left, h: bottom - top }];
-  });
+    const all = new Bounds();
+    if (own.length) all.rect((left + right) / 2, (top + bottom) / 2, right - left, bottom - top);
+    if (given) all.rect(given.x + given.w / 2, given.y + given.h / 2, given.w, given.h);
+    return [{ name, description, given, x: all.l, y: all.t, w: all.r - all.l, h: all.b - all.t }];
+  }).sort((a, b) => b.w * b.h - a.w * a.h);
 
   const index = new Map(shapes.map((s, i) => [s.name, i]));
   const links = model.connections.map((c) => ({ from: index.get(c.from)!, to: index.get(c.to)! }));
@@ -168,7 +170,7 @@ export function flowScene(model: FlowModel, at: ReadonlyMap<string, FlowPoint>, 
   for (const a of areas) all.rect(a.x + a.w / 2, a.y + a.h / 2, a.w, a.h);
   for (const l of lines) for (const p of l.points) all.rect(p.x, p.y, 0, 0);
   for (const p of placed) all.rect(p.x, p.y, p.w, p.h);
-  return { shapes, lines, areas, titles: [], bounds: shapes.length ? { x: all.l, y: all.t, w: all.r - all.l, h: all.b - all.t } : { x: 0, y: 0, w: 0, h: 0 } };
+  return { shapes, lines, areas, titles: [], bounds: all.l < all.r ? { x: all.l, y: all.t, w: all.r - all.l, h: all.b - all.t } : { x: 0, y: 0, w: 0, h: 0 } };
 }
 
 const marked = ({ change }: { change?: { kind: ChangeKind } }): Marked => ({ change: change?.kind ?? null, gone: change?.kind === "removed" });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type TextChange, addShape, changesBetween, clearLayout, connect, keepVersion, moveToService, nameFrom, place, reconnect, remove, renameService, renameShape, restore, setAsync, setConnectionLabel, setKind, setLabel, setOutcome } from "./edit.ts";
+import { type TextChange, addShape, changesBetween, clearLayout, connect, keepVersion, moveToService, nameFrom, place, reconnect, remove, removeService, renameService, renameShape, restore, setAsync, setConnectionLabel, setKind, setLabel, setOutcome } from "./edit.ts";
 import { type FlowModel, NODE_KINDS, OUTCOMES, compileFlow, flowVersion } from "./index.ts";
 
 const flow = `%% A small shop
@@ -223,6 +223,60 @@ describe("layout", () => {
   });
 });
 
+describe("the area of a service", () => {
+  const at = new Map([["cart", { x: 0, y: 0 }], ["pay", { x: 156, y: 0 }], ["ship", { x: 360, y: 0 }]]);
+  const size = (x: number, y: number, w: number, h: number) => new Map([["shop", { x, y, w, h }]]);
+  const sized = place(flow, at, size(-66, -66, 299.6, 120));
+
+  it("has its size in front of the positions, and then changes only the numbers", () => {
+    expect(sized).toBe(`${flow}\nlayout {\n  service shop  -66,-66 300,120\n  cart  0,0\n  pay   156,0\n  ship  360,0\n}\n`);
+    compiles(sized);
+    expect(place(sized, new Map([["pay", { x: 156, y: 12 }]]), size(-66, -90, 300, 144))).toBe(sized.replace("-66,-66 300,120", "-66,-90 300,144").replace("156,0", "156,12"));
+    expect(place(sized, new Map(), new Map([["nobody", { x: 0, y: 0, w: 1, h: 1 }]]))).toBe(sized);
+  });
+
+  it("is written into a block that is there, whatever that has", () => {
+    const text = "service s { }\nservice other {}\nstep a\n";
+    const both = new Map([["s", { x: 1, y: 2, w: 3, h: 4 }], ["other", { x: 5, y: 6, w: 7, h: 8 }]]);
+    const lines = "  service s      1,2 3,4\n  service other  5,6 7,8\n";
+    expect(place(`${text}layout {}\n`, new Map(), both)).toBe(`${text}layout {\n${lines}}\n`);
+    expect(place(`${text}layout {\n  a 1,2\n}\n`, new Map([["a", { x: 3, y: 4 }]]), both)).toBe(`${text}layout {\n${lines}  a 3,4\n}\n`);
+    expect(place(text, new Map(), both)).toBe(`${text}\nlayout {\n${lines}}\n`);
+    compiles(place(`${text}layout { a 1,2 }\n`, new Map(), both));
+  });
+
+  it("gives its size up, and keeps it under another name", () => {
+    expect(place(sized, new Map(), new Map([["shop", null]]))).toBe(place(flow, at));
+    expect(place(flow, new Map(), new Map([["shop", null]]))).toBe(flow);
+    const renamed = renameService(sized, "shop", "front desk");
+    expect(renamed).toContain('service `front desk` "Sells" {');
+    expect(renamed).toContain("  service `front desk` -66,-66 300,120\n");
+    compiles(renamed);
+    // Another service of that name has left its size behind
+    expect(renameService(sized.replace("layout {\n", "layout {\n  service store  0,0 9,9\n"), "shop", "store")).toBe(renameService(sized, "shop", "store"));
+  });
+
+  it("goes, and its shapes stay or go with it", () => {
+    const stay = removeService(sized, "shop", "stay");
+    expect(stay).toBe('%% A small shop\n\nstep   ship  "Ship it"  %% by hand\nstart  cart  "Cart"\nstep   pay   "Pay"\n\ncart -> pay\npay  -> ship  "paid"\n\nlayout {\n  cart  0,0\n  pay   156,0\n  ship  360,0\n}\n');
+    const go = removeService(sized, "shop", "go");
+    expect(go).toBe('%% A small shop\n\nstep   ship  "Ship it"  %% by hand\n\n\nlayout {\n  ship  360,0\n}\n');
+    for (const source of [stay, go]) compiles(source);
+    expect(removeService("service s {\n}\nstep a\n", "s", "go")).toBe("step a\n");
+    expect(removeService(sized, "nobody", "go")).toBe(sized);
+  });
+
+  it("stays in the text with a comment that is in it, and with the shapes as is", () => {
+    const noted = sized.replace('"Sells" {\n', '"Sells" {\n  %% the money\n');
+    expect(removeService(noted, "shop", "go")).toContain('service shop "Sells" {\n  %% the money\n}\n');
+    const plan = removeService(sized, "shop", "stay", true);
+    expect(plan).toContain('service shop "Sells" {\n- start  cart  "Cart"\n- step   pay   "Pay"\n}\n');
+    expect(plan).not.toContain("service shop  ");
+    expect(flowVersion(compileFlow(plan).model!, "to-be").shapes.map((s) => s.service)).toEqual([null, null, null]);
+    expect(removeService(sized, "shop", "go", true)).toContain('service shop "Sells" {\n- start  cart  "Cart"\n- step   pay   "Pay"\n}\n');
+  });
+});
+
 describe("an edit of what is to be", () => {
   it("keeps the line as is, and writes the new one under it with the comment", () => {
     expect(setLabel(flow, "pay", "Take the money", true)).toContain('  start  cart  "Cart"\n- step   pay   "Pay"\n+ step   pay   "Take the money"\n}');
@@ -324,6 +378,20 @@ describe("taking a change back", () => {
     expect(keepVersion(change, "to-be")).toBe(`${flow.replace('"Pay"', '"Take"')}\nlayout {\n  pay   1,2\n}\n`);
     expect(keepVersion(change, "as-is")).toBe(plan.replace("- step", "  step").replace("+ cart -> pay\n", ""));
     expect(keepVersion(flow, "to-be")).toBe(flow);
+    // Wherever the layout is, the size of a service that goes is gone with it
+    const sized = plan.replace("layout {\n", "layout {\n  service old  0,0 120,96\n  service shop  0,120 300,120\n");
+    const [, layout] = /\n(layout \{[^}]*\}\n)$/.exec(sized)!;
+    for (const source of [sized, `${layout}\n${sized.replace(`\n${layout}`, "")}`]) {
+      expect(keepVersion(source, "as-is")).toContain("service old  0,0 120,96\n");
+      const kept = keepVersion(source, "to-be");
+      expect(kept).not.toContain("old");
+      expect(kept).toContain("layout {\n  service shop  0,120 300,120\n  pay   1,2\n}\n");
+      compiles(kept);
+      // With a comment the service stays, but there is nothing to draw an area around
+      const noted = keepVersion(source.replace(/(service old.*\{\n)/, "$1  %% why\n"), "to-be");
+      expect(noted).toMatch(/service old.*\{\n  %% why\n\}/);
+      expect(noted).not.toContain("0,0 120,96");
+    }
   });
 });
 
@@ -364,11 +432,14 @@ describe("any edits in a row", () => {
         const home = toBe.shapes.find((s) => s.name === name)!.service;
         const waits = pick([true, false]);
         const outcome = pick([...OUTCOMES, null]);
+        const fate = pick(["stay", "go"] as const);
         const edit = pick<(s: string, index: number, tracked: boolean) => string>([
           (s, _, t) => setLabel(s, name, said, t),
           (s, _, t) => setKind(s, name, kind, t),
           (s, _, t) => moveToService(s, [name, other], service, t),
           (s, _, t) => remove(s, { shapes: [name] }, t),
+          (s, _, t) => removeService(s, home ?? "shop", fate, t),
+          (s) => place(s, new Map([[name, { x: i, y: 0 }]]), new Map([[home ?? "shop", { x: 0, y: i, w: 120, h: 96 }]])),
           (s, i, t) => remove(s, { connections: [i] }, t),
           (s, i, t) => setConnectionLabel(s, i, said, t),
           (s, i, t) => setAsync(s, i, waits, t),

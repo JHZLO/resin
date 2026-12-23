@@ -65,7 +65,8 @@ export function diffFlow(older: FlowModel, newer: FlowModel): FlowModel {
     return back;
   }).map((c): FlowLink => (c.change ? c : changed(were.get(c), c, linkDetails)));
 
-  const services = [...after.services, ...before.services.filter((s) => !after.services.some((x) => x.name === s.name) && shapes.some((x) => x.service === s.name))];
+  const back = before.services.filter((s) => !after.services.some((x) => x.name === s.name) && shapes.some((x) => x.service === s.name));
+  const services = [...after.services, ...back.map((s) => ({ ...s, area: after.placed ? s.area : null }))];
   return { shapes, connections, services, placed: after.placed };
 }
 
@@ -81,7 +82,10 @@ export function flowVersion(model: FlowModel, version: FlowVersion, marked = fal
     });
   // A shape stands in one place, whatever it says there
   const at = new Map(model.shapes.map((s) => [s.name, s.at]));
-  return { ...model, shapes: own(model.shapes).map((s) => ({ ...s, at: at.get(s.name)! })), connections: own(model.connections) };
+  const shapes = own(model.shapes).map((s) => ({ ...s, at: at.get(s.name)! }));
+  // A service that has shapes in the other version only is not drawn in this one, whatever its size
+  const only = (name: string) => !shapes.some((s) => s.service === name) && model.shapes.some((s) => s.service === name || s.change?.was?.service === name);
+  return { ...model, shapes, connections: own(model.connections), services: model.services.map((s) => (s.area && only(s.name) ? { ...s, area: null } : s)) };
 }
 
 /** The changes of a model as Markdown: a line for each shape, then for each connection */

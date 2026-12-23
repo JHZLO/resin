@@ -18,6 +18,7 @@ const draw = (source: string, options?: FlowSvgOptions) => {
 const count = (svg: string, needle: string) => svg.split(needle).length - 1;
 const CHECKOUT = readFileSync(join(EXAMPLES, "checkout.flow"), "utf8");
 const REFUND = readFileSync(join(EXAMPLES, "refund.flow"), "utf8");
+const DESK = readFileSync(join(EXAMPLES, "desk.flow"), "utf8");
 
 describe("toFlowSvg", () => {
   it("draws every shape, connection and service once, and says how many shapes there are", async () => {
@@ -218,6 +219,10 @@ describe("golden svg", () => {
   it("refund.flow", async () => {
     const { svg } = await draw(REFUND, { standalone: true });
     await expect(svg + "\n").toMatchFileSnapshot(join(EXAMPLES, "refund.svg"));
+  });
+  it("desk.flow", async () => {
+    const { svg } = await draw(DESK, { standalone: true });
+    await expect(svg + "\n").toMatchFileSnapshot(join(EXAMPLES, "desk.svg"));
   });
   it("refund.flow, both next to each other", async () => {
     const { svg } = await draw(REFUND, { view: "both", standalone: true });

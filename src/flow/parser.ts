@@ -6,7 +6,7 @@
 import type { Ident, Span } from "../ast.ts";
 import { type Diagnostic, error } from "../diagnostics.ts";
 import { type Token, type TokenKind, lex } from "../lexer.ts";
-import { type FlowConnection, type FlowDocument, type FlowLayout, type FlowMark, type FlowNode, type FlowPosition, type FlowService, type Label, NODE_KINDS, type NodeKind, OUTCOMES } from "./ast.ts";
+import { type FlowArea, type FlowConnection, type FlowDocument, type FlowLayout, type FlowMark, type FlowNode, type FlowPosition, type FlowService, type Label, NODE_KINDS, type NodeKind, OUTCOMES } from "./ast.ts";
 
 /** Thrown to abandon a line. The diagnostic has already been recorded */
 class LineError extends Error {}
@@ -201,17 +201,33 @@ class Parser {
     const kw = this.next();
     this.next(); // {
     const positions: FlowPosition[] = [];
-    const close = this.block(() => {
-      const hint = "write `name x,y`, the middle of the shape";
-      const name = this.name("the name of a shape", hint);
+    const areas: FlowArea[] = [];
+    const point = (hint: string) => {
       const x = this.expect("number", "the x coordinate", hint);
       this.expect("comma", "`,` between x and y", hint);
-      const y = this.expect("number", "the y coordinate", hint);
+      return [x, this.expect("number", "the y coordinate", hint)] as const;
+    };
+    const close = this.block(() => {
+      if (this.atWord("service") && this.at("ident", 1)) {
+        const hint = "write `service name x,y width,height`, the top left corner and the size of its area";
+        const word = this.next();
+        const name = this.name("the name of a service", hint);
+        const [x, y] = point(hint);
+        const w = this.expect("number", "the width", hint);
+        this.expect("comma", "`,` between width and height", hint);
+        const h = this.expect("number", "the height", hint);
+        this.endOfStatement();
+        areas.push({ name, x: Number(x.value), y: Number(y.value), w: Number(w.value), h: Number(h.value), at: join(x.span, h.span), span: join(word.span, h.span) });
+        return;
+      }
+      const hint = "write `name x,y`, the middle of the shape";
+      const name = this.name("the name of a shape", hint);
+      const [x, y] = point(hint);
       this.endOfStatement();
       positions.push({ name, x: Number(x.value), y: Number(y.value), at: join(x.span, y.span), span: join(name.span, y.span) });
     });
     if (!close) this.diagnostics.push(error("`layout` is missing its closing `}`", kw.span));
-    const layout: FlowLayout = { positions, span: kw.span, close: close ?? kw.span };
+    const layout: FlowLayout = { positions, areas, span: kw.span, close: close ?? kw.span };
     if (this.doc.layout) this.diagnostics.push(error("a document has one `layout`", kw.span, `the first one is on line ${this.doc.layout.span.line}`));
     else this.doc.layout = layout;
     if (close) this.endOfStatement();
