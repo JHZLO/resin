@@ -178,7 +178,7 @@ Undo and redo cover both sides: a drag on the board, a change of direction and a
 
 ### Keeping and sharing
 
-Flowcharts are kept in this browser, apart from the schemas. The menu with the flowchart's name renames it, opens another one or starts a new one. Browser storage is not a backup: export the source of what you need to keep.
+Flowcharts are kept in this browser, apart from the schemas. Press the flowchart's name to see all of them as cards, each with a small drawing, the one that changed last first. Press a card to open it, and use its buttons to rename, duplicate or delete it. Right after you delete one, Undo brings it back, and so does Ctrl or Cmd + Z. A new one starts there too, empty or from an example. Browser storage is not a backup: export the source of what you need to keep.
 
 Share copies a link that carries the whole flowchart, and anyone with the link can read it. Export saves a PNG, an SVG (plain, light or dark) or the source as a `.flow` file, and copies the SVG.
 

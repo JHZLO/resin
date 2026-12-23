@@ -6,6 +6,10 @@ the grammar; the parser then points old syntax at its new form.
 
 ## [Unreleased]
 
+### Changed
+
+- The menu of the flowchart page shows every flowchart of the browser as a card with a small drawing of it. A card is renamed, duplicated and deleted in its place, also the one that is open, and a deleted one comes back with Undo.
+
 ## [1.1.0] - 2026-12-24
 
 ### Added
