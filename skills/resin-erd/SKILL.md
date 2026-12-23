@@ -34,7 +34,9 @@ The import reads MySQL, PostgreSQL, SQLite, SQL Server and Oracle. It takes one 
 - A `%% Not converted` comment names something the diagram cannot show; leave it. Default values, `ON DELETE` and auto increment are left out without a comment.
 - Of an `ALTER TABLE` it applies `ADD`, `MODIFY` and `SET` or `DROP NOT NULL`. It skips the rest without a message, such as a column or a key that is dropped, renamed or given another type, and `DROP INDEX` as well. Look for those in the SQL and edit the document by hand.
 
-The language reads like DDL:
+### The language
+
+It reads like DDL:
 
 ```erd
 service accounts "Accounts service" {
@@ -60,8 +62,10 @@ table order_items {
 ```
 
 - A column is `name type`, then what is true about it. `?` after the type is nullable, and without it the column is NOT NULL.
-- `->` is a foreign key the database has. `~>` is a reference only the application keeps: write it where the name, the code or a comment shows it.
+- A type is one word, with its size if it has one: `bigint unsigned` becomes `bigint`, and `timestamp with time zone` becomes `timestamptz`. Default values have no place in the document.
+- `->` is a foreign key the database has. It points at the primary key; for another column, name it: `-> users.email`. `~>` is a reference only the application keeps: write it where the name, the code or a comment shows it.
 - `external table` is a table owned elsewhere: list its key and the columns that matter here. Put the tables of another service in `service name { ... }` and reference them with `~>`.
+- A key or an index on one column belongs to that column: `uk as uk_email`, `index as idx_status`. What spans several columns goes on a line of its own: `unique(a, b) as name`, `index(a, b) as name`, `foreign(a, b) -> other(x, y)`. For a composite primary key, write `pk` on each of its columns.
 - Facts are syntax, not text: use `index`, `uk`, `enum(...)` and `enc`, and keep the strings for what people should read.
 
 The rest of the language is in the [docs](https://jhzlo.github.io/resin/docs/) and on one page in [Grammar](https://jhzlo.github.io/resin/docs/grammar/).

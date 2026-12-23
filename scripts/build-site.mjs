@@ -1,8 +1,10 @@
 // Builds the whole site into site/, for GitHub Pages:
 //   site/index.html            the landing page
-//   site/docs/...              the docs, one page per file in docs/guide/, with every example drawn by resin
+//   site/docs/...              the docs, one page per file in docs/guide/, with every example drawn by resin,
+//                              and the file itself, for the links in llms.txt
 //   site/playground/index.html the playground, one self-contained page
 //   site/assets/               the landing's and the docs' styles and scripts
+//   site/llms.txt              both languages on one page, as a prompt for an AI chat
 // An example that does not compile, or compiles with a warning, fails the build: the docs show only
 // what resin really accepts.
 import { execFileSync } from "node:child_process";
@@ -165,6 +167,26 @@ function parseInfo(info, language) {
   return { file, caption, direction, view };
 }
 
+// ---- the prompt for an AI chat ----
+
+/** What a skill says under a heading: the prompt teaches the languages in the same words */
+async function skillSection(name, heading) {
+  const source = await readFile(`skills/${name}/SKILL.md`, "utf8");
+  const text = source.split(`\n${heading}\n`)[1]?.split(/^## /m)[0].trim();
+  if (!text) throw new Error(`skills/${name}/SKILL.md has nothing under "${heading}"`);
+  return text;
+}
+
+let PROMPT = await readFile("website/llms.md", "utf8");
+for (const [placeholder, text] of Object.entries({
+  "%ERD%": await skillSection("resin-erd", "### The language"),
+  "%FLOW%": await skillSection("resin-flow", "## 3. Write the document"),
+  "%DOCS%": PAGES.map(({ slug, title }) => `- [${title}](${SITE}docs/${slug}.md)`).join("\n"),
+})) {
+  if (!PROMPT.includes(placeholder)) throw new Error(`website/llms.md has no ${placeholder} placeholder`);
+  PROMPT = PROMPT.replace(placeholder, () => text);
+}
+
 // ---- one docs page ----
 
 async function renderPage(page, index) {
@@ -220,6 +242,8 @@ async function renderPage(page, index) {
         }
         const language = languageOf(info);
         if (language) return `<div class="block glass"><pre class="code">${language.highlight(token.text)}</pre></div>\n`;
+        // On GitHub this block holds the address of the prompt. Here it is the prompt itself
+        if (/\bfile=llms\.txt\b/.test(info)) return `<div class="block glass prompt"><div class="block-bar"><span>llms.txt</span><span class="sp"></span><button type="button" class="mini-btn" data-copy>${ICON.copy}<span>Copy</span></button></div><pre class="code" role="region" tabindex="0" aria-label="The prompt">${esc(PROMPT)}</pre></div>\n`;
         return `<div class="block glass"><pre class="code">${esc(token.text)}</pre></div>\n`;
       },
       heading(token) {
@@ -335,6 +359,7 @@ ${panel}
 `;
   await mkdir(`site/${pathOf(page.slug)}`, { recursive: true });
   await writeFile(`site/${pathOf(page.slug)}index.html`, html);
+  await writeFile(`site/docs/${page.slug}.md`, source);
 
   index.push({ title: page.title, heading: null, url: pathOf(page.slug) });
   for (const c of chunks) if (c.heading) index.push({ title: page.title, heading: c.heading.text.replace(/`/g, ""), url: `${pathOf(page.slug)}#${slugify(c.heading.text)}` });
@@ -401,10 +426,11 @@ ${card("&#916;", "Compare versions", "Tables added, removed or changed between t
 <div><h2>One file,<br>many outputs</h2><p>The same <code>.erd</code> becomes an SVG, SQL for five databases, or a live viewer in your own page.</p><a class="btn" href="docs/">Read the docs</a></div>
 <pre class="code term" id="term" data-lines="${esc(JSON.stringify(terminal))}" aria-label="${esc(terminal.join("; "))}"></pre>
 </section>
-<section class="big"><h2>Start with what you have</h2><a class="btn primary" href="playground/">Paste your DDL</a></section>
+<section class="big"><h2>Start with what you have</h2><a class="btn primary" href="playground/">Paste your DDL</a><button type="button" class="btn" id="prompt-copy">Copy a prompt for your AI</button></section>
 </main>
 <footer class="foot"><span>resin ${esc(version)}</span><span>MIT</span><a href="docs/">Docs</a><a href="${REPO}" target="_blank" rel="noopener">GitHub</a></footer>
 <script type="application/json" id="order-erd">${JSON.stringify(code).replace(/</g, "\\u003c")}</script>
+<script type="application/json" id="prompt">${JSON.stringify(PROMPT).replace(/</g, "\\u003c")}</script>
 <script src="assets/landing.js" defer></script>
 </body>
 </html>
@@ -473,6 +499,7 @@ await mkdir("site/assets", { recursive: true });
 const index = [];
 for (const page of PAGES) await renderPage(page, index);
 await writeFile("site/docs/search.json", JSON.stringify(index));
+await writeFile("site/llms.txt", PROMPT);
 await renderLanding();
 await renderAssets();
 const playground = await renderPlayground();

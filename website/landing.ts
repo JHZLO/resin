@@ -153,6 +153,27 @@ for (const [id, t] of [["lede", 520], ["cta", 640]] as const) {
   });
 }
 
+// ---- the prompt for an AI chat ----
+
+{
+  const button = byId("prompt-copy");
+  const label = button.textContent;
+  const prompt = JSON.parse(byId("prompt").textContent ?? '""') as string;
+  let restore = 0;
+  button.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(prompt);
+    } catch {
+      // The clipboard is blocked here: show the prompt instead
+      location.href = "llms.txt";
+      return;
+    }
+    button.textContent = "Copied. Paste it into your chat";
+    clearTimeout(restore);
+    restore = window.setTimeout(() => (button.textContent = label), 2400);
+  });
+}
+
 // ---- the stage lies back at 16 degrees and stands up as it scrolls into place ----
 
 const frame = byId("frame");

@@ -91,7 +91,7 @@ async function copy(text: string, button: HTMLElement): Promise<void> {
 
 document.addEventListener("click", (e) => {
   const button = (e.target as Element).closest<HTMLElement>("[data-copy]");
-  if (button) void copy(EXAMPLES[button.dataset.copy!]?.code ?? "", button);
+  if (button) void copy(EXAMPLES[button.dataset.copy!]?.code ?? $(".code", button.closest(".block")!)!.textContent!, button);
 });
 
 // The example beside the text follows the section being read, and fades from one to the next
