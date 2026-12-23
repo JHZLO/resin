@@ -26,6 +26,7 @@ source ──lex──> tokens ──parse──> syntax tree ──check──>
 | File | Role |
 |---|---|
 | `docs/SPEC.md` | **The definition of the language**: lexical structure, grammar, semantics, SVG rules |
+| `docs/SPEC-FLOW.md` | The definition of flowcharts |
 | `src/lexer.ts` | Tokens. Keywords are plain idents; the parser decides from context |
 | `src/parser.ts` | Hand-written recursive descent parser. Drops a broken line and keeps reading |
 | `src/checker.ts` | Semantic checks: missing references, duplicates, nullable keys, audit rules |
@@ -34,8 +35,10 @@ source ──lex──> tokens ──parse──> syntax tree ──check──>
 | `src/svg.ts` | SVG output, laid out with ELK: `graphite`, or the whiteboard, `light` or `dark` |
 | `src/index.ts` | The public API (`compile`, `toSvg`, ...), published as `@jhzlo/resin` |
 | `src/cli.ts` | Command-line entry |
+| `src/flow/` | Flowcharts, on the same lexer: their parser, checks, layout, connectors, SVG, and the edits the playground makes to the text, published as `@jhzlo/resin/flow` |
 | `viewer/` | `@jhzlo/resin/viewer` and `viewer.css`: the canvas (`canvas.ts`, which paints the dot grid under the cards with CSS) and the table, service and column panels (`details.ts`). The playground is built on it |
 | `playground/` | The web playground: the editor, the documents and the controls around the viewer |
+| `playground/flow/` | Its flowchart page: the board (`canvas.ts`) and the text are one document, and either edits the other |
 | `docs/guide/` | The docs, one Markdown page each. `` ```erd example `` blocks are drawn by resin when the site is built |
 | `website/` | The landing page's and the docs' style and script, the code highlighter, and the logo (`brand/mark.svg`) |
 | `scripts/build-site.mjs` | Builds `site/`: the landing page, the docs and the playground, for GitHub Pages |

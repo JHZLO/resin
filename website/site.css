@@ -366,6 +366,8 @@ body::before { content: ""; position: fixed; inset: 0; z-index: 100; pointer-eve
 .block-bar { height: 48px; padding: 0 10px 0 16px; }
 .block-fig, .example .ex-diagram { background: radial-gradient(circle, var(--dot) 1px, transparent 1.4px) 0 0 / 24px 24px; }
 .mini-btn { border-radius: 9px; }
+/* On a phone the words of the two buttons need the room of their icons */
+@media (max-width: 480px) { .block-bar .mini-btn svg { display: none; } }
 .ex-open { color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
 .callout { border-radius: 14px; border-color: color-mix(in srgb, var(--c) 22%, transparent); background: color-mix(in srgb, var(--c) 5%, transparent); }
 .article table { border: 1px solid var(--rule); border-radius: 16px; border-collapse: separate; border-spacing: 0; overflow: hidden; background: var(--glass); font-size: 13.5px; }

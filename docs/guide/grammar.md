@@ -1,6 +1,6 @@
 # Grammar
 
-The grammar of resin v0.2. The [specification](https://github.com/JHZLO/resin/blob/main/docs/SPEC.md) in the repository is the definition of the language; this page is its grammar on one screen.
+The grammar of resin v0.2. The [specification](https://github.com/JHZLO/resin/blob/main/docs/SPEC.md) in the repository is the definition of the language; this page is its grammar on one screen. Flowcharts are a language of their own, with [their own grammar](flowcharts.md#grammar).
 
 ## Lexical structure
 

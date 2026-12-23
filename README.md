@@ -149,11 +149,30 @@ the [library reference](https://jhzlo.github.io/resin/docs/library/).
 The [docs](https://jhzlo.github.io/resin/docs/) walk through each construct with a diagram. The
 full grammar and the cardinality rules are in the [language reference](docs/SPEC.md).
 
+## Flowcharts
+
+resin is for schemas first, and it draws the flows around them too. A `.flow` file names shapes by
+what they mean and says which leads to which. It is checked, linted and drawn by the same command
+line, and the [flowchart page](https://jhzlo.github.io/resin/playground/flow/) of the playground
+lets you draw by hand and writes the text for you. See
+[Flowcharts](https://jhzlo.github.io/resin/docs/flowcharts/).
+
+```flow
+start   cart    "Cart is ready"
+choice  paid    "Payment accepted?"
+end     thanks  "Show the receipt"
+end     retry   "Ask for another card"
+
+cart -> paid
+paid -> thanks  "yes"
+paid -> retry   "no"
+```
+
 ## Stability
 
 From 1.0.0 the grammar, the model and the viewer's API follow semantic versioning: breaking changes
-wait for 2.0. Drawings may get visual refinements in minor versions. See the
-[changelog](CHANGELOG.md).
+wait for 2.0. Drawings may get visual refinements in minor versions. Flowcharts are newer: their
+grammar is at 0.1, and a minor version may still change it. See the [changelog](CHANGELOG.md).
 
 ## Contributing
 

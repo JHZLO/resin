@@ -28,7 +28,24 @@ A schema diagram usually has no place for nullability, for the difference betwee
 In resin they are syntax. `varchar?` is nullable, `~>` is a logical reference, `index as idx_user_id` names an index. A reference to a table that does not exist is an error with a line, a column and a hint, not a typo that ships.
 
 > [!NOTE]
-> resin is young, and the grammar may still change before 1.0. When it does, the parser recognizes the old form and tells you how to write it now.
+> The grammar of schemas is stable since 1.0. Flowcharts are newer, and a minor version may still change theirs.
+
+## Flowcharts
+
+Beside its schemas, a service has flows: what happens between a full cart and a paid order. resin draws those too, from a file of their own, with the same looks and the same kind of checks.
+
+```flow example file=checkout.flow "A question has an answer on every way out"
+start   cart    "Cart is ready"
+choice  paid    "Payment accepted?"
+end     thanks  "Show the receipt"
+end     retry   "Ask for another card"
+
+cart -> paid
+paid -> thanks  "yes"
+paid -> retry   "no"
+```
+
+`->` means one thing happens after another, and `~>` hands over without waiting. [Flowcharts](flowcharts.md) has the rest.
 
 ## Next steps
 

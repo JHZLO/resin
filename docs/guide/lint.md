@@ -105,6 +105,10 @@ table orders {
 | `type-drift` | A column whose type differs from the other columns of its name |
 | `dup-index` | An index another index covers, or a unique constraint that repeats the primary key |
 
+## Flowcharts
+
+Flowcharts have lint rules of their own, checked with the same `--lint`: a `choice` with fewer than two ways out or with an answer that is not written, a shape nothing leads to, and a step that leads nowhere. See [Flowcharts](flowcharts.md#lint-rules).
+
 ## Composite references
 
 A composite reference needs an index, unique key or primary key whose leading columns match the ordered source list. The `ref-index` warning points at the whole constraint. A composite relation also counts when checking whether a table is unrelated.

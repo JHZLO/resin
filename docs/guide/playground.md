@@ -2,6 +2,8 @@
 
 The [playground](https://jhzlo.github.io/resin/playground/) is an editor on the left and the diagram on the right. Source changes are compiled and checked in a background worker. Problems show up in the editor and in a list under it, and the diagram keeps the last valid drawing until the source compiles again.
 
+Flowcharts have [a page of their own](#flowcharts), one click away in the header.
+
 ## Large diagrams
 
 Comment-only edits keep the current drawing while updating diagnostic positions. Changing between light and dark draws the diagram again in that look's ink. Recent layouts and diagram views are cached with memory limits, so returning from Names or a related view can reuse the previous drawing.
@@ -131,3 +133,45 @@ SQL DDL, at the end of the Export menu, shows the document as SQL in the side pa
 | Esc | Close the search, the column card, the side panel, then the related view or the one service's view |
 | Ctrl or Cmd + Z, right after pasting SQL | Undo the conversion, keeping the SQL as pasted |
 | Arrow keys on the divider | Resize the editor |
+
+## Flowcharts
+
+[The flowchart page](https://jhzlo.github.io/resin/playground/flow/) has the text on the left and a board on the right, and both are one [flowchart](flowcharts.md). What you draw is written as text, and what you write is drawn. While the text has an error, the board keeps the last valid drawing and waits.
+
+### Drawing
+
+- **Add a shape**: drag it out of the dock, or click it there and then click the board. Double-click the board for a step.
+- **Connect**: hover over a shape and pull one of its four dots onto another shape. Pull it onto the empty board to make a new step there, or press the dot for the next step.
+- **Write**: double-click a shape, or select it and press Enter. A connection takes a label the same way.
+- **Keep going**: with a shape selected, Tab adds the next step and lets you write it.
+- **Select several**: hold Shift and drag around them.
+- **Move to a service**: drop a shape on the service's area. To take it out, drag it well away from the rest of its service: the area lets go of it on the way.
+- **Change your mind**: press Esc while you drag, and everything goes back to where it was.
+
+The bar over a selection changes what is selected: the kind of a shape, the service it belongs to, or whether a connection is solid (`->`) or dashed (`~>`).
+
+### Layout
+
+A new flowchart is laid out for you. The first time you drag a shape, the page writes a [`layout` block](flowcharts.md#layout) with the position of every shape, so the others stay where they are. Lay out again removes the block, with any comments in it, and the button next to it does the same in the other direction, left to right or top to bottom.
+
+Undo and redo cover both sides: a drag on the board, a change of direction and a word in the text are steps in one history.
+
+### Keeping and sharing
+
+Flowcharts are kept in this browser, apart from the schemas. The menu with the flowchart's name renames it, opens another one or starts a new one. Browser storage is not a backup: export the source of what you need to keep.
+
+Share copies a link that carries the whole flowchart, and anyone with the link can read it. Export saves a PNG, an SVG (plain, light or dark) or the source as a `.flow` file, and copies the SVG.
+
+### Keys on the board
+
+| Keys | Action |
+|---|---|
+| 1 to 5 | Take a start, step, choice, store or end; the next click places it |
+| Tab | Add the next step after the selected shape |
+| Enter | Write the text of what is selected |
+| Arrow keys | Move the selected shapes; with Shift, farther; with Alt, go to the next shape instead |
+| Delete or Backspace | Delete what is selected |
+| Ctrl or Cmd + A | Select every shape |
+| Ctrl or Cmd + Z | Undo; with Shift, redo |
+| Esc | Stop what is under way, or clear the selection |
+| Ctrl or Cmd + `\` | Hide or show the editor |

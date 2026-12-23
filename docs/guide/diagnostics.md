@@ -54,6 +54,10 @@ schema.erd:8:27: error: referenced table `customer` is not in this document
 
 [Lint rules](lint.md) report schema design that compiles but is likely a mistake, such as a reference column without an index. They are warnings too, with the rule's name after the message, as in `[ref-index]`. The playground runs them on every change; on the command line `--lint` does.
 
+## Flowcharts
+
+A flowchart is reported on in the same format. Its errors and warnings are listed with [its checks](flowcharts.md#checks).
+
 ## Old syntax
 
 The parser recognizes the syntax of v0.1 and says how to write it now, as in ``index names go after `as` since v0.2``. See [Migrating](migrating.md).

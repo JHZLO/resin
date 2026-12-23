@@ -6,7 +6,7 @@ resin is a library first: the playground and the command line are both small pro
 npm install @jhzlo/resin elkjs
 ```
 
-It is published as JavaScript with type declarations. A page that shows diagrams the way the playground does (pan, zoom, focus, the dot grid and the table panel) uses `@jhzlo/resin/viewer`; see [Embedding the viewer](embedding.md).
+It is published as JavaScript with type declarations. A page that shows diagrams the way the playground does (pan, zoom, focus, the dot grid and the table panel) uses `@jhzlo/resin/viewer`; see [Embedding the viewer](embedding.md). Flowcharts have an entry of their own, `@jhzlo/resin/flow`; see [Flowcharts](#flowcharts).
 
 ```ts
 import { readFile } from "node:fs/promises";
@@ -140,6 +140,38 @@ The part of a model within `steps` references of one table: that table, the tabl
 const part = neighbors(result.model, "orders", 1);
 const { svg } = await toSvg(part, new ELK());
 ```
+
+## Flowcharts
+
+`@jhzlo/resin/flow` compiles and draws [flowcharts](flowcharts.md). It works as the schema's functions do, on the source of a `.flow` file:
+
+```ts
+import { readFile } from "node:fs/promises";
+import ELK from "elkjs";
+import { compileFlow, formatDiagnostic, lintFlow, toFlowSvg } from "@jhzlo/resin/flow";
+
+const source = await readFile("checkout.flow", "utf8");
+const { doc, model, diagnostics } = compileFlow(source);
+const findings = model ? lintFlow(doc) : [];
+for (const d of [...diagnostics, ...findings]) console.error(formatDiagnostic(d, source, "checkout.flow"));
+
+if (model) {
+  const { svg } = await toFlowSvg(model, new ELK(), { look: "dark", direction: "down" });
+  console.log(svg);
+}
+```
+
+`compileFlow(source)` returns `doc`, `model` and `diagnostics`, like `compile`. The model lists the flow's `shapes`, `connections` and `services`; `placed` tells whether the document has a `layout` block. `lintFlow(doc)` checks the [lint rules for flowcharts](flowcharts.md#lint-rules), which `FLOW_LINT_RULES` lists.
+
+`toFlowSvg(model, elk, options)` resolves to `{ svg, width, height, scene }`, where `scene` has the place of every shape, connector and service area. ELK lays out a flow without a `layout` block; one that has the block never calls it.
+
+| Option | Values | Default |
+|---|---|---|
+| `look` | `graphite`, `light` or `dark`, as for a [schema](svg.md#looks) | `graphite` |
+| `direction` | `right`, or `down` to read the flow top to bottom | `right` |
+| `standalone` | Adds a style that picks the ink color from the reader's theme, for files embedded with `<img>` | `false` |
+
+`parseFlow`, `checkFlow` and `lowerFlow` are the steps `compileFlow` runs.
 
 ## Lower-level steps
 
