@@ -184,7 +184,8 @@ Click an area, anywhere between its shapes, to select it.
 
 Press the plan button, next to the direction, to plan a change to the flow. From then on the flow [as it is](flowcharts.md#as-is-and-to-be) stays, and what you edit on the board is the flow as it is to be: a shape you add is marked `+`, one you delete stays as `-`, and one you change is kept as it was next to what it becomes. The text shows the same marks; what you type there you mark yourself.
 
-- **Look at it** with the buttons over the board: As is, To be, Both next to each other, or Changes, over each other with what differs marked. An edit in To be or Changes is part of the plan. One in As is corrects what the flow is today, and what is to be with it wherever the two are the same. Both is for looking.
+- **Look at it** with the buttons over the board: As is, To be, Both next to each other, or Changes, over each other with what differs marked. An edit in To be or Changes is part of the plan. One in As is corrects what the flow is today, and what is to be with it wherever the two are the same.
+- **Edit them side by side**: in Both, each drawing is edited as the version it shows, so a shape you add under To be is marked `+`, and one you add under As is comes into both. A shape has one position for the two versions: move it in one drawing, and it moves in the other. A connection joins shapes of one version, and a selection is of one version too.
 - **Take a change back**: select what changed and press the arrow in its bar.
 - **Finish**: the menu at the end of the buttons copies the changes as Markdown, makes what is to be the flow, or drops the changes. Undo brings the plan back.
 
