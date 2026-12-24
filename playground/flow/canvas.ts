@@ -170,6 +170,13 @@ export const GHOST: Record<NodeKind, { w: number; h: number }> = {
 /** How far outside a shape its dots are, and how close the pointer wakes them, in screen pixels */
 const DOT_OUT = 18;
 const DOT_NEAR = 40;
+/** How far around a dot, and around the end of a connector, the hand takes hold of it, in screen pixels */
+const DOT = COARSE ? 18 : 15;
+const END = COARSE ? 18 : 12;
+/** An arrow that arrives this close to the place of a dot takes that place, in screen pixels */
+const DOT_CLEAR = 24;
+/** A drag on a connector takes its end along from this close, in screen pixels */
+const END_NEAR = 40;
 const ROOM = 400;
 /** A shape answers the pointer from this close, and until it is this far, so the pointer can go on to
  *  the dots. One that comes from elsewhere finds the connectors there instead */
@@ -203,13 +210,14 @@ export class Board {
   private readonly shapes = new Map<string, ShapeView>();
   private readonly lines = new Map<string, LineView>();
   private readonly areas = new Map<string, AreaView>();
-  private readonly dots: { g: SVGGElement; x: Spring; y: Spring; near: Spring }[];
+  private readonly dots: { g: SVGGElement; hit: SVGCircleElement; x: Spring; y: Spring; near: Spring }[];
   private readonly dotLayer: SVGGElement;
   /** Safari finds nothing under the pointer outside of what the drawing took up when it was laid out:
    *  this holds the place of the dots around the outermost shapes, at any zoom */
   private readonly room: SVGRectElement;
   private readonly wire: { g: SVGGElement; stroke: SVGPathElement; head: SVGPathElement; ghost: SVGPathElement; points: FlowPoint[]; rest: FlowPoint[]; route: FlowPoint[]; motion: Motion | null };
-  private readonly ends: { g: SVGGElement; from: SVGCircleElement; to: SVGCircleElement };
+  /** The handles on the two ends of the selected connector, and on the arrowhead the pointer is at */
+  private readonly ends: Record<"near" | "from" | "to", { g: SVGGElement; hit: SVGCircleElement }>;
   /** The edges and corners of the selected area, by the edges each one moves */
   private readonly sizer: { g: SVGGElement; edges: SVGPathElement[]; corners: SVGGElement[] };
   private readonly guides: SVGPathElement;
@@ -218,6 +226,8 @@ export class Board {
   /** The tool in hand */
   private tool: NodeKind | null = null;
   private pointer: { x: number; y: number; inside: boolean } = { x: 0, y: 0, inside: false };
+  /** What the pointer is on */
+  private under: Element | null = null;
   private press: { x: number; y: number; shift: boolean; touch: boolean } = { x: 0, y: 0, shift: false, touch: false };
   private gesture: Gesture | null = null;
   private hovered: string | null = null;
@@ -243,18 +253,14 @@ export class Board {
     this.band = make("rect", "fl-band", over);
     const wire = make("g", "fl-wire", over);
     this.wire = { g: wire, ghost: make("path", "fl-ghost", wire), stroke: make("path", "fl-wire-line", wire), head: make("path", "fl-wire-head", wire), points: [], rest: [], route: [], motion: null };
-    const ends = make("g", "fl-ends", over);
-    this.ends = { g: ends, from: make("circle", "fl-end", ends), to: make("circle", "fl-end", ends) };
-    this.ends.from.dataset.end = "from";
-    this.ends.to.dataset.end = "to";
     this.dotLayer = make("g", "fl-dots", over);
     this.dots = SIDES.map((side) => {
       const g = make("g", "fl-dot", this.dotLayer);
       g.dataset.side = String(side);
-      make("circle", "fl-dot-hit", g).setAttribute("r", COARSE ? "18" : "15");
+      const hit = make("circle", "fl-dot-hit", g);
       make("circle", "fl-dot-ring", g).setAttribute("r", "9");
       make("path", "fl-dot-plus", g).setAttribute("d", "M-3.5 0H3.5M0 -3.5V3.5");
-      return { g, x: new Spring(0, ...LEAN), y: new Spring(0, ...LEAN), near: new Spring(0, ...LEAN) };
+      return { g, hit, x: new Spring(0, ...LEAN), y: new Spring(0, ...LEAN), near: new Spring(0, ...LEAN) };
     });
     // Over the dots: a shape close to the edge has them there
     const sizer = make("g", "fl-sizer", over);
@@ -268,6 +274,14 @@ export class Board {
       make("circle", "fl-dot-hit", g).setAttribute("r", COARSE ? "18" : "11");
       set(make("rect", "fl-corner", g), { x: -4.5, y: -4.5, width: 9, height: 9, rx: 2.5 });
     }
+    // Over the dots and the shapes: an end lies on the edge of a shape
+    const end = (cls: string) => {
+      const g = make("g", cls, over);
+      const hit = make("circle", "fl-dot-hit", g);
+      make("circle", "fl-end-ring", g).setAttribute("r", "5");
+      return { g, hit };
+    };
+    this.ends = { near: end("fl-end is-hint"), from: end("fl-end"), to: end("fl-end") };
     this.ghost = make("path", "fl-ghost", over);
 
     // Before the pan and zoom hear of it: where the press was, and with which keys
@@ -282,11 +296,13 @@ export class Board {
     viewport.addEventListener("pointermove", (e) => {
       const over = e.target instanceof Element && this.svg.parentElement!.contains(e.target);
       this.pointer = { ...this.local(e), inside: over || e.target === viewport || this.gesture !== null };
+      this.under = over ? (e.target as Element) : null;
       this.press.shift = e.shiftKey;
       this.wake();
     }, true);
     viewport.addEventListener("pointerleave", () => {
       this.pointer.inside = false;
+      this.under = null;
       this.wake();
     });
     // A double press names a shape here; it does not fit the view
@@ -329,7 +345,7 @@ export class Board {
     const keys = new Set(scene.lines.map((l) => l.key));
     for (const [key, v] of this.lines) if (!keys.has(key)) this.leave(this.lines, key, v.g);
     for (const line of scene.lines) this.showLine(line, now, animate);
-    if (scene.lines.some((l) => l.hue)) for (const l of painted(scene.lines)) this.layers.lines.append(this.lines.get(l.key)!.g);
+    this.stack();
 
     const services = new Set(scene.areas.map((a) => a.name));
     for (const [name, v] of this.areas) if (!services.has(name)) this.leave(this.areas, name, v.g);
@@ -361,6 +377,20 @@ export class Board {
     if (kept.length !== this.selection.shapes.size || line !== this.selection.line || service !== (this.selection.service ?? null)) this.select({ shapes: new Set(kept), line, service });
     this.paint(now);
     this.wake();
+  }
+
+  /** The connectors in the order they are painted. Where several run together the selected one is on
+   *  top: it is seen whole, and it is the one a drag there takes along */
+  private stack(): void {
+    const { line } = this.selection;
+    const order = painted(this.scene.lines).sort((a, b) => Number(a.key === line) - Number(b.key === line));
+    let next: Element | null = null;
+    for (const { key } of order.reverse()) {
+      const { g } = this.lines.get(key)!;
+      // Put in again, it would lose the change of color it is in
+      if (g.nextElementSibling !== next) this.layers.lines.insertBefore(g, next);
+      next = g;
+    }
   }
 
   private rekey(from: string, to: string): void {
@@ -649,10 +679,15 @@ export class Board {
       const p = this.at();
       // On the shape itself the hand is there for the shape
       const inside = Math.abs(p.x - x) < v.shape.w / 2 && Math.abs(p.y - y) < v.shape.h / 2;
+      const homes = SIDES.map((side) => ({ x: x + DX[side] * (v.shape.w / 2 + DOT_OUT * inv), y: y + DY[side] * (v.shape.h / 2 + DOT_OUT * inv) }));
+      const room = this.roomFor(homes, owner!);
       this.dots.forEach((dot, side) => {
-        const home = { x: x + DX[side] * (v.shape.w / 2 + DOT_OUT * inv), y: y + DY[side] * (v.shape.h / 2 + DOT_OUT * inv) };
+        const home = homes[side];
+        dot.g.classList.toggle("is-off", !room[side]);
+        dot.hit.setAttribute("r", String(r1(room[side])));
         const [dx, dy] = [(p.x - home.x) / inv, (p.y - home.y) / inv];
-        const pull = this.pointer.inside && !inside && !this.press.touch ? Math.max(0, 1 - Math.hypot(dx, dy) / DOT_NEAR) : 0;
+        // With less room it grows and leans less, too
+        const pull = this.pointer.inside && !inside && !this.press.touch ? (Math.max(0, 1 - Math.hypot(dx, dy) / DOT_NEAR) * room[side]) / DOT : 0;
         // A finger does not come near first: under it they are always there
         dot.near.target = this.press.touch ? 0.6 : pull;
         dot.x.target = still() ? 0 : dx * 0.32 * pull;
@@ -665,12 +700,22 @@ export class Board {
     }
 
     const line = this.selection.line === null || this.locked || this.gesture ? undefined : this.lines.get(this.selection.line);
-    const loose = line !== undefined && !line.line.gone;
-    this.ends.g.classList.toggle("is-on", loose);
-    if (loose) {
-      const [from, to] = [line.points[0], line.points[line.points.length - 1]];
-      set(this.ends.from, { cx: r1(from.x), cy: r1(from.y), r: 5 * inv });
-      set(this.ends.to, { cx: r1(to.x), cy: r1(to.y), r: 5 * inv });
+    const near = this.gesture || this.tool || this.locked || this.writing || !this.pointer.inside ? null : this.endAt(this.under, this.at());
+    for (const v of this.lines.values()) v.g.classList.toggle("is-near", v === near?.v);
+    for (const [{ g, hit }, v, end] of [[this.ends.from, line, "from"], [this.ends.to, line, "to"], [this.ends.near, near?.v === line ? undefined : near?.v, "to"]] as const) {
+      const on = v !== undefined && !v.line.gone;
+      g.classList.toggle("is-on", on);
+      if (!on) continue;
+      g.dataset.key = v.line.key;
+      const { x, y } = v.points[end === "to" ? v.points.length - 1 : 0];
+      g.setAttribute("transform", `translate(${r1(x)} ${r1(y)}) scale(${inv.toFixed(3)})`);
+      // The middle of a small shape is there for the shape, and half of a short connector for its other end
+      const [dx, dy] = arrival(end === "to" ? v.line.points : [...v.line.points].reverse());
+      const { w, h } = this.shapes.get(v.line[end])!.shape;
+      const [p, q] = [v.points[0], v.points[v.points.length - 1]];
+      const into = Math.min(END, (Math.abs(dx) > 0.5 ? w : h) / inv / 4);
+      const r = Math.min(END, (into + Math.hypot(q.x - p.x, q.y - p.y) / inv / 2) / 2);
+      set(hit, { r: r1(r), cx: r1(dx * (into - r)), cy: r1(dy * (into - r)) });
     }
 
     const g = this.gesture;
@@ -734,6 +779,41 @@ export class Board {
       if (d < near && d <= (s.name === keep ? hold : reach)) [best, near] = [s.name, d];
     }
     return best;
+  }
+  /** How far around each of its dots the hand takes hold of it; 0 for a dot that is not there. An arrow
+   *  that arrives in its place comes first, and so does the selected one. Close to the arrowhead at the
+   *  next shape a dot is smaller, so that the hand gets hold of both */
+  private roomFor(homes: readonly FlowPoint[], owner: string): number[] {
+    const { scale } = this.view;
+    const room = homes.map((home) => {
+      let r = DOT;
+      for (const { line, points } of this.lines.values()) {
+        if (line.gone) continue;
+        const chosen = line.key === this.selection.line;
+        const [from, to] = [points[0], points[points.length - 1]].map((p) => Math.hypot(p.x - home.x, p.y - home.y) * scale);
+        if ((to < DOT_CLEAR && (chosen || line.to === owner)) || (from < DOT_CLEAR && chosen)) return 0;
+        r = Math.min(r, to * 0.4);
+      }
+      return r < 4 ? 0 : r;
+    });
+    // One is always left to go on from, beside the arrowhead there
+    if (!room.some(Boolean)) room[this.direction === "down" ? 1 : 0] = DOT_OUT * 0.4;
+    return room;
+  }
+
+  /** The end of a connector that a drag from `p` takes along: the nearer one of the selected connector,
+   *  or the arrowhead of another, close to it. A finger pans on a line until that is selected */
+  private endAt(target: Element | null, p: FlowPoint): { v: LineView; end: "from" | "to" } | null {
+    const handle = target?.closest<SVGGElement>(".fl-end");
+    const key = (handle ?? target?.closest<SVGGElement>(".fl-line"))?.dataset.key;
+    const v = this.lines.get(key ?? "");
+    if (!v || v.line.gone) return null;
+    const chosen = key === this.selection.line;
+    if (!chosen && (this.press.touch || this.press.shift)) return null;
+    const [from, to] = [v.points[0], v.points[v.points.length - 1]].map((q) => Math.hypot(p.x - q.x, p.y - q.y) * this.view.scale);
+    // The start of a line that is not selected belongs to the dot of its shape
+    if (from < to && !chosen) return null;
+    return handle || Math.min(from, to) <= END_NEAR ? { v, end: from < to ? "from" : "to" } : null;
   }
   areaAt(p: FlowPoint, except: string | null = null): string | null {
     return [...this.scene.areas].reverse().find((a) => a.name !== except && isIn(edgesOf(a), p))?.name ?? null;
@@ -827,6 +907,8 @@ export class Board {
   // ---- selection ----
 
   select(selection: Selection): void {
+    // Once the colors have changed
+    if (selection.line !== this.selection.line) setTimeout(() => this.stack(), 140);
     this.selection = selection;
     for (const [name, v] of this.shapes) v.g.classList.toggle("is-selected", selection.shapes.has(name));
     for (const [key, v] of this.lines) v.g.classList.toggle("is-selected", key === selection.line);
@@ -888,7 +970,7 @@ export class Board {
     if (dot && !this.locked) return this.on.next(this.dotLayer.dataset.name!, Number(dot.dataset.side) as Side);
     if (target.closest(".fl-size")) return;
     const shape = target.closest<SVGGElement>(".fl-node")?.dataset.name;
-    const line = target.closest<SVGGElement>(".fl-line")?.dataset.key;
+    const line = target.closest<SVGGElement>(".fl-line, .fl-end")?.dataset.key;
     const service = target.closest<SVGGElement>(".fl-service")?.dataset.service;
     // On its name a double press names it. On the rest of it there is ground for a new shape
     const named = service !== undefined && target.closest(".fl-area-name") !== null;
@@ -921,12 +1003,13 @@ export class Board {
       this.wire.route = [];
       return this.begin({ kind: "wire", from: this.dotLayer.dataset.name!, to: null, at: from, ghost: true, open: false });
     }
-    const end = target.closest<SVGCircleElement>(".fl-end")?.dataset.end as "from" | "to" | undefined;
-    const held = this.selection.line === null ? undefined : this.lines.get(this.selection.line);
-    if (end && held) {
-      this.wire.route = [];
-      held.g.classList.add("is-lifted");
-      return this.begin({ kind: "wire", from: held.line.from, to: null, at: from, ghost: false, open: false, key: held.line.key, end, other: end === "to" ? held.line.from : held.line.to });
+    const held = this.endAt(target, from);
+    if (held) {
+      const { line, g } = held.v;
+      if (this.selection.line !== line.key) this.select({ shapes: new Set(), line: line.key });
+      [this.wire.route, this.wire.points] = [[], held.v.points];
+      g.classList.add("is-lifted");
+      return this.begin({ kind: "wire", from: line.from, to: null, at: from, ghost: false, open: false, key: line.key, end: held.end, other: held.end === "to" ? line.from : line.to });
     }
     const sides = target.closest<SVGElement>(".fl-size")?.dataset.sides;
     const area = this.areas.get(this.selection.service ?? "");
@@ -1149,7 +1232,7 @@ export class Board {
       } else if (g.open) {
         this.sow({ at: g.at, points });
         this.on.extend(g.from, { x: snap(g.at.x), y: snap(g.at.y) });
-      }
+      } else this.putBack(g.key, now);
     } else if (g?.kind === "place" && this.tool) {
       const p = this.at();
       this.placeTool(p);
@@ -1189,9 +1272,16 @@ export class Board {
     // Off the grid by what the hand was: from there it goes back
     this.letGo(g, now, still() ? null : tween(now, LAYOUT_MS));
     if ((g.kind === "move" || g.kind === "size") && g.begun) this.on.unmove();
+    if (g.kind === "wire") this.putBack(g.key, now);
     this.on.frame(false);
     this.wake();
     return true;
+  }
+
+  /** The end of a connector that was led nowhere goes back to its shape */
+  private putBack(key: string | undefined, now: number): void {
+    const v = this.lines.get(key ?? "");
+    if (v && !still()) this.reroute(v, v.line, this.wire.points, v.at, tween(now, REROUTE_MS));
   }
 
   /** The gesture is over, however it ends */

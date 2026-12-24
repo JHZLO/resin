@@ -16,6 +16,7 @@ the grammar; the parser then points old syntax at its new form.
 
 - The two pages of the playground have one header, with a new switch between ERD and Flowchart: a pill you press or drag across, with an icon for each. Pressed once more, the switch opens into the files, and shows those of the other page too. See [ERD and Flowchart](https://jhzlo.github.io/resin/docs/playground/#erd-and-flowchart).
 - Both pages of the playground show what the browser keeps, documents on the one and flowcharts on the other, as cards with a small drawing each. A card is renamed, duplicated and deleted in its place, also the one that is open, and a deleted one comes back with Undo.
+- On the board of a flowchart, a side of a shape where an arrow arrives has no dot, as long as another side has one. The selected arrow is drawn over the others.
 - The playground's recovery history is a tab of Explore, called History, and is also opened by Earlier versions under the documents. Copy reading link is in the Export menu.
 - The [landing page](https://jhzlo.github.io/resin/) shows flowcharts beside ERDs, with a demo that writes one and plans a change in it. The README is shorter and shows both.
 
@@ -23,6 +24,7 @@ the grammar; the parser then points old syntax at its new form.
 
 - The editor is resized by its right edge again, now on the page for flowcharts too. The controls at the bottom of a narrow board move into two rows instead of off the screen.
 - A document that is only for reading no longer leaves the editor closed in the documents you open after it.
+- Dragging the end of an arrow in a flowchart leads that arrow to another shape. Before, the dot of the shape lay over it and started a new arrow, or the shape itself moved. The arrowhead can be dragged without selecting the arrow first. See [Drawing](https://jhzlo.github.io/resin/docs/playground/#drawing).
 - The switch to flowcharts in the landing page's playground no longer opens the flowcharts saved in the browser: like the rest of that playground, it forgets what you try.
 
 ## [1.1.0] - 2026-12-24

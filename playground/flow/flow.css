@@ -169,8 +169,8 @@ p { margin: 0; }
 .fl-label { fill: var(--fl-muted); stroke: var(--fl-stage); stroke-width: 4; stroke-linejoin: round; paint-order: stroke; transition: fill .14s ease; }
 .fl-label[data-hue] { fill: var(--fl-hue); }
 @media (hover: hover) and (pointer: fine) { .viewport:not([data-gesture]) .fl-line:not(.is-selected):hover :is(.fl-stroke, .fl-head) { stroke: var(--fl-text); } .viewport:not([data-gesture]) .fl-line:not(.is-selected):hover .fl-head { fill: var(--fl-text); } }
-.fl-line.is-cued :is(.fl-stroke, .fl-head) { stroke: var(--fl-text); }
-.fl-line.is-cued .fl-head { fill: var(--fl-text); }
+.fl-line:is(.is-cued, .is-near) :is(.fl-stroke, .fl-head) { stroke: var(--fl-text); }
+.fl-line:is(.is-cued, .is-near) .fl-head { fill: var(--fl-text); }
 .fl-line.is-selected :is(.fl-stroke, .fl-head) { stroke: var(--accent); }
 .fl-line.is-selected .fl-stroke { stroke-width: 2; }
 .fl-line.is-selected .fl-head { fill: var(--accent); }
@@ -200,12 +200,19 @@ p { margin: 0; }
 .fl-dots.is-cut { transition: none; }
 .fl-dot { cursor: crosshair; --near: 0; }
 .fl-dot-hit { fill: transparent; }
+.fl-dot-ring, .fl-dot-plus { pointer-events: none; }
 .fl-dot-ring, .fl-dot-plus { transform: scale(calc(.5 + .5 * var(--near))); }
 .fl-dot-ring { fill: color-mix(in srgb, var(--fl-text) calc(var(--near) * 100%), var(--fl-panel)); stroke: color-mix(in srgb, var(--fl-text) calc(var(--near) * 100%), var(--fl-line)); stroke-width: 1.5; }
 .fl-dot-plus { fill: none; stroke: var(--fl-stage); stroke-width: 1.8; stroke-linecap: round; opacity: var(--near); }
-.fl-ends { visibility: hidden; }
-.fl-ends.is-on { visibility: visible; }
-.fl-end { fill: var(--fl-panel); stroke: var(--accent); stroke-width: calc(2px * var(--inv, 1)); cursor: grab; }
+.fl-dot.is-off { opacity: 0; pointer-events: none; }
+/* the ends of a connector, to be led to another shape: amber on the selected one, a hint on the one under the pointer */
+.fl-end { visibility: hidden; cursor: grab; }
+.fl-end.is-on { visibility: visible; }
+.fl-end-ring { fill: var(--fl-panel); stroke: var(--accent); stroke-width: 2; transition: transform .14s ease; }
+.fl-line.is-near { cursor: grab; }
+.is-plan .fl-end-ring, .is-hint .fl-end-ring { stroke: var(--fl-text); }
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) { .fl-end:hover .fl-end-ring { transform: scale(1.3); } }
+.viewport[data-gesture="wire"]:has(.fl-line.is-lifted) { cursor: grabbing; }
 /* the selected area is resized by its edges and corners */
 .fl-sizer { visibility: hidden; }
 .fl-sizer.is-on { visibility: visible; }

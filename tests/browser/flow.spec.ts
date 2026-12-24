@@ -395,6 +395,110 @@ test("connects shapes by hand, and makes the next step where there is none", asy
   await expect.poll(() => code(page)).not.toContain("send_parcel");
 });
 
+const three = 'start cart "Cart"\nstep pay "Pay"\nend done "Done"\n\ncart -> pay\n\nlayout {\n  cart  0,0\n  pay   0,192\n  done  264,192\n}\n';
+/** Where the arrow from one shape arrives at another, `out` pixels outside of it */
+async function tip(page: Page, out = 0) {
+  const [x, y] = await page.locator(".fl-line:not(.is-leaving) .fl-hit").evaluate((path: SVGPathElement) => {
+    const { x, y } = path.getPointAtLength(path.getTotalLength()).matrixTransform(path.getScreenCTM()!);
+    return [x, y];
+  });
+  return { x, y: y - out };
+}
+
+test("leads the arrow to another shape when its end is dragged, selected or not", async ({ page }) => {
+  await open(page, three);
+  const [pay, done] = [await middle(page, "pay"), await middle(page, "done")];
+  // The arrowhead, and then the line a little way before it
+  for (const out of [4, 28]) {
+    const at = await tip(page, out);
+    await page.mouse.move(at.x, at.y - 60);
+    await page.mouse.move(at.x, at.y, { steps: 4 });
+    await expect(page.locator(".fl-end.is-on")).toHaveCount(1);
+    await drag(page, at, done);
+    await expect.poll(() => code(page)).toContain("cart -> done");
+    await expect(page.locator(".fl-line")).toHaveCount(1);
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect.poll(() => code(page)).toContain("cart -> pay");
+  }
+  // Selected, its end comes before the dot and the shape it lies on
+  const line = await tip(page, 80);
+  await page.mouse.click(line.x, line.y);
+  await expect(page.locator(".fl-end.is-on")).toHaveCount(2);
+  await page.mouse.move(pay.x, pay.y, { steps: 4 });
+  await expect(page.locator('.fl-dots.is-on[data-name="pay"]')).toBeVisible();
+  await expect(page.locator(".fl-dot.is-off")).toHaveCount(1);
+  await drag(page, await tip(page, -6), done);
+  await expect.poll(() => code(page)).toContain("cart -> done");
+  await expect(page.locator(".fl-line")).toHaveCount(1);
+  expect(await code(page)).toMatch(/pay +0,192/);
+});
+
+test("takes the arrowhead, not the dot of the shape before it, where the two are close", async ({ page }) => {
+  await open(page, three.replace("pay   0,192", "pay   0,72"));
+  const [cart, done] = [await middle(page, "cart"), await middle(page, "done")];
+  await page.mouse.move(cart.x, cart.y);
+  await expect(page.locator('.fl-dots.is-on[data-name="cart"]')).toBeVisible();
+  await drag(page, await tip(page, 6), done);
+  await expect.poll(() => code(page)).toContain("cart -> done");
+  await expect(page.locator(".fl-line")).toHaveCount(1);
+});
+
+test("takes the selected arrow where several run together into one shape", async ({ page }) => {
+  await open(page, 'step a\nstep b\nstep both\nend done\n\na -> both\nb -> both\n\nlayout {\n  a     0,0\n  b     240,0\n  both  120,216\n  done  360,216\n}\n');
+  const [a, both, done] = [await middle(page, "a"), await middle(page, "both"), await middle(page, "done")];
+  await page.mouse.click(a.x + a.width / 2 + 14, a.y);
+  // It comes to lie over the other one
+  await expect(page.locator(".fl-line.is-selected:last-child")).toHaveCount(1);
+  await drag(page, { x: both.x, y: both.y - both.height / 2 - 26 }, done);
+  await expect.poll(() => code(page)).toMatch(/a +-> done\nb +-> both/);
+  await expect(page.locator(".fl-line:not(.is-leaving)")).toHaveCount(2);
+});
+
+test("leaves small shapes and short arrows to the hand that means them", async ({ page }) => {
+  await open(page, 'start cart "Cart"\nstep pay "Pay"\nend done "Done"\n\ncart -> pay\npay -> done\n\nlayout {\n  cart  0,0\n  pay   0,120\n  done  0,240\n}\n');
+  const [before, { x, y }] = [await code(page), await middle(page, "pay")];
+  await page.mouse.move(x, y);
+  while (Number.parseInt(await page.locator("#zoom-level").innerText()) > 50) await page.mouse.wheel(0, 60);
+  const cart = await middle(page, "cart");
+  // Beside the start of an arrow nothing is led back into the shape it comes from
+  await drag(page, { x: cart.x, y: cart.y + cart.height / 2 + 6 }, { x: cart.x + 7, y: cart.y + cart.height / 2 + 6 });
+  expect(await code(page)).toBe(before);
+  // That moved the view
+  const pay = await middle(page, "pay");
+  // Down the arrow into the shape: its middle is the shape
+  await page.mouse.move(pay.x, pay.y - pay.height / 2 - 12);
+  await page.mouse.move(pay.x, pay.y - pay.height / 2 - 4, { steps: 3 });
+  await expect(page.locator(".fl-end.is-hint.is-on")).toHaveCount(1);
+  await page.mouse.click(pay.x, pay.y - pay.height / 2 - 4);
+  await expect(page.locator(".fl-line.is-selected")).toHaveCount(1);
+  await page.mouse.click(pay.x, pay.y);
+  await expect(page.locator('.fl-node.is-selected[data-name="pay"]')).toHaveCount(1);
+});
+
+test("keeps a dot to go on from where arrows arrive on every side", async ({ page }) => {
+  await open(page, 'step hub\nstep a\nstep b\nstep c\nstep d\nend done\n\na -> hub\nb -> hub\nc -> hub\nd -> hub\n\nlayout {\n  hub   0,0\n  a     -240,0\n  b     240,0\n  c     0,-168\n  d     0,168\n  done  240,168\n}\n');
+  await pull(page, "hub", await middle(page, "done"));
+  await expect.poll(() => code(page)).toContain("hub -> done");
+  await expect(page.locator(".fl-line")).toHaveCount(5);
+});
+
+test("puts the end of an arrow back that is given up, or dropped on the ground", async ({ page }) => {
+  await open(page, three);
+  const [before, pay, at] = [await code(page), await middle(page, "pay"), await tip(page, 4)];
+  for (const giveUp of [true, false]) {
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.down();
+    await page.mouse.move(pay.x + 200, pay.y, { steps: 5 });
+    await expect(page.locator(".fl-line.is-lifted")).toHaveCount(1);
+    if (giveUp) await page.keyboard.press("Escape");
+    await page.mouse.up();
+    await expect(page.locator(".fl-line.is-selected:not(.is-lifted)")).toHaveCount(1);
+    expect(await tip(page, 4)).toEqual(at);
+    expect(await code(page)).toBe(before);
+  }
+  await expect(page.locator(".fl-node")).toHaveCount(3);
+});
+
 test("places a shape from the dock by a click and by a drag", async ({ page }) => {
   await open(page);
   const pay = await middle(page, "pay");
