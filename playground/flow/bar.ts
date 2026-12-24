@@ -1,8 +1,8 @@
-// The bar over what is selected: another kind of shape, its text, its service, or gone. It has only
+// The bar over what is selected: another kind of shape, its text, its color, its service, or gone. It has only
 // what fits the selection, stands clear of the shape's dots, and keeps out of the way of the hand.
 
-import { NODE_KINDS, type NodeKind, type Outcome } from "../../src/flow/index.ts";
-import type { Board } from "./canvas.ts";
+import { NODE_KINDS, type NodeKind, type Outcome, SHAPE_COLORS, type ShapeColor } from "../../src/flow/index.ts";
+import type { Board, Side } from "./canvas.ts";
 import { ICONS, KIND_ICONS } from "./icons.ts";
 import { Pill } from "./pill.ts";
 
@@ -10,7 +10,7 @@ export const KIND_NAMES: Record<NodeKind, string> = { start: "Start", step: "Ste
 
 /** What the bar is about */
 export type Subject =
-  | { is: "shapes"; count: number; /** Of the one shape selected */ kind: NodeKind | null; /** undefined: not all in one */ service: string | null | undefined; services: readonly { name: string; description: string | null }[]; note: string | null; back: Back }
+  | { is: "shapes"; count: number; /** Of the one shape selected */ kind: NodeKind | null; /** undefined: not all in one */ service: string | null | undefined; /** undefined: not all in one */ color: ShapeColor | null | undefined; services: readonly { name: string; description: string | null }[]; note: string | null; back: Back }
   | { is: "line"; async: boolean; outcome: Outcome | null; back: Back }
   | { is: "service"; /** The shapes in it */ count: number; /** Its area has a size of its own */ sized: boolean; back: Back };
 
@@ -23,6 +23,8 @@ export interface BarEvents {
   /** null takes it off */
   outcome(outcome: Outcome | null): void;
   write(): void;
+  /** null takes it off */
+  color(color: ShapeColor | null): void;
   /** null takes the shapes out of their service, "" makes a new one */
   service(name: string | null): void;
   /** Give the area of a service back to its shapes: close around them */
@@ -37,13 +39,19 @@ export interface BarEvents {
 /** Room for the dots between the bar and a shape; a line and an area have none */
 const CLEAR = { shapes: 34, line: 16, service: 16 };
 
-/** The arrow keys walk through the entries of a menu */
+/** The arrow keys walk through the entries of a menu, from the one that has the focus or else the checked one */
 export function walk(items: readonly HTMLElement[], e: KeyboardEvent): boolean {
-  if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return false;
-  const i = items.indexOf(document.activeElement as HTMLElement);
-  items[(i + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length]?.focus();
+  const by = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }[e.key];
+  if (!by) return false;
+  const at = items.find((item) => item === document.activeElement) ?? items.find((item) => item.ariaChecked === "true");
+  items.at(at ? (items.indexOf(at) + by) % items.length : 0)?.focus();
   return true;
 }
+
+/** What a bar's button opens under it */
+type Menu = "service" | "color";
+
+const swatch = (color: ShapeColor | null | undefined): string => `<i class="swatch${color ? "" : color === null ? " is-none" : " is-several"}"${color ? ` style="--c: var(--shape-${color})"` : ""}></i>`;
 
 export class Bar {
   private readonly box: HTMLElement;
@@ -54,8 +62,14 @@ export class Bar {
   private readonly board: Board;
   private subject: Subject | null = null;
   private pill: Pill | null = null;
+  private opened: Menu | null = null;
+  private swatches: Pill | null = null;
   private drawn = "";
   private size = { w: 0, h: 0 };
+  /** Where the bar stands, seen from the selection */
+  private side: Side = 3;
+  /** Where the bar ends in the board */
+  private right = 0;
 
   constructor(box: HTMLElement, board: Board, on: BarEvents) {
     this.box = box;
@@ -71,14 +85,20 @@ export class Bar {
       if (e.detail > 0 && b?.matches("[data-kind], [data-async], [data-outcome]")) board.view.viewport.focus({ preventScroll: true });
     });
     this.menu.addEventListener("click", (e) => {
+      const color = (e.target as Element).closest<HTMLElement>("[data-color]")?.dataset.color;
+      if (color !== undefined) {
+        // The menu stays: the next color is one press away
+        if (e.detail > 0) board.view.viewport.focus({ preventScroll: true });
+        this.on.color((color || null) as ShapeColor | null);
+        return;
+      }
       const item = (e.target as Element).closest<HTMLElement>("[data-service]");
       if (!item) return;
-      this.toggleMenu(false);
+      this.openMenu(null);
       this.on.service(item.dataset.service === "none" ? null : item.dataset.service === "new" ? "" : item.dataset.service!.slice(1));
     });
-    this.box.addEventListener("keydown", (e) => this.key(e));
     document.addEventListener("pointerdown", (e) => {
-      if (!this.menu.hidden && !this.box.contains(e.target as Node)) this.toggleMenu(false);
+      if (this.opened && !this.menu.contains(e.target as Node) && !(e.target as Element).closest(".ctx-row [aria-haspopup]")) this.openMenu(null);
     }, true);
   }
 
@@ -92,21 +112,28 @@ export class Bar {
     else if (b.dataset.do === "restore") this.on.restore();
     else if (b.dataset.do === "fit") this.on.fit();
     else if (b.dataset.do === "dissolve") this.on.dissolve();
-    else if (b.dataset.do === "service") this.toggleMenu(this.menu.hidden === true);
+    else if (b.dataset.do === "service" || b.dataset.do === "color") this.openMenu(this.opened === b.dataset.do ? null : b.dataset.do);
   }
 
-  /** Escape closes the menu before anything else, and the arrows walk through it */
-  private key(e: KeyboardEvent): void {
-    if (this.menu.hidden) return;
-    if (e.key === "Escape") this.toggleMenu(false, true);
-    else if (!walk([...this.menu.querySelectorAll("button")], e)) return;
+  /** While a menu is open Escape closes it before anything else, and the arrows walk through it, also from the board */
+  key(e: KeyboardEvent): boolean {
+    if (!this.opened) return false;
+    if (e.key === "Escape") this.openMenu(null, this.box.contains(document.activeElement));
+    else if (!walk([...this.menu.querySelectorAll("button")], e)) return false;
     e.preventDefault();
-    e.stopPropagation();
+    return true;
   }
 
-  private toggleMenu(open: boolean, focus = false): void {
-    const button = this.inner.querySelector<HTMLElement>('[data-do="service"]');
-    if (open && this.subject?.is === "shapes") {
+  /** null closes the one that is open */
+  private openMenu(menu: Menu | null, focus = false): void {
+    const was = this.opened;
+    this.opened = menu;
+    const open = menu !== null;
+    if (menu === "color") {
+      const names = [null, ...SHAPE_COLORS].map((c) => [c, c ? c[0].toUpperCase() + c.slice(1) : "No color"] as const);
+      this.menu.innerHTML = `<span class="pills">${names.map(([c, name]) => `<button type="button" role="menuitemradio" data-color="${c ?? ""}" aria-label="${name}" title="${name}">${swatch(c)}</button>`).join("")}</span>`;
+      this.swatches = new Pill(this.menu.firstElementChild as HTMLElement);
+    } else if (menu && this.subject?.is === "shapes") {
       const { services, service } = this.subject;
       const row = (value: string, title: string, sub: string | null, on?: boolean) => {
         const b = document.createElement("button");
@@ -127,42 +154,69 @@ export class Bar {
       this.menu.replaceChildren(...services.map((s) => row(`=${s.name}`, s.name, s.description, s.name === service)), row("none", "No service", null, service === null), row("new", "New service", "An area around these shapes"));
     }
     this.menu.hidden = !open;
+    this.menu.classList.toggle("is-colors", menu === "color");
+    this.menu.setAttribute("aria-label", menu === "color" ? "Color" : "Service");
+    this.menu.setAttribute("aria-orientation", menu === "color" ? "horizontal" : "vertical");
+    this.syncColor(false);
     this.box.classList.toggle("is-open", open);
-    // Up when there is no room under the bar
-    const { viewport, inset } = this.board.view;
-    if (open) this.menu.classList.toggle("is-up", this.box.getBoundingClientRect().bottom + this.menu.offsetHeight + 12 > viewport.getBoundingClientRect().bottom - inset.bottom);
-    button?.setAttribute("aria-expanded", String(open));
-    if (open) this.menu.querySelector<HTMLElement>('[aria-checked="true"], button')?.focus({ preventScroll: true });
-    else if (focus) button?.focus({ preventScroll: true });
+    if (open) {
+      const { viewport, inset } = this.board.view;
+      const [bar, all, h] = [this.box.getBoundingClientRect(), viewport.getBoundingClientRect(), this.menu.offsetHeight + 12];
+      // Up when there is no room under the bar, and the colors also to leave the shape under it in sight
+      const under = bar.bottom + h <= all.bottom - inset.bottom;
+      this.keepIn();
+      this.menu.classList.toggle("is-up", !under || (menu === "color" && this.side === 3 && bar.top - h >= all.top + 8));
+    }
+    for (const b of this.inner.querySelectorAll<HTMLElement>("[aria-haspopup]")) b.setAttribute("aria-expanded", String(b.dataset.do === menu));
+    if (open) (this.menu.querySelector<HTMLElement>('[aria-checked="true"]') ?? this.menu.querySelector("button"))?.focus({ preventScroll: true });
+    else if (focus) this.inner.querySelector<HTMLElement>(`[data-do="${was}"]`)?.focus({ preventScroll: true });
+  }
+
+  /** The menu ends where the bar does, and begins no further left than the board */
+  private keepIn(): void {
+    this.menu.style.right = `${Math.min(0, this.right - this.menu.offsetWidth - 10)}px`;
+  }
+
+  /** The color of what is selected, on its button and among the ones to choose from */
+  private syncColor(animate: boolean): void {
+    if (this.subject?.is !== "shapes") return;
+    const { color } = this.subject;
+    const button = this.inner.querySelector<HTMLElement>('[data-do="color"]');
+    if (button) {
+      button.innerHTML = swatch(color);
+      button.title = `Color: ${color === undefined ? "several" : (color ?? "none")}`;
+      button.setAttribute("aria-label", button.title);
+    }
+    if (this.opened !== "color") return;
+    for (const b of this.menu.querySelectorAll<HTMLElement>("[data-color]")) b.setAttribute("aria-checked", String(color !== undefined && b.dataset.color === (color ?? "")));
+    this.swatches!.to(this.menu.querySelector('[aria-checked="true"]'), animate);
   }
 
   /** Show the bar for a selection, or put it away with null */
   show(subject: Subject | null): void {
     this.subject = subject;
-    if (!subject) {
-      this.toggleMenu(false);
-      this.place();
-      return;
-    }
+    if (!subject) return this.place();
     const button = (attrs: string, label: string, icon: string, text = "") => `<button type="button" ${attrs} aria-label="${label}" title="${label}">${icon}${text}</button>`;
     // The same row stays for the same kind of selection, so its highlight can glide
     const shape = subject.is !== "shapes" ? subject.is : subject.kind ? "shape" : "shapes";
     const gone = subject.back === "gone";
     if (this.drawn !== `${shape} ${gone}`) {
       this.drawn = `${shape} ${gone}`;
-      this.toggleMenu(false);
+      this.openMenu(null);
       const kinds = `<span class="pills" role="group" aria-label="Kind of shape">${NODE_KINDS.map((k) => button(`data-kind="${k}"`, KIND_NAMES[k], KIND_ICONS[k])).join("")}</span><span class="sep"></span>`;
       const lines = `<span class="pills" role="group" aria-label="Kind of connection">${button('data-async="false"', "Waits for the next step", ICONS.solid)}${button('data-async="true"', "Does not wait", ICONS.dashed)}</span><span class="sep"></span>${button('data-outcome="pass"', "Good answer", ICONS.pass)}${button('data-outcome="fail"', "Bad answer", ICONS.fail)}<span class="sep"></span>`;
       const write = button('data-do="write"', shape === "line" ? "Label (Enter)" : "Text (Enter)", ICONS.text);
+      const color = button('data-do="color" aria-haspopup="menu" aria-expanded="false"', "Color", "");
       const service = button('data-do="service" aria-haspopup="menu" aria-expanded="false"', "Service", ICONS.service, `<span class="ctx-service"></span>${ICONS.chevron}`);
       const restore = button('data-do="restore"', "Back to as is", ICONS.restore, gone ? "Restore" : "");
       const end = restore + button('data-do="remove"', "Delete (Backspace)", ICONS.remove);
       const area = button('data-do="write"', "Name (Enter)", ICONS.text) + button('data-do="fit"', "Fit to its shapes", ICONS.fit) + button('data-do="dissolve"', "Remove the area, keep its shapes", ICONS.dissolve) + button('data-do="remove"', "", ICONS.remove);
       if (gone) this.inner.innerHTML = `<span class="ctx-count"></span>${restore}`;
-      else this.inner.innerHTML = shape === "service" ? area : shape === "line" ? lines + write + end : shape === "shape" ? kinds + write + service + end : `<span class="ctx-count"></span>${service}${end}`;
+      else this.inner.innerHTML = shape === "service" ? area : shape === "line" ? lines + write + end : shape === "shape" ? kinds + write + color + service + end : `<span class="ctx-count"></span>${color}${service}${end}`;
       const row = this.inner.querySelector<HTMLElement>(".pills");
       this.pill = row && new Pill(row);
     }
+    this.syncColor(!this.menu.contains(document.activeElement));
     const name = this.inner.querySelector(".ctx-service");
     if (name && subject.is === "shapes") name.textContent = subject.service === undefined ? "Several" : (subject.service ?? "No service");
     const n = this.inner.querySelector(".ctx-count");
@@ -191,7 +245,10 @@ export class Bar {
   place(animate = false): void {
     const at = this.subject && !this.quiet() ? this.board.anchor() : null;
     this.box.hidden = !at;
-    if (!at) return;
+    if (!at) {
+      if (this.opened) this.openMenu(null);
+      return;
+    }
     const { clientWidth, clientHeight } = this.board.view.viewport;
     const { inset } = this.board.view;
     const { w, h } = this.size;
@@ -212,6 +269,9 @@ export class Bar {
         if (hides < best.hides - 1) best = { side, x, y, hides };
       }
     }
+    this.side = best.side;
+    this.right = best.x + w;
+    this.keepIn();
     this.box.classList.toggle("is-below", best.side === 1);
     this.box.classList.toggle("is-gliding", animate);
     this.box.style.transform = `translate(${Math.round(best.x)}px, ${Math.round(best.y)}px)`;

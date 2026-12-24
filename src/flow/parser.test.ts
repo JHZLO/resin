@@ -10,7 +10,9 @@ const doc = (source: string) => {
 const wrong = (source: string) => parseFlow(source).diagnostics.map((d) => [`${d.span.line}:${d.span.col}+${d.span.len}`, d.message, d.hint ?? null]);
 
 const KINDS = "a shape is `start`, `step`, `choice`, `store` or `end`";
-const LINES = "a line is a shape, a connection, a `service` or the `layout`";
+const LINES = "a line is a shape, a connection, a `service`, the `colors` or the `layout`";
+const COLORS = "a color is `red`, `orange`, `yellow`, `green`, `teal`, `blue`, `purple` or `pink`";
+const COLOR = "write `name color`, a shape and the color of its edge";
 const AFTER = "a connection ends with `pass` or `fail`, a string, or both in that order";
 const POSITION = "write `name x,y`, the middle of the shape";
 const AREA = "write `service name x,y width,height`, the top left corner and the size of its area";
@@ -84,6 +86,21 @@ describe("parseFlow", () => {
     expect(layout!.positions.map((p) => p.name.text)).toEqual(["service"]);
   });
 
+  it("reads the colors of shapes, also of one that is called like a color", () => {
+    const { colors } = doc("step red\ncolors {\n  red  blue\n  `my shape`  pink\n}");
+    expect(colors!.entries.map((e) => [e.name.text, e.color])).toEqual([["red", "blue"], ["my shape", "pink"]]);
+    expect(colors!.entries[1].at).toEqual({ line: 4, col: 15, len: 4 });
+    expect(colors!.entries[1].span).toEqual({ line: 4, col: 3, len: 16 });
+    expect(colors!.close).toEqual({ line: 5, col: 1, len: 1 });
+    expect(doc("colors { a red }").colors!.entries).toHaveLength(1);
+    expect(doc("colors {}").colors!.entries).toEqual([]);
+  });
+
+  it("leaves the word colors to a shape of that name", () => {
+    const { nodes, connections, colors } = doc("step colors\ncolors -> colors\ncolors {\n  colors red\n}");
+    expect([nodes[0].name.text, connections[0].to.text, colors!.entries[0].name.text]).toEqual(["colors", "colors", "colors"]);
+  });
+
   it("tells a flow without a layout from one with an empty layout", () => {
     expect(doc("step a").layout).toBeNull();
     expect(doc("step a\nlayout {}").layout!.positions).toEqual([]);
@@ -92,7 +109,7 @@ describe("parseFlow", () => {
   it("accepts a block on one line, and a document of nothing", () => {
     expect(doc("service s { step a }").nodes[0].service!.text).toBe("s");
     expect(doc("layout { a 1,2 }").layout!.positions).toHaveLength(1);
-    expect(doc("%% nothing yet\n\n")).toEqual({ nodes: [], connections: [], services: [], layout: null });
+    expect(doc("%% nothing yet\n\n")).toEqual({ nodes: [], connections: [], services: [], colors: null, layout: null });
   });
 
   it("lets a shape be called like a keyword, because keywords are contextual", () => {
@@ -146,6 +163,11 @@ describe("a statement that is not finished, or goes on", () => {
     ["service s {\n} x", "2:3+1", "unexpected `x`", "one statement per line"],
     ["service s {\n  step a\n", "1:9+1", "service `s` is missing its closing `}`", null],
     ["layout {\n  a 1,2\n", "1:1+6", "`layout` is missing its closing `}`", null],
+    ["colors {\n  a red\n", "1:1+6", "`colors` is missing its closing `}`", null],
+    ["colors {\n  a rot\n}", "2:5+3", "unknown color `rot`", COLORS],
+    ["colors {\n  a `red`\n}", "2:5+5", "unknown color `red`", COLORS],
+    ["colors {\n  a\n}", "2:4+1", "expected a color for `a`, found end of line", COLOR],
+    ["colors {\n  a red blue\n}", "2:9+4", "unexpected `blue`", "one statement per line"],
   ])("%j", (source, at, message, hint) => {
     expect(wrong(source)).toEqual([[at, message, hint]]);
   });
@@ -169,6 +191,12 @@ describe("what does not go into a block", () => {
     const source = "service s {\n  step a\n  layout {\n    a 1,2\n  }\n  step b\n}\nstep c";
     expect(wrong(source)).toEqual([["3:3+6", "expected a shape in service `s`, found `layout`", KINDS]]);
     expect(parseFlow(source).doc.nodes.map((n) => [n.name.text, n.service?.text ?? null])).toEqual([["a", "s"], ["b", "s"], ["c", null]]);
+  });
+
+  it("rejects a second block of colors and keeps the first", () => {
+    const source = "step a\ncolors {\n  a red\n}\ncolors {\n  a blue\n}";
+    expect(wrong(source)).toEqual([["5:1+6", "a document has one `colors`", "the first one is on line 2"]]);
+    expect(parseFlow(source).doc.colors!.entries.map((e) => e.color)).toEqual(["red"]);
   });
 
   it("rejects a second layout and keeps the first", () => {
@@ -245,6 +273,7 @@ describe("recovery", () => {
     const either = "a mark is for a shape or a connection: `- step old`, `+ a -> b`";
     expect(wrong("+ service s {\n  step a\n}\nstep b")).toEqual([["1:1+1", "a service has no mark", "mark the shapes in it"]]);
     expect(wrong("- layout {\n  a 0,0\n}")).toEqual([["1:1+1", "`layout` has no mark", "a shape stands in the same place as is and to be"]]);
+    expect(wrong("+ colors {\n  a red\n}")).toEqual([["1:1+1", "`colors` has no mark", "a shape has the same color as is and to be"]]);
     expect(wrong("+")).toEqual([["1:2+0", "expected a shape or a connection after `+`, found end of file", either]]);
     expect(wrong('- "text"\n+ + step a')).toEqual([
       ["1:3+6", "expected a shape or a connection after `-`, found a string", either],

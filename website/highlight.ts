@@ -6,7 +6,7 @@ const KEYWORDS = new Set(["service", "table", "external", "pk", "uk", "enc", "en
 /** Keywords that open a line where no column type follows */
 const LINE_KEYWORDS = new Set(["service", "table", "external", "unique", "index", "audit"]);
 /** What opens a statement of a flowchart: a keyword only when a name or a brace follows, not in `start -> pay` */
-const FLOW_KEYWORD = /^(?:service|layout|start|step|choice|store|end)(?:\s*[{`]|\s+[A-Za-z_])/;
+const FLOW_KEYWORD = /^(?:service|colors|layout|start|step|choice|store|end)(?:\s*[{`]|\s+[A-Za-z_])/;
 /** What stands before `pass` or `fail`: an arrow and the shape it leads to */
 const FLOW_LED = /[-~]>\s*(?:`[^`]*`|\w+)\s*$/;
 

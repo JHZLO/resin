@@ -136,12 +136,15 @@ p { margin: 0; }
 .fl-shape { transition: stroke .14s ease; }
 .fl-node { filter: drop-shadow(0 1px 1px color-mix(in srgb, var(--fl-shadow) 45%, transparent)); }
 /* hover is a hint, selecting is a ring just outside the shape's own edge */
-@media (hover: hover) and (pointer: fine) { .viewport:not([data-gesture]) .fl-node:not(.is-solid, .is-selected, [data-change]):hover .fl-shape { stroke: var(--fl-line); } }
-.fl-node.is-cued .fl-shape { stroke: var(--fl-line); stroke-width: 1.8; }
-.fl-node.is-selected .fl-shape { stroke: var(--accent); stroke-width: 2; }
+@media (hover: hover) and (pointer: fine) { .viewport:not([data-gesture]) .fl-node:not(.is-solid, .is-selected, [data-change], [data-color]):hover .fl-shape { stroke: var(--fl-line); } }
+.fl-node:where(:not([data-color])).is-cued .fl-shape { stroke: var(--fl-line); stroke-width: 1.8; }
+.fl-node:where(:not([data-color])).is-selected .fl-shape { stroke: var(--accent); stroke-width: 2; }
+/* a color of its own stays to be seen: a strong edge says selected */
+.fl-node[data-color].is-cued .fl-shape { stroke-width: 2.4; }
+.fl-node[data-color].is-selected .fl-shape { stroke-width: 3.2; }
 /* there the accent is close to a color that says something: a strong ring says selected */
-.is-plan .fl-node.is-selected .fl-shape { stroke: var(--fl-hue, var(--fl-text)); stroke-width: 3.2; }
-.is-plan .fl-node.is-solid.is-selected .fl-shape { stroke: var(--fl-hue, var(--fl-line)); }
+.is-plan .fl-node:where(:not([data-color])).is-selected .fl-shape { stroke: var(--fl-hue, var(--fl-text)); stroke-width: 3.2; }
+.is-plan .fl-node:where(:not([data-color])).is-solid.is-selected .fl-shape { stroke: var(--fl-hue, var(--fl-line)); }
 .fl-node.is-target .fl-shape { stroke: var(--accent); stroke-width: 2; stroke-dasharray: none; }
 .fl-node.is-lifted { filter: drop-shadow(0 calc(8px * var(--inv, 1)) calc(10px * var(--inv, 1)) var(--fl-shadow)); }
 .fl-node.is-writing .fl-text, .fl-line.is-writing .fl-label, .fl-service.is-writing .fl-area-name { visibility: hidden; }
@@ -290,7 +293,7 @@ path.fl-size { fill: none; stroke: transparent; stroke-width: calc(12px * var(--
 .is-plan .isle { top: calc(env(safe-area-inset-top, 0px) + 110px); }
 .is-plan .toast { top: calc(env(safe-area-inset-top, 0px) + 112px); }
 #plan[aria-pressed="true"] { color: var(--g-text); background: var(--g-hair2); }
-.ctx-row [data-do="service"][aria-expanded="true"] { background: var(--g-hair); color: var(--g-text); }
+.ctx-row [aria-haspopup][aria-expanded="true"] { background: var(--g-hair); color: var(--g-text); }
 .ctx-service { max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
 .ctx-count { padding: 0 6px 0 8px; font-size: 12.5px; color: var(--g-t2); white-space: nowrap; }
 .ctx-note { max-width: 0; min-width: 100%; padding: 0 12px 9px; font-size: 12px; line-height: 1.45; color: var(--warn); }
@@ -298,6 +301,12 @@ path.fl-size { fill: none; stroke: transparent; stroke-width: calc(12px * var(--
 .ctx-menu.is-up { top: auto; bottom: calc(100% + 6px); transform-origin: bottom right; }
 .ctx-menu button { grid-template-columns: 20px minmax(0, 1fr); }
 .ctx-menu .menu-sub { grid-column: 2; }
+/* the colors of an edge, as rings */
+.swatch { display: block; pointer-events: none; box-sizing: border-box; width: 17px; height: 17px; border: 3.5px solid var(--c, var(--g-t2)); border-radius: 50%; }
+.swatch:is(.is-none, .is-several) { border-width: 1.6px; }
+.swatch.is-several { border-style: dashed; }
+.ctx-menu.is-colors { width: max-content; }
+.ctx-menu.is-colors button { position: relative; display: grid; grid-template-columns: auto; place-items: center; width: 30px; height: 30px; padding: 0; }
 .menu-check svg { display: block; width: 14px; height: 14px; margin-top: 2px; }
 
 .isle { position: absolute; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 64px); translate: -50% 0; z-index: 7; display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px; border-radius: 999px; font-size: 12.5px; color: var(--danger); white-space: nowrap; transition: opacity .2s ease, scale .45s var(--g-spring); }
@@ -345,6 +354,7 @@ path.fl-size { fill: none; stroke: transparent; stroke-width: calc(12px * var(--
   .docks { left: 10px; right: 10px; bottom: calc(env(safe-area-inset-bottom, 0px) + 10px); }
   .docks, .docks-rest { gap: 8px; }
   .tools button { min-width: 50px; }
+  .pills ~ button .ctx-service { display: none; }
   .dock:not(.tools) { height: 44px; border-radius: 15px; }
   .dock:not(.tools) button { height: 34px; }
   .work:not(.is-folded) ~ .toast { left: 50%; }

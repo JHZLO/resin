@@ -5,7 +5,7 @@ import { type Extension, type Range, StateEffect, StateField, type Text } from "
 import { Decoration, type DecorationSet, EditorView } from "@codemirror/view";
 import type { EditorLanguage } from "../editor.ts";
 
-const KEYWORDS = /^(?:service|layout|start|step|choice|store|end)(?=\s*[{`]|\s+[A-Za-z_])/;
+const KEYWORDS = /^(?:service|colors|layout|start|step|choice|store|end)(?=\s*[{`]|\s+[A-Za-z_])/;
 
 /** What stands before `pass` or `fail`: an arrow and the shape it leads to */
 const LED = /[-~]>\s*(?:`[^`]*`|\w+)\s*$/;

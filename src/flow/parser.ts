@@ -6,12 +6,14 @@
 import type { Ident, Span } from "../ast.ts";
 import { type Diagnostic, error } from "../diagnostics.ts";
 import { type Token, type TokenKind, lex } from "../lexer.ts";
-import { type FlowArea, type FlowConnection, type FlowDocument, type FlowLayout, type FlowMark, type FlowNode, type FlowPosition, type FlowService, type Label, NODE_KINDS, type NodeKind, OUTCOMES } from "./ast.ts";
+import { type FlowArea, type FlowColor, type FlowConnection, type FlowDocument, type FlowLayout, type FlowMark, type FlowNode, type FlowPosition, type FlowService, type Label, NODE_KINDS, type NodeKind, OUTCOMES, SHAPE_COLORS } from "./ast.ts";
 
 /** Thrown to abandon a line. The diagnostic has already been recorded */
 class LineError extends Error {}
 
 const KIND_LIST = "`start`, `step`, `choice`, `store` or `end`";
+const COLOR_LIST = `${SHAPE_COLORS.slice(0, -1).map((c) => `\`${c}\``).join(", ")} or \`${SHAPE_COLORS[SHAPE_COLORS.length - 1]}\``;
+const STATEMENTS = "a line is a shape, a connection, a `service`, the `colors` or the `layout`";
 
 export function parseFlow(source: string): { doc: FlowDocument; diagnostics: Diagnostic[] } {
   const lexed = lex(source, true);
@@ -24,7 +26,7 @@ class Parser {
   readonly diagnostics: Diagnostic[] = [];
   private pos = 0;
   private readonly tokens: Token[];
-  private readonly doc: FlowDocument = { nodes: [], connections: [], services: [], layout: null };
+  private readonly doc: FlowDocument = { nodes: [], connections: [], services: [], colors: null, layout: null };
 
   constructor(tokens: Token[]) {
     this.tokens = tokens;
@@ -50,6 +52,10 @@ class Parser {
   private atWord(word: string): boolean {
     const t = this.peek();
     return t.kind === "ident" && !t.quoted && t.value === word && !this.atArrow(1);
+  }
+  /** `colors {` or `layout {` */
+  private atBlock(word: string): boolean {
+    return this.atWord(word) && this.at("lbrace", 1);
   }
   private atKind(): boolean {
     return NODE_KINDS.some((kind) => this.atWord(kind));
@@ -127,7 +133,8 @@ class Parser {
     if (t.kind !== "plus" && t.kind !== "minus") return null;
     this.next();
     if (this.atWord("service")) this.fail("a service has no mark", t.span, "mark the shapes in it");
-    if (this.atWord("layout") && this.at("lbrace", 1)) this.fail("`layout` has no mark", t.span, "a shape stands in the same place as is and to be");
+    if (this.atBlock("layout")) this.fail("`layout` has no mark", t.span, "a shape stands in the same place as is and to be");
+    if (this.atBlock("colors")) this.fail("`colors` has no mark", t.span, "a shape has the same color as is and to be");
     if (!this.at("ident")) this.fail(`expected a shape or a connection after \`${t.value}\`, found ${describe(this.peek())}`, this.peek().span, "a mark is for a shape or a connection: `- step old`, `+ a -> b`");
     return { version: t.kind === "plus" ? "to-be" : "as-is", span: t.span };
   }
@@ -136,11 +143,12 @@ class Parser {
     const mark = this.mark();
     const t = this.peek();
     if (this.atWord("service")) this.service();
-    else if (this.atWord("layout") && this.at("lbrace", 1)) this.layout();
+    else if (this.atBlock("colors")) this.colors();
+    else if (this.atBlock("layout")) this.layout();
     else if (this.atKind()) this.shape(null, mark);
     else if (t.kind === "ident") this.connection(mark);
     else {
-      this.diagnostics.push(error(`unexpected ${describe(t)}`, t.span, t.kind === "rbrace" ? "there is no block to close here" : "a line is a shape, a connection, a `service` or the `layout`"));
+      this.diagnostics.push(error(`unexpected ${describe(t)}`, t.span, t.kind === "rbrace" ? "there is no block to close here" : STATEMENTS));
       if (t.kind === "rbrace") this.next();
       this.skipLine();
     }
@@ -162,7 +170,7 @@ class Parser {
     if (!this.atArrow()) {
       // `decision paid "..."`: a shape of a kind resin does not have, rather than a broken connection
       if (t.kind === "ident" && !from.quoted) this.fail(`unknown kind of shape \`${from.text}\``, from.span, `a shape is ${KIND_LIST}`);
-      this.fail(`expected \`->\` or \`~>\` after \`${from.text}\`, found ${describe(t)}`, t.span, "a line is a shape, a connection, a `service` or the `layout`");
+      this.fail(`expected \`->\` or \`~>\` after \`${from.text}\`, found ${describe(t)}`, t.span, STATEMENTS);
     }
     const arrow = this.next();
     const to = this.name("the shape the connection leads to");
@@ -194,6 +202,24 @@ class Parser {
     if (!close) this.diagnostics.push(error(`service \`${name.text}\` is missing its closing \`}\``, name.span));
     const service: FlowService = { name, description, span: kw.span, close: close ?? name.span };
     this.doc.services.push(service);
+    if (close) this.endOfStatement();
+  }
+
+  private colors(): void {
+    const kw = this.next();
+    this.next(); // {
+    const entries: FlowColor[] = [];
+    const close = this.block(() => {
+      const hint = "write `name color`, a shape and the color of its edge";
+      const name = this.name("the name of a shape", hint);
+      const t = this.expect("ident", `a color for \`${name.text}\``, hint);
+      const color = SHAPE_COLORS.find((c) => c === t.value && !t.quoted) ?? this.fail(`unknown color \`${t.value}\``, t.span, `a color is ${COLOR_LIST}`);
+      this.endOfStatement();
+      entries.push({ name, color, at: t.span, span: join(name.span, t.span) });
+    });
+    if (!close) this.diagnostics.push(error("`colors` is missing its closing `}`", kw.span));
+    if (this.doc.colors) this.diagnostics.push(error("a document has one `colors`", kw.span, `the first one is on line ${this.doc.colors.span.line}`));
+    else this.doc.colors = { entries, span: kw.span, close: close ?? kw.span };
     if (close) this.endOfStatement();
   }
 

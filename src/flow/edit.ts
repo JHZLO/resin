@@ -5,18 +5,18 @@
 //
 // Call only on a source without errors. Names that are not in the document change nothing.
 //
-// A `tracked` edit is one of what is to be (docs/SPEC-FLOW.md §4.5): a line that is in both versions is
+// A `tracked` edit is one of what is to be (docs/SPEC-FLOW.md §4.6): a line that is in both versions is
 // kept as it is, and what is new gets a mark. Any other edit of a document with two versions is one of
 // the version as is, and of what the two share.
 
 import type { Ident, Span } from "../ast.ts";
-import type { FlowArea, FlowConnection, FlowDocument, FlowNode, FlowPosition, FlowService, FlowVersion, NodeKind, Outcome } from "./ast.ts";
+import type { FlowArea, FlowConnection, FlowDocument, FlowNode, FlowPosition, FlowService, FlowVersion, NodeKind, Outcome, ShapeColor } from "./ast.ts";
 import type { FlowLink, FlowPoint, FlowRect } from "./model.ts";
 import { parseFlow } from "./parser.ts";
 import { isIn, versionsOf } from "./versions.ts";
 
 /** Keywords that may start a line; a shape of that name is fine, but reads badly */
-const WORDS = new Set(["service", "layout", "start", "step", "choice", "store", "end"]);
+const WORDS = new Set(["service", "colors", "layout", "start", "step", "choice", "store", "end"]);
 
 const quote = (text: string): string => `"${text.replace(/[^\S\n]+/g, " ").replace(/ ?\n ?/g, "\n").trim().replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, "\\n")}"`;
 const written = (name: string): string => (/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) ? name : `\`${name.replace(/`/g, "")}\``);
@@ -67,6 +67,15 @@ class Text {
     const [before, after] = [line.slice(0, span.col - 1), line.slice(span.col - 1 + span.len).trimStart()];
     if (before.trim() || after) this.lines[span.line - 1] = before + after;
     else this.lines.splice(span.line - 1, 1);
+  }
+  /** Drop the `colors` or the `layout`, with the empty lines that set it apart */
+  removeLook({ span, close }: { span: Span; close: Span }): void {
+    const { lines } = this;
+    lines.splice(span.line - 1, close.line - span.line + 1);
+    while (span.line === 1 && lines.length > 1 && !lines[0].trim()) lines.shift();
+    for (let at = span.line - 1; at > 0 && at - 1 < lines.length && !lines[at - 1].trim() && !(lines[at] ?? "").trim(); at--) lines.splice(at - 1, 1);
+    while (lines.length && !last(lines)!.trim()) lines.pop();
+    lines.push("");
   }
   /** Drop a service that has nothing in it, with the empty line after it */
   removeBlock({ span, close }: FlowService): void {
@@ -144,12 +153,15 @@ function writeShape(source: string, shape: NewShape): string {
   else if (like) text.insertAfter(like.span.line, line);
   else {
     // The first shape outside a service: above the connections, or below everything there is
-    const next = doc.connections[0]?.span.line ?? doc.layout?.span.line;
+    const next = doc.connections[0]?.span.line ?? firstLook(doc);
     if (next) text.insertAfter(next - 1, line, "");
     else append(text, [line]);
   }
   return text.toString();
 }
+
+/** The line of the first block that says how the flow looks, if there is one */
+const firstLook = ({ colors, layout }: FlowDocument): number | undefined => [colors, layout].flatMap((block) => block?.span.line ?? []).sort((a, b) => a - b)[0];
 
 /** Add lines at the end, after one empty line, and end the text with a newline */
 function append(text: Text, lines: string[]): void {
@@ -184,7 +196,7 @@ export function connect(source: string, { from, to, async = false, label = null 
   const at = start + head.length + 3;
   const line = `${lead(start, mark)}${head}${async ? "~>" : "->"} ${label ? pad(target, tailColumn(doc.connections, start), at) + quote(label) : target}`;
   if (like) text.insertAfter(like.span.line, line);
-  else if (doc.layout) text.insertAfter(doc.layout.span.line - 1, line, "");
+  else if (firstLook(doc)) text.insertAfter(firstLook(doc)! - 1, line, "");
   else append(text, [line]);
   return text.toString();
 }
@@ -276,8 +288,11 @@ export function renameShape(source: string, name: string, next: string): string 
   const { doc } = parseFlow(source);
   if (name === next || doc.nodes.some((n) => n.name.text === next)) return source;
   const text = new Text(source);
-  const uses = [...doc.nodes.map((n) => n.name), ...doc.connections.flatMap((c) => [c.from, c.to]), ...(doc.layout?.positions.map((p) => p.name) ?? [])];
+  const looks = [...(doc.colors?.entries ?? []), ...(doc.layout?.positions ?? [])];
+  const uses = [...doc.nodes.map((n) => n.name), ...doc.connections.flatMap((c) => [c.from, c.to]), ...looks.map((e) => e.name)];
   for (const id of uses.filter((id) => id.text === name).sort((a, b) => b.span.line - a.span.line || b.span.col - a.span.col)) text.rename(id, next);
+  // A color or a position that was left behind by a shape of that name
+  for (const { span } of fromBelow(looks.filter((e) => e.name.text === next))) text.remove(span);
   return text.toString();
 }
 
@@ -356,7 +371,7 @@ export const reconnect = (source: string, index: number, end: "from" | "to", nam
     return text.toString();
   });
 
-/** Remove connections by their place, and shapes with every connection and position they have. In a
+/** Remove connections by their place, and shapes with every connection, color and position they have. In a
  *  tracked edit what is in both versions stays as is */
 export function remove(source: string, what: { shapes?: Iterable<string>; connections?: Iterable<number> }, tracked = false): string {
   const { doc } = parseFlow(source);
@@ -376,7 +391,7 @@ export function remove(source: string, what: { shapes?: Iterable<string>; connec
   const after = versionsOf(left);
   const alone = [...left.connections.filter((c) => !after(c).length), ...(left.layout?.positions.filter(({ name }) => shapes.has(name.text) && !names.has(name.text)) ?? [])];
   for (const { span } of fromBelow<{ span: Span }>(alone)) text.remove(span);
-  return text.toString();
+  return setColor(text.toString(), [...shapes].filter((name) => !names.has(name)), null);
 }
 
 /** Take back what a tracked edit did to shapes, or to a connection of the model of both versions: they
@@ -418,7 +433,7 @@ export function keepVersion(source: string, version: FlowVersion): string {
   const lost = services.filter((s) => holds(s, doc.nodes) && !holds(s, nodes));
   const areas = layout?.areas.filter((a) => lost.some((s) => s.name.text === a.name.text)) ?? [];
   for (const part of fromBelow<{ span: Span } | FlowService>([...positions, ...areas, ...lost.filter((s) => isBare(text, s, nodes))])) "close" in part ? text.removeBlock(part) : text.remove(part.span);
-  return text.toString();
+  return setColor(text.toString(), doc.nodes.map((n) => n.name.text).filter((name) => !names.has(name)), null);
 }
 
 /** Whether a service has nothing in it, not even a comment */
@@ -479,14 +494,38 @@ export function clearLayout(source: string): string {
   const { layout } = parseFlow(source).doc;
   if (!layout) return source;
   const text = new Text(source);
-  text.lines.splice(layout.span.line - 1, layout.close.line - layout.span.line + 1);
-  while (layout.span.line === 1 && text.lines.length > 1 && !text.lines[0].trim()) text.lines.shift();
-  // With the empty lines that set it apart
-  while (layout.span.line > 1 && layout.span.line - 2 < text.lines.length && !text.lines[layout.span.line - 2].trim() && !(text.lines[layout.span.line - 1] ?? "").trim()) {
-    text.lines.splice(layout.span.line - 2, 1);
-    layout.span.line--;
+  text.removeLook(layout);
+  return text.toString();
+}
+
+/** Draw the edge of shapes in a color, or with null in that of every other shape. Like a position, it is for
+ *  both versions of a shape */
+export function setColor(source: string, names: Iterable<string>, color: ShapeColor | null): string {
+  const { doc } = parseFlow(source);
+  const text = new Text(source);
+  const picked = new Set(names);
+  const entries = doc.colors?.entries ?? [];
+  const has = entries.filter((e) => picked.has(e.name.text));
+  if (!color) {
+    if (!has.length) return source;
+    if (has.length === entries.length && !text.lines.slice(doc.colors!.span.line - 1, doc.colors!.close.line).some((l) => l.includes("%%"))) text.removeLook(doc.colors!);
+    else for (const { span } of fromBelow(has)) text.remove(span);
+    return text.toString();
   }
-  return `${text.toString().trimEnd()}\n`;
+  const ids = [...new Map(doc.nodes.map((n) => [n.name.text, n.name])).values()];
+  // In the columns of the entry it is written after, or with room for every name there is
+  const like = entries.filter((e) => e.span.line !== doc.colors!.span.line).pop();
+  const start = like?.span.col ?? 3;
+  const column = like?.at.col ?? start + Math.max(0, ...ids.map((id) => spelled(id).length)) + 2;
+  const fresh = ids.filter((id) => picked.has(id.text) && !has.some((e) => e.name.text === id.text)).map((id) => " ".repeat(start - 1) + pad(spelled(id), column, start) + color);
+  if (fresh.length) {
+    const block = ["colors {", ...fresh, "}"];
+    if (doc.colors) text.insertBefore(doc.colors.close, ...fresh);
+    else if (doc.layout) text.insertAfter(doc.layout.span.line - 1, ...block, "");
+    else append(text, block);
+  }
+  for (const { span } of fromBelow(has.map((e) => ({ span: e.at })))) text.replace(span, color);
+  return text.toString();
 }
 
 /** Move shapes into a service, or out of theirs with null. A name no service has makes one */
@@ -509,7 +548,7 @@ function addService(source: string, name: string): string {
   const text = new Text(source);
   const block = [`service ${written(name)} {`, "}"];
   const before = last(doc.services)?.close.line;
-  const next = doc.connections[0]?.span.line ?? doc.layout?.span.line;
+  const next = doc.connections[0]?.span.line ?? firstLook(doc);
   if (before) text.insertAfter(before, "", ...block);
   else if (next) text.insertAfter(next - 1, ...block, "");
   else append(text, block);

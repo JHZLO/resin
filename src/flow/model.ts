@@ -2,7 +2,7 @@
 // document is written; the model keeps what it says.
 
 import type { Change } from "../diff.ts";
-import type { FlowDocument, NodeKind, Outcome } from "./ast.ts";
+import type { FlowDocument, NodeKind, Outcome, ShapeColor } from "./ast.ts";
 import { diffFlow, oneLine } from "./diff.ts";
 import { hasMarks, versionOf } from "./versions.ts";
 
@@ -35,6 +35,8 @@ export interface FlowShape {
   service: string | null;
   /** Where its middle was put by hand, or null */
   at: FlowPoint | null;
+  /** What its edge is drawn in, or null when nobody said */
+  color: ShapeColor | null;
   /** Left out of what is in both versions */
   change?: FlowChange<FlowShape>;
 }
@@ -70,6 +72,7 @@ export function lowerFlow(doc: FlowDocument): FlowModel {
 
 function lowerOne(doc: FlowDocument, index: ReadonlyMap<FlowDocument["connections"][number], number>): FlowModel {
   const at = new Map(doc.layout?.positions.map((p) => [p.name.text, { x: p.x, y: p.y }]));
+  const colors = new Map(doc.colors?.entries.map((e) => [e.name.text, e.color]));
   const areas = new Map(doc.layout?.areas.map(({ name, x, y, w, h }) => [name.text, { x, y, w, h }]));
   return {
     shapes: doc.nodes.map((n) => ({
@@ -78,6 +81,7 @@ function lowerOne(doc: FlowDocument, index: ReadonlyMap<FlowDocument["connection
       label: n.label?.text || n.name.text,
       service: n.service?.text ?? null,
       at: at.get(n.name.text) ?? null,
+      color: colors.get(n.name.text) ?? null,
     })),
     connections: doc.connections.map((c) => ({ from: c.from.text, to: c.to.text, async: c.async, outcome: c.outcome?.value ?? null, label: (c.label && oneLine(c.label.text)) || null, index: index.get(c)! })),
     services: doc.services.map((s) => ({ name: s.name.text, description: s.description && oneLine(s.description), area: areas.get(s.name.text) ?? null })),

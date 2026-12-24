@@ -1,0 +1,18 @@
+start   claim   "Claim comes in"
+step    check   "Check the policy"
+choice  large   "Above the limit?"
+step    visit   "Visit the customer"
+step    decide  "Decide on the claim"
+end     paid    "Pay it out"
+
+claim  -> check
+check  -> large
+large  -> visit   "yes, look at the damage"
+large  -> paid    "no"
+visit  -> decide
+decide -> paid
+
+colors {
+  visit   blue
+  decide  blue
+}

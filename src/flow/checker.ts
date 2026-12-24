@@ -29,6 +29,7 @@ export function checkFlow(doc: FlowDocument): Diagnostic[] {
   }
   const shapes = new Set(doc.nodes.map((n) => n.name.text));
   const services = unique(doc.services.map((s) => s.name), "service");
+  unique(doc.colors?.entries.map((e) => e.name) ?? [], "color for");
   unique(doc.layout?.positions.map((p) => p.name) ?? [], "position for");
   unique(doc.layout?.areas.map((a) => a.name) ?? [], "size for");
 
@@ -44,8 +45,8 @@ export function checkFlow(doc: FlowDocument): Diagnostic[] {
     if (before !== undefined) out.push(warning("the same connection is already there", c.span, `it is on line ${before}`));
     for (const key of keys) if (!seen.has(key)) seen.set(key, c.span.line);
   }
-  for (const p of doc.layout?.positions ?? [])
-    if (!shapes.has(p.name.text)) out.push(warning(`no shape is called ${code(p.name.text)}`, p.name.span, "remove the line, or name a shape of this document"));
+  for (const { name } of [...(doc.colors?.entries ?? []), ...(doc.layout?.positions ?? [])])
+    if (!shapes.has(name.text)) out.push(warning(`no shape is called ${code(name.text)}`, name.span, "remove the line, or name a shape of this document"));
   for (const { name, w, h, at } of doc.layout?.areas ?? []) {
     if (w <= 0 || h <= 0) out.push(error(`the area of ${code(name.text)} has no size`, at, "its width and its height are above 0"));
     if (!services.has(name.text)) out.push(warning(`no service is called ${code(name.text)}`, name.span, "remove the line, or name a service of this document"));

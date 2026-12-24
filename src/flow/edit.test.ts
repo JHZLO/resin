@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { type TextChange, addShape, changesBetween, clearLayout, connect, keepVersion, moveToService, nameFrom, place, reconnect, remove, removeService, renameService, renameShape, restore, setAsync, setConnectionLabel, setKind, setLabel, setOutcome } from "./edit.ts";
-import { type FlowModel, NODE_KINDS, OUTCOMES, compileFlow, flowVersion } from "./index.ts";
+import { type TextChange, addShape, changesBetween, clearLayout, connect, keepVersion, moveToService, nameFrom, place, reconnect, remove, removeService, renameService, renameShape, restore, setAsync, setColor, setConnectionLabel, setKind, setLabel, setOutcome } from "./edit.ts";
+import { type FlowModel, NODE_KINDS, OUTCOMES, SHAPE_COLORS, compileFlow, flowVersion } from "./index.ts";
 
 const flow = `%% A small shop
 
@@ -203,6 +203,64 @@ describe("a block that closes on the line of its last statement", () => {
     const source = moveToService(tight, ["a"], "u");
     compiles(source);
     expect(services(source)).toEqual({ a: "u", b: "t", c: "t" });
+  });
+});
+
+describe("colors", () => {
+  const block = `${flow}\ncolors {\n  cart  blue\n  ship  red\n}\n`;
+
+  it("writes them at the end of the flow and above the layout, in the order of the shapes", () => {
+    expect(setColor(setColor(flow, ["ship"], "red"), ["cart"], "blue")).toBe(`${flow}\ncolors {\n  ship  red\n  cart  blue\n}\n`);
+    expect(setColor(place(flow, new Map([["pay", { x: 0, y: 0 }]])), ["pay"], "teal")).toBe(`${flow}\ncolors {\n  pay   teal\n}\n\nlayout {\n  pay  0,0\n}\n`);
+    expect(setColor(flow, ["ship", "cart", "ship", "nobody"], "red")).toBe(`${flow}\ncolors {\n  cart  red\n  ship  red\n}\n`);
+    compiles(block);
+  });
+
+  it("changes one where it is written, and keeps what stands next to it", () => {
+    const noted = block.replace("blue", "blue  %% the shop's");
+    expect(setColor(noted, ["cart"], "green")).toBe(noted.replace("blue", "green"));
+    expect(setColor(noted, ["cart", "pay"], "pink")).toBe(noted.replace("blue", "pink").replace("red\n", "red\n  pay   pink\n"));
+    expect(setColor(block, ["cart"], "blue")).toBe(block);
+  });
+
+  it("adds to a block of any form", () => {
+    compiles(setColor(`${flow}colors {}\n`, ["pay"], "red"));
+    const line = setColor(`${flow}colors { cart blue }\n`, ["pay"], "red");
+    expect(compileFlow(line).model!.shapes.map((s) => s.color)).toEqual(["blue", "red", null]);
+  });
+
+  it("takes them off, and the block with the last one", () => {
+    expect(setColor(block, ["cart", "pay"], null)).toBe(`${flow}\ncolors {\n  ship  red\n}\n`);
+    expect(setColor(block, ["cart", "ship"], null)).toBe(flow);
+    expect(setColor(flow, ["cart"], null)).toBe(flow);
+    const placed = place(block, new Map([["pay", { x: 0, y: 0 }]]));
+    expect(setColor(placed, ["cart", "ship"], null)).toBe(`${flow}\nlayout {\n  pay  0,0\n}\n`);
+    expect(setColor(block.replace("colors {", "colors {  %% by team"), ["cart", "ship"], null)).toBe(`${flow}\ncolors {  %% by team\n}\n`);
+  });
+
+  it("go with their shape: to its new name, and away with it", () => {
+    expect(renameShape(block, "ship", "send")).toContain("  cart  blue\n  send  red\n}");
+    // A color that was left behind by a shape of that name is not its color
+    expect(renameShape(block.replace("  cart  blue", "  send  blue\n  cart  blue"), "ship", "send")).toContain("colors {\n  cart  blue\n  send  red\n}");
+    expect(remove(block, { shapes: ["ship"] })).toContain("\ncolors {\n  cart  blue\n}\n");
+    expect(remove(block, { shapes: ["ship", "cart"] })).not.toContain("colors");
+  });
+
+  it("stay when the layout goes, and what is added comes above them", () => {
+    expect(clearLayout(place(block, new Map([["pay", { x: 0, y: 0 }]])))).toBe(block);
+    const start = "step a\n\ncolors {\n  a red\n}\n\nlayout {\n  a 0,0\n}\n";
+    const [above, below] = [start.slice(0, 8), start.slice(8)];
+    expect(connect(start, { from: "a", to: "a" })).toBe(`${above}a -> a\n\n${below}`);
+    expect(addShape(start.replace("step a", "service s {\n  step a\n}"), "end").source).toContain("}\n\nend    end1\n\ncolors {");
+    expect(moveToService(start, ["a"], "s")).toContain("service s {\n  step   a\n}\n\ncolors {");
+  });
+
+  it("are for both versions, and only go with the shape that goes", () => {
+    const plan = `- step old\n+ step new\nstep a\n\ncolors {\n  old  red\n  new  green\n  a    blue\n}\n`;
+    expect(keepVersion(plan, "to-be")).toBe("step new\nstep a\n\ncolors {\n  new  green\n  a    blue\n}\n");
+    expect(remove(plan, { shapes: ["a"] }, true)).toContain("  a    blue");
+    expect(remove(plan, { shapes: ["new"] }, true)).not.toContain("new");
+    expect(compileFlow(setKind(plan, "a", "choice", true)).model!.shapes.map((s) => [s.name, s.color])).toEqual([["old", "red"], ["new", "green"], ["a", "blue"]]);
   });
 });
 
@@ -439,6 +497,7 @@ describe("any edits in a row", () => {
         const home = toBe.shapes.find((s) => s.name === name)!.service;
         const waits = pick([true, false]);
         const outcome = pick([...OUTCOMES, null]);
+        const color = pick([...SHAPE_COLORS, null]);
         const fate = pick(["stay", "go"] as const);
         const edit = pick<(s: string, index: number, tracked: boolean) => string>([
           (s, _, t) => setLabel(s, name, said, t),
@@ -451,6 +510,7 @@ describe("any edits in a row", () => {
           (s, i, t) => setConnectionLabel(s, i, said, t),
           (s, i, t) => setAsync(s, i, waits, t),
           (s, i, t) => setOutcome(s, i, outcome, t),
+          (s) => setColor(s, [name, other], color),
           (s, i, t) => reconnect(s, i, "to", other, t),
           (s, _, t) => connect(s, { from: name, to: other, label: said || null }, t),
           (s, _, t) => connect(addShape(s, kind, { name: `new${i}`, service: home, tracked: t }).source, { from: name, to: `new${i}` }, t),

@@ -4,7 +4,7 @@
 
 import type { ChangeKind } from "../diff.ts";
 import { sansW } from "../svg.ts";
-import type { FlowVersion, NodeKind, Outcome } from "./ast.ts";
+import type { FlowVersion, NodeKind, Outcome, ShapeColor } from "./ast.ts";
 import { flowVersion } from "./diff.ts";
 import { AREA, type Direction, type FlowBox, LABEL_HALF, LABEL_PAD, STEP, labelWidth, saidBefore, sizeOf } from "./geometry.ts";
 import type { FlowModel, FlowPoint, FlowRect } from "./model.ts";
@@ -39,6 +39,8 @@ const plainAnswer = (label: string | null): Outcome | null => PLAIN_ANSWERS.get(
 export interface SceneShape extends FlowBox, Marked {
   kind: NodeKind;
   service: string | null;
+  /** What its edge is drawn in, also where the shape differs between two versions: its badge says that */
+  color: ShapeColor | null;
 }
 
 export interface SceneLine extends Marked {
@@ -135,7 +137,7 @@ function bothScene(model: FlowModel, at: ReadonlyMap<string, FlowPoint>, directi
 
 /** `kept` has the corners of connectors, by their key, that stay as they are */
 export function flowScene(model: FlowModel, at: ReadonlyMap<string, FlowPoint>, direction: Direction, kept?: ReadonlyMap<string, FlowPoint[]>): FlowScene {
-  const shapes: SceneShape[] = model.shapes.map((s) => ({ name: s.name, kind: s.kind, service: s.service, ...marked(s), ...sizeOf(s), ...at.get(s.name)! }));
+  const shapes: SceneShape[] = model.shapes.map((s) => ({ name: s.name, kind: s.kind, service: s.service, color: s.color, ...marked(s), ...sizeOf(s), ...at.get(s.name)! }));
   // The larger one first: of two that lie on each other the smaller one is on top
   const areas: SceneArea[] = model.services.flatMap(({ name, description, area: given }) => {
     const own = shapes.filter((s) => s.service === name);

@@ -9,7 +9,7 @@ import { EditorView } from "@codemirror/view";
 import checkout from "../../examples/checkout.flow";
 import refund from "../../examples/refund.flow";
 import type { Diagnostic } from "../../src/diagnostics.ts";
-import { addShape, changesBetween, clearLayout, connect, freeServiceName, keepVersion, moveToService, nameFrom, place, reconnect, remove, removeService, renameService, renameShape, restore, setAsync, setConnectionLabel, setKind, setLabel, setOutcome } from "../../src/flow/edit.ts";
+import { addShape, changesBetween, clearLayout, connect, freeServiceName, keepVersion, moveToService, nameFrom, place, reconnect, remove, removeService, renameService, renameShape, restore, setAsync, setColor, setConnectionLabel, setKind, setLabel, setOutcome } from "../../src/flow/edit.ts";
 import { STEP, beside, layoutFlow, placeFlow } from "../../src/flow/geometry.ts";
 import { type CompileFlowResult, type Direction, type FlowLink, type FlowModel, type FlowNode, type FlowPoint, type FlowRect, type FlowVersion, type FlowView, NODE_KINDS, type NodeKind, compileFlow, diffFlowMarkdown, flowVersion, lintFlow } from "../../src/flow/index.ts";
 import { AS_IS, type FlowScene, flowScene, lineKeys, ownName, viewScene } from "../../src/flow/scene.ts";
@@ -316,6 +316,7 @@ function nodesOf(name: string): FlowNode[] {
 }
 const nodeOf = (name: string): FlowNode | undefined => nodesOf(name)[0];
 const positionOf = (name: string) => compiled.doc.layout?.positions.find((p) => p.name.text === ownName(name));
+const colorOf = (name: string) => compiled.doc.colors?.entries.find((e) => e.name.text === ownName(name));
 const areaOf = (service: string) => compiled.doc.layout?.areas.find((a) => a.name.text === ownName(service));
 /** What an area holds, as the board shows it */
 const shapesIn = (service: string): string[] => board.scene.shapes.filter((s) => s.service === service).map((s) => s.name);
@@ -560,6 +561,10 @@ const bar = new Bar(byId("ctx"), board, {
     if (line) apply(setOutcome(source(), indexOf(line), outcome, tracked()));
   },
   write: () => writeSelected(),
+  color(color) {
+    apply(setColor(source(), [...board.selection.shapes].map(ownName), color));
+    say(color ? `Color ${color}` : "No color");
+  },
   service(choice) {
     const names = [...board.selection.shapes];
     const name = choice === "" ? freeServiceName(compiled.doc) : choice;
@@ -641,6 +646,7 @@ function syncBar(): void {
     count: picked.length,
     kind: picked.length === 1 ? picked[0].kind : null,
     service: services.size === 1 ? picked[0].service : undefined,
+    color: picked.every((s) => s.color === picked[0].color) ? picked[0].color : undefined,
     services: compiled.model?.services ?? [],
     note: plain((note || details || "").replace(/^./, (c) => c.toUpperCase())) || null,
     back: backOf(picked.map((s) => s.change?.kind ?? null)),
@@ -652,7 +658,7 @@ const backOf = (changes: readonly FlowScene["shapes"][number]["change"][]): Back
 /** The lines that write what is selected */
 function selectedLines(selection: Selection): number[] {
   const both = view() === "changes";
-  const lines = [...selection.shapes].flatMap((n) => [...(both ? nodesOf(n) : [nodeOf(n)]).map((node) => node?.span.line ?? 0), positionOf(n)?.span.line ?? 0]);
+  const lines = [...selection.shapes].flatMap((n) => [...(both ? nodesOf(n) : [nodeOf(n)]).map((node) => node?.span.line ?? 0), colorOf(n)?.span.line ?? 0, positionOf(n)?.span.line ?? 0]);
   const link = selection.line ? linkOf(selection.line) : undefined;
   if (selection.service) {
     const { service } = selection;
@@ -759,10 +765,10 @@ const editor = createEditor(byId("editor"), file.source, onText, (line, col) => 
 /** Point at what the cursor is on */
 function cue(line: number | null): void {
   const node = compiled.doc.nodes.find((n) => n.span.line === line);
-  const position = compiled.doc.layout?.positions.find((p) => p.span.line === line);
+  const look = [...(compiled.doc.colors?.entries ?? []), ...(compiled.doc.layout?.positions ?? [])].find((e) => e.span.line === line);
   const connection = compiled.doc.connections.findIndex((c) => c.span.line === line);
   const service = [...compiled.doc.services, ...(compiled.doc.layout?.areas ?? [])].find((s) => s.span.line === line);
-  const name = node?.name.text ?? position?.name.text;
+  const name = node?.name.text ?? look?.name.text;
   const names = name === undefined ? [] : view() !== "both" ? [name] : [...(isIn(node?.mark ?? null, "as-is") ? [name + AS_IS] : []), ...(isIn(node?.mark ?? null, "to-be") ? [name] : [])];
   board.cue(new Set(names), links().find(({ link }) => link.index === connection || link.change?.was?.index === connection)?.key ?? null, new Set(service ? [service.name.text, service.name.text + AS_IS] : []));
 }
@@ -944,7 +950,10 @@ document.addEventListener("keydown", (e) => {
     if (!folded()) editor.view.focus();
     return;
   }
-  if (e.isComposing || target.closest("input, textarea, select, .cm-editor, .menu")) return;
+  if (e.isComposing || target.closest("input, textarea, select, .cm-editor") || bar.key(e)) return;
+  // The colors stay open after a choice, and Undo takes it back from there
+  const undoes = command && /^[yz]$/i.test(e.key) && target.closest(".is-colors");
+  if (target.closest(".menu") && !undoes) return;
   if (e.key === "Escape") {
     if (board.cancel()) return;
     if (tool) return setTool(null, false);

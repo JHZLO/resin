@@ -52,6 +52,13 @@ describe("checkFlow", () => {
     expect(run("step a\nlayout {\n  a 1,2\n  a 3,4\n}")).toEqual([["error 4:3+1", "duplicate position for `a`", "the first one is on line 3"]]);
   });
 
+  it("rejects a second color for one shape, and warns of a color for none", () => {
+    expect(run("step a\ncolors {\n  a red\n  a blue\n  b red\n}")).toEqual([
+      ["error 4:3+1", "duplicate color for `a`", "the first one is on line 3"],
+      ["warning 5:3+1", "no shape is called `b`", "remove the line, or name a shape of this document"],
+    ]);
+  });
+
   it("rejects a second size for one area, and one without a width or a height", () => {
     const layout = (...lines: string[]) => run(`service s {\n}\nlayout {\n  ${lines.join("\n  ")}\n}`);
     expect(layout("service s 0,0 10,10", "service s 0,0 20,20")).toEqual([["error 5:11+1", "duplicate size for `s`", "the first one is on line 4"]]);
@@ -122,11 +129,11 @@ describe("compileFlow", () => {
   });
 
   it("resolves what shapes and arrows say, their service and their place", () => {
-    const { model } = compileFlow('service s "Does it" {\n  step a "Do it"\n  step b ""\n}\na ~> b fail ""\nlayout {\n  service s -60,-90 360,240\n  b -12,24\n}');
+    const { model } = compileFlow('service s "Does it" {\n  step a "Do it"\n  step b ""\n}\na ~> b fail ""\ncolors {\n  b teal\n}\nlayout {\n  service s -60,-90 360,240\n  b -12,24\n}');
     expect(model).toEqual({
       shapes: [
-        { name: "a", kind: "step", label: "Do it", service: "s", at: null },
-        { name: "b", kind: "step", label: "b", service: "s", at: { x: -12, y: 24 } },
+        { name: "a", kind: "step", label: "Do it", service: "s", at: null, color: null },
+        { name: "b", kind: "step", label: "b", service: "s", at: { x: -12, y: 24 }, color: "teal" },
       ],
       connections: [{ from: "a", to: "b", async: true, outcome: "fail", label: null, index: 0 }],
       services: [{ name: "s", description: "Does it", area: { x: -60, y: -90, w: 360, h: 240 } }],

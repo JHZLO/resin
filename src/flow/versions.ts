@@ -1,4 +1,4 @@
-// The two versions a document can hold (docs/SPEC-FLOW.md §4.5), each as a document of its own.
+// The two versions a document can hold (docs/SPEC-FLOW.md §4.6), each as a document of its own.
 
 import { FLOW_VERSIONS, type FlowDocument, type FlowMark, type FlowVersion } from "./ast.ts";
 

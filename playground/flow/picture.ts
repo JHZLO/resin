@@ -27,7 +27,7 @@ export async function picture({ source, direction, view }: Drawn): Promise<Pictu
     drawing: { bounds: scene.bounds, marks: [
       ...scene.areas.map((a) => `<rect class="sk-area" x="${a.x}" y="${a.y}" width="${a.w}" height="${a.h}" rx="16"/>`),
       ...scene.lines.map((l) => `<path class="sk-line${is(l.hue)}" d="${linePath(l.points)}"/>`),
-      ...scene.shapes.map((s) => `<path class="sk-shape${is(s.kind, s.change)}" transform="translate(${s.x} ${s.y})" d="${outline(s.kind, s.w, s.h)}"/>`),
+      ...scene.shapes.map((s) => `<path class="sk-shape${is(s.kind, s.change)}" transform="translate(${s.x} ${s.y})" d="${outline(s.kind, s.w, s.h)}"${s.color ? ` style="stroke:var(--shape-${s.color})"` : ""}/>`),
     ].join("") },
     said: shapes === 0 ? "empty" : shapes === 1 ? "1 shape" : `${shapes} shapes`,
   };

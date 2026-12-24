@@ -19,6 +19,11 @@ export type Outcome = "pass" | "fail";
 
 export const OUTCOMES: readonly Outcome[] = ["pass", "fail"];
 
+/** What the edge of a shape may be drawn in */
+export type ShapeColor = "red" | "orange" | "yellow" | "green" | "teal" | "blue" | "purple" | "pink";
+
+export const SHAPE_COLORS: readonly ShapeColor[] = ["red", "orange", "yellow", "green", "teal", "blue", "purple", "pink"];
+
 /** `-` or `+` in front of a statement: the one version it is in */
 export interface FlowMark {
   version: FlowVersion;
@@ -38,6 +43,8 @@ export interface FlowDocument {
   connections: FlowConnection[];
   /** In document order */
   services: FlowService[];
+  /** The colors given by hand, or null */
+  colors: FlowColors | null;
   /** The positions set by hand, or null when the shapes are laid out for you */
   layout: FlowLayout | null;
 }
@@ -81,6 +88,24 @@ export interface FlowService {
   span: Span;
   /** The closing brace */
   close: Span;
+}
+
+export interface FlowColors {
+  entries: FlowColor[];
+  /** The `colors` keyword */
+  span: Span;
+  /** The closing brace */
+  close: Span;
+}
+
+/** `charge blue`: the color of a shape's edge */
+export interface FlowColor {
+  name: Ident;
+  color: ShapeColor;
+  /** The color */
+  at: Span;
+  /** The whole entry */
+  span: Span;
 }
 
 export interface FlowLayout {

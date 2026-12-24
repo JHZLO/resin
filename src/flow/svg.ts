@@ -4,7 +4,7 @@
 
 import type { ChangeKind } from "../diff.ts";
 import { CARD_RADIUS, type ElkLike, GRID_STEP, type Ink, SANS, STANDALONE_STYLE, type SvgLook, areaInk, diffInk, esc, fill, inkOf, stageOf, stageSvg, stroke } from "../svg.ts";
-import type { NodeKind } from "./ast.ts";
+import type { NodeKind, ShapeColor } from "./ast.ts";
 import { type Direction, FONT, LABEL_GAP, LABEL_HALF, LABEL_PAD, LINE, labelWidth, layoutFlow } from "./geometry.ts";
 import type { FlowModel, FlowPoint } from "./model.ts";
 import { type FlowScene, type FlowView, HEAD, type Hue, type SceneArea, type SceneLine, type SceneShape, ownName, viewScene } from "./scene.ts";
@@ -33,6 +33,8 @@ export interface FlowInk {
   board: Ink | null;
   /** What differs between two versions and what an answer means, and the sign in a badge */
   hues: Record<Hue, Ink>;
+  /** The edges with a color of their own */
+  colors: Record<ShapeColor, string>;
   onChange: Ink;
 }
 
@@ -75,10 +77,11 @@ function badge(s: Pick<SceneShape, "kind" | "w" | "h">, change: ChangeKind, ink:
 }
 
 /** What is inside a shape's group: its outline and what it says, around its own middle */
-export function shapeMarkup(s: Pick<SceneShape, "kind" | "w" | "h" | "lines" | "was" | "change" | "gone">, ink: FlowInk): string {
+export function shapeMarkup(s: Pick<SceneShape, "kind" | "w" | "h" | "lines" | "was" | "change" | "gone" | "color">, ink: FlowInk): string {
   const d = outline(s.kind, s.w, s.h);
   const solid = s.kind === "start";
-  const rim = s.change ? `${stroke(ink.hues[s.change])} stroke-width="1.8"` : solid ? "" : s.kind === "end" ? `${stroke(ink.text)} stroke-width="1.8"` : `${stroke(ink.rim)} stroke-width="1.2"`;
+  const hue: Ink | null = s.color ? [ink.colors[s.color], 1] : s.change && ink.hues[s.change];
+  const rim = hue ? `${stroke(hue)} stroke-width="1.8"` : solid ? "" : s.kind === "end" ? `${stroke(ink.text)} stroke-width="1.8"` : `${stroke(ink.rim)} stroke-width="1.2"`;
   const lid = s.kind === "store" ? `<path d="M${-s.w / 2} ${f(-s.h / 2 + LID)}A${s.w / 2} ${LID} 0 0 0 ${s.w / 2} ${f(-s.h / 2 + LID)}" fill="none" ${rim}/>` : "";
   // The text of a store stands in the middle of its side, under the lid
   const top = (s.kind === "store" ? LID : 0) - ((s.was.length + s.lines.length - 1) * LINE) / 2 + FONT * 0.35;
@@ -241,6 +244,14 @@ export function sceneSvg(scene: FlowScene, options: Omit<FlowSvgOptions, "direct
   return { svg, width, height, scene };
 }
 
+/** The colors of an edge, each 3 to 1 or more against what is around it. graphite, whose page may be light
+ *  or dark, takes tones between the two */
+const EDGES: Record<"light" | "dark" | "ink", Record<ShapeColor, string>> = {
+  light: { red: "#D92D20", orange: "#D9580A", yellow: "#B07D00", green: "#1A7F37", teal: "#0E7C86", blue: "#2563EB", purple: "#7C3AED", pink: "#C9317F" },
+  dark: { red: "#F97066", orange: "#FB923C", yellow: "#FACC15", green: "#3FB950", teal: "#2DD4BF", blue: "#60A5FA", purple: "#A78BFA", pink: "#F472B6" },
+  ink: { red: "#E5484D", orange: "#D9660A", yellow: "#A88200", green: "#2A9D4A", teal: "#0F968C", blue: "#3B82F6", purple: "#8E63EF", pink: "#D9468F" },
+};
+
 /** The paint of a look. graphite does not know its background, so its solid shape is a stronger wash */
 function flowInk(look: SvgLook): FlowInk {
   const stage = stageOf(look);
@@ -248,6 +259,7 @@ function flowInk(look: SvgLook): FlowInk {
   const area = areaInk(look);
   const { added, removed, changed } = diffInk(look);
   const hues: FlowInk["hues"] = { added: [added, 1], removed: [removed, 1], changed: [changed, 1], pass: [added, 1], fail: [removed, 1] };
-  if (stage) return { text, muted, line, hues, onChange: [stage.base, 1], ...area, panel: [stage.panel, 1], rim: stage.rim, solid: text, onSolid: [stage.base, 1], board: [stage.base, 1] };
-  return { text, muted, line, hues, onChange: ["#FFFFFF", 1], ...area, panel: [text[0], 0.03], rim: [text[0], 0.32], solid: [text[0], 0.16], onSolid: text, board: null };
+  const colors = EDGES[stage ? (stage.dark ? "dark" : "light") : "ink"];
+  if (stage) return { text, muted, line, hues, colors, onChange: [stage.base, 1], ...area, panel: [stage.panel, 1], rim: stage.rim, solid: text, onSolid: [stage.base, 1], board: [stage.base, 1] };
+  return { text, muted, line, hues, colors, onChange: ["#FFFFFF", 1], ...area, panel: [text[0], 0.03], rim: [text[0], 0.32], solid: [text[0], 0.16], onSolid: text, board: null };
 }

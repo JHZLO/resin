@@ -3,7 +3,7 @@ import { join } from "node:path";
 import ELK from "elkjs";
 import { describe, expect, it } from "vitest";
 import { LABEL_HALF, LABEL_PAD, labelWidth } from "./geometry.ts";
-import { type FlowSvgOptions, compileFlow, toFlowSvg } from "./index.ts";
+import { type FlowSvgOptions, NODE_KINDS, SHAPE_COLORS, compileFlow, toFlowSvg } from "./index.ts";
 import { HEAD } from "./scene.ts";
 import { strokes } from "./svg.ts";
 
@@ -104,6 +104,39 @@ describe("toFlowSvg", () => {
         const again = await toFlowSvg(compileFlow(CHECKOUT).model!, new ELK(), { look, direction });
         expect((await draw(CHECKOUT, { look, direction })).svg).toBe(again.svg);
       }
+  });
+});
+
+describe("the color of a shape", () => {
+  /** What the edges of a shape are drawn in: a store has two, its outline and its lid */
+  const edges = (svg: string, name: string) => [...svg.split("\n").find((l) => l.includes(`data-name="${name}"`))!.matchAll(/ stroke="([^"]+)"/g)].map((m) => m[1]);
+  const KINDS = `${NODE_KINDS.map((kind) => `${kind} ${kind}1`).join("\n")}\nstep plain\ncolors {\n${NODE_KINDS.map((kind) => `  ${kind}1 teal`).join("\n")}\n}\n`;
+
+  it("is on the edge of every kind of shape, in the tone of the look", async () => {
+    for (const [look, teal] of [["graphite", "#0F968C"], ["light", "#0E7C86"], ["dark", "#2DD4BF"]] as const) {
+      const { svg } = await draw(KINDS, { look });
+      for (const kind of NODE_KINDS) expect(edges(svg, `${kind}1`), `${look} ${kind}`).toEqual(kind === "store" ? [teal, teal] : [teal]);
+      expect(edges(svg, "plain")).not.toContain(teal);
+    }
+  });
+
+  it("can be told from what is around it", async () => {
+    const light = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+    const contrast = (a: string, b: string) => (Math.max(light(a), light(b)) + 0.05) / (Math.min(light(a), light(b)) + 0.05);
+    for (const [look, ...grounds] of [["graphite", "#FFFFFF", "#191919"], ["light", "#FFFFFF", "#F2F2F7"], ["dark", "#191919", "#242426"]] as const)
+      for (const color of SHAPE_COLORS) {
+        const [edge] = edges((await draw(`step a\ncolors {\n  a ${color}\n}`, { look })).svg, "a");
+        for (const ground of grounds) expect(contrast(edge, ground), `${look} ${color} ${edge} on ${ground}`).toBeGreaterThanOrEqual(3);
+      }
+  });
+
+  it("stays on a shape that differs, whose badge says how", async () => {
+    const { svg } = await draw("+ step new\n- step old\nstep a\ncolors {\n  new purple\n}", { look: "light" });
+    expect(edges(svg, "new")[0]).toBe("#7C3AED");
+    expect(edges(svg, "old")[0]).toBe("#B42318");
+    expect(svg.split("\n").find((l) => l.includes('data-name="new"'))).toContain("#1A7F37");
+    const both = (await draw("- step a\n+ choice a\ncolors {\n  a pink\n}", { look: "light", view: "both" })).svg;
+    expect(count(both, "#C9317F")).toBe(2);
   });
 });
 
@@ -236,6 +269,10 @@ describe("golden svg", () => {
   it("desk.flow", async () => {
     const { svg } = await draw(DESK, { standalone: true });
     await expect(svg + "\n").toMatchFileSnapshot(join(EXAMPLES, "desk.svg"));
+  });
+  it("claim.flow", async () => {
+    const { svg } = await draw(readFileSync(join(EXAMPLES, "claim.flow"), "utf8"), { standalone: true });
+    await expect(svg + "\n").toMatchFileSnapshot(join(EXAMPLES, "claim.svg"));
   });
   it("refund.flow, both next to each other", async () => {
     const { svg } = await draw(REFUND, { view: "both", standalone: true });

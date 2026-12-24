@@ -120,6 +120,17 @@
 :root { --rz-fk: #2F6FC9; --rz-uk: #23885A; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --rz-fk: #7FB0F5; --rz-uk: #5CC98A; } }
 :root[data-theme="dark"] { --rz-fk: #7FB0F5; --rz-uk: #5CC98A; }
+/* the edges of shapes with a color of their own, on the board, in its menu and on the cards */
+:root {
+  --shape-red: light-dark(#D92D20, #F97066);
+  --shape-orange: light-dark(#D9580A, #FB923C);
+  --shape-yellow: light-dark(#B07D00, #FACC15);
+  --shape-green: light-dark(#1A7F37, #3FB950);
+  --shape-teal: light-dark(#0E7C86, #2DD4BF);
+  --shape-blue: light-dark(#2563EB, #60A5FA);
+  --shape-purple: light-dark(#7C3AED, #A78BFA);
+  --shape-pink: light-dark(#C9317F, #F472B6);
+}
 /* the floating chrome, and the editor's code colors */
 :root { --chrome: 0 1px 2px rgba(24, 28, 33, 0.05), 0 8px 24px rgba(24, 28, 33, 0.1); --g-glass: var(--panel); --g-hair: rgba(0,0,0,.07); --g-hair2: rgba(0,0,0,.12); --g-text: #18191b; --g-t2: #5d6167; --g-t3: #9a9ea4; --g-amber: #f2b33d; --g-ok: #46c37b; --g-warn: #e5a23a;
   --g-spring: linear(0,.009,.035 2.1%,.141 4.4%,.723 12.9%,.938 16.7%,1.017,1.077,1.121 24.4%,1.13,1.127 28.5%,1.093 33.3%,1.004 43.1%,.983 47.5%,.985 55.6%,1 66.7%,1.003 75%,1);

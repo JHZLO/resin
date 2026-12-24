@@ -28,6 +28,7 @@ const INK: FlowInk = {
   edge: ["var(--fl-rim)", 1],
   board: ["var(--fl-stage)", 1],
   hues: { added: ["var(--fl-added)", 1], removed: ["var(--fl-removed)", 1], changed: ["var(--fl-changed)", 1], pass: ["var(--fl-added)", 1], fail: ["var(--fl-removed)", 1] },
+  colors: { red: "var(--shape-red)", orange: "var(--shape-orange)", yellow: "var(--shape-yellow)", green: "var(--shape-green)", teal: "var(--shape-teal)", blue: "var(--shape-blue)", purple: "var(--shape-purple)", pink: "var(--shape-pink)" },
   onChange: ["var(--fl-stage)", 1],
 };
 
@@ -409,7 +410,7 @@ export class Board {
     } else [v.dx, v.dy] = [v.shape.x + v.dx - shape.x, v.shape.y + v.dy - shape.y];
     v.shape = shape;
     v.g.dataset.name = shape.name;
-    const drawn = JSON.stringify([shape.kind, shape.lines, shape.was, shape.change, shape.gone]);
+    const drawn = JSON.stringify([shape.kind, shape.lines, shape.was, shape.change, shape.gone, shape.color]);
     if (v.drawn !== drawn) {
       // The badge lands only when the shape gets another one
       v.g.classList.toggle("is-marked", animate && (v.g.dataset.change ?? null) !== shape.change);
@@ -418,6 +419,8 @@ export class Board {
       v.g.classList.toggle("is-solid", shape.kind === "start");
       if (shape.change) v.g.dataset.change = shape.change;
       else delete v.g.dataset.change;
+      if (shape.color) v.g.dataset.color = shape.color;
+      else delete v.g.dataset.color;
       delete v.g.dataset.size;
     }
   }

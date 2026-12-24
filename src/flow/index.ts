@@ -17,7 +17,7 @@ export type { FlowScene, FlowView, Hue, SceneArea, SceneLine, SceneShape } from 
 export type { FlowSvgOptions, FlowSvgResult } from "./svg.ts";
 export type { FlowLintRule } from "./checker.ts";
 export { formatDiagnostic, hasErrors } from "../diagnostics.ts";
-export { FLOW_VERSIONS, NODE_KINDS, OUTCOMES } from "./ast.ts";
+export { FLOW_VERSIONS, NODE_KINDS, OUTCOMES, SHAPE_COLORS } from "./ast.ts";
 export { FLOW_LINT_RULES, checkFlow, lintFlow } from "./checker.ts";
 export { diffFlow, diffFlowMarkdown, flowVersion } from "./diff.ts";
 export { lowerFlow } from "./model.ts";
