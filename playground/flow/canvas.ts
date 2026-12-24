@@ -47,6 +47,9 @@ export interface Selection {
 }
 const NOTHING: Selection = { shapes: new Set(), line: null };
 
+/** What the hand can have to put on the board */
+export type Tool = NodeKind | "service";
+
 /** Something on the board that says something */
 export type Part = { shape: string } | { line: string } | { service: string };
 
@@ -71,6 +74,8 @@ export interface BoardEvents {
   next(from: string, side: Side): void;
   reconnect(key: string, end: "from" | "to", name: string): void;
   place(kind: NodeKind, at: FlowPoint, service: string | null): void;
+  /** The tool for a service has made an area; `names` are the shapes outside every service that it covers */
+  enclose(area: FlowRect, names: string[]): void;
   rename(target: Part): void;
   /** Something moved on the screen: whatever floats over the board follows */
   frame(animate: boolean): void;
@@ -144,7 +149,7 @@ type Gesture =
   | { kind: "size"; service: string; /** The edges that move, by their place in `Edges` */ sides: number[]; start: Edges; from: FlowPoint; last: Edges; begun: boolean; joins: string[] }
   | { kind: "wire"; from: string; to: string | null; at: FlowPoint; ghost: boolean; /** Let go, a new shape comes here */ open: boolean; key?: string; end?: "from" | "to"; other?: string }
   | { kind: "marquee"; from: FlowPoint; kept: ReadonlySet<string> }
-  | { kind: "place" };
+  | { kind: "place"; from: FlowPoint };
 
 const SVG = "http://www.w3.org/2000/svg";
 const make = <K extends keyof SVGElementTagNameMap>(tag: K, cls: string, parent: Element): SVGElementTagNameMap[K] => {
@@ -167,6 +172,8 @@ export const GHOST: Record<NodeKind, { w: number; h: number }> = {
   store: { w: 96, h: 64 },
   end: { w: 96, h: 40 },
 };
+/** The size of the area that one press with the tool for a service makes */
+export const PLOT = { w: 288, h: 168 };
 /** How far outside a shape its dots are, and how close the pointer wakes them, in screen pixels */
 const DOT_OUT = 18;
 const DOT_NEAR = 40;
@@ -224,7 +231,7 @@ export class Board {
   private readonly band: SVGRectElement;
   private readonly ghost: SVGPathElement;
   /** The tool in hand */
-  private tool: NodeKind | null = null;
+  private tool: Tool | null = null;
   private pointer: { x: number; y: number; inside: boolean } = { x: 0, y: 0, inside: false };
   /** What the pointer is on */
   private under: Element | null = null;
@@ -732,13 +739,22 @@ export class Board {
 
     const placing = this.tool !== null && this.pointer.inside && !this.locked && g?.kind !== "wire";
     this.ghost.classList.toggle("is-on", placing);
-    if (placing) {
+    // Not after it: the ghost fades out as what it was
+    if (placing) this.ghost.classList.toggle("is-area", this.tool === "service");
+    if (this.tool === "service") {
+      const area = this.plot(g?.kind === "place" ? g.from : null);
+      const [l, t, r, b] = area.map(r1);
+      this.ghost.setAttribute("d", `M${l + 12} ${t}H${r - 12}a12 12 0 0 1 12 12V${b - 12}a12 12 0 0 1 -12 12H${l + 12}a12 12 0 0 1 -12 -12V${t + 12}a12 12 0 0 1 12 -12Z`);
+      this.ghost.removeAttribute("transform");
+      const covers = placing ? this.covered(area.map(snapEdge) as Edges) : [];
+      for (const v of this.shapes.values()) v.g.classList.toggle("is-target", covers.includes(v.shape));
+    } else if (placing) {
       const { w, h } = GHOST[this.tool!];
       const p = this.at();
       this.ghost.setAttribute("d", outline(this.tool!, w, h));
       this.ghost.setAttribute("transform", `translate(${r1(p.x)} ${r1(p.y)})`);
     }
-    const into = placing ? this.areaAt(this.at()) : g?.kind === "move" ? g.into : g?.kind === "wire" && g.open ? this.serviceAt(g.at, g.from) : null;
+    const into = placing ? (this.tool === "service" ? null : this.areaAt(this.at())) : g?.kind === "move" ? g.into : g?.kind === "wire" && g.open ? this.serviceAt(g.at, g.from) : null;
     for (const [name, a] of this.areas) a.g.classList.toggle("is-target", name === into);
     return busy;
   }
@@ -819,6 +835,17 @@ export class Board {
     return [...this.scene.areas].reverse().find((a) => a.name !== except && isIn(edgesOf(a), p))?.name ?? null;
   }
 
+  /** The shapes outside every service that an area covers */
+  private covered(area: Edges): SceneShape[] {
+    return this.scene.shapes.filter((s) => s.service === null && !s.gone && isIn(area, s));
+  }
+  /** What the tool for a service makes: an area from where the press was to the pointer, or one of the usual size around it */
+  private plot(from: FlowPoint | null): Edges {
+    const { x, y } = this.at();
+    const [l, t, r, b] = from ? [Math.min(from.x, x), Math.min(from.y, y), Math.max(from.x, x), Math.max(from.y, y)] : [x - PLOT.w / 2, y - PLOT.h / 2, x + PLOT.w / 2, y + PLOT.h / 2];
+    return [l, t, Math.max(r, l + EMPTY[0]), Math.max(b, t + EMPTY[1])];
+  }
+
   /** The service a new shape at `p` belongs to when it follows another one: the one it is on, or that
    *  of the shape before it as long as it stays close */
   serviceAt(p: FlowPoint, from: string): string | null {
@@ -887,10 +914,26 @@ export class Board {
   /** Bring a shape into view when it is not, moving no farther than needed */
   reveal(name: string, animate = true): void {
     const s = this.scene.shapes.find((shape) => shape.name === name);
-    if (!s) return;
-    const { viewport, inset, scale, x, y } = this.view;
-    const [l, t] = [(s.x - s.w / 2) * scale + x, (s.y - s.h / 2) * scale + y];
-    const [r, b] = [l + s.w * scale, t + s.h * scale];
+    if (s) this.bring([s.x - s.w / 2, s.y - s.h / 2, s.x + s.w / 2, s.y + s.h / 2], animate);
+  }
+  revealArea(service: string): void {
+    const a = this.scene.areas.find((area) => area.name === service);
+    if (a) this.bring(edgesOf(a), false);
+  }
+  /** Bring the corner of an area with its name into view, only when it is out of sight:
+   *  the board stays still under an area that has just been drawn */
+  revealName(service: string): void {
+    const a = this.scene.areas.find((area) => area.name === service);
+    if (!a) return;
+    const { viewport } = this.view;
+    const { left, top } = viewport.getBoundingClientRect();
+    const [l, t, r, b] = this.onScreen([a.x, a.y, a.x + EMPTY[0] - 16, a.y + 23]);
+    if ([[l, t], [r, b]].every(([x, y]) => viewport.contains(document.elementFromPoint(left + x, top + y)))) return;
+    this.bring([a.x, a.y, a.x + EMPTY[0], a.y + EMPTY[1]], true);
+  }
+  private bring(edges: Edges, animate: boolean): void {
+    const { viewport, inset } = this.view;
+    const [l, t, r, b] = this.onScreen(edges);
     // A shape that sticks out comes in with some room around it; one that touches the edge may stay
     const pad = 28;
     const over = (lo: number, hi: number, min: number, max: number) => (lo < min - 1 ? min + pad - lo : hi > max + 1 ? max - pad - hi : 0);
@@ -948,9 +991,10 @@ export class Board {
     is(this.areas, target && "service" in target ? target.service : null);
   }
 
-  setTool(kind: NodeKind | null): void {
-    this.tool = kind;
-    this.view.viewport.classList.toggle("is-placing", kind !== null);
+  setTool(tool: Tool | null): void {
+    this.tool = tool;
+    for (const v of this.shapes.values()) v.g.classList.remove("is-target");
+    this.view.viewport.classList.toggle("is-placing", tool !== null);
     this.wake();
   }
 
@@ -965,7 +1009,7 @@ export class Board {
 
   private tap(target: Element): void {
     const p = this.at();
-    if (this.tool && !this.locked) return this.on.place(this.tool, { x: snap(p.x), y: snap(p.y) }, this.areaAt(p));
+    if (this.tool && !this.locked) return this.tool === "service" ? this.enclose(null) : this.on.place(this.tool, { x: snap(p.x), y: snap(p.y) }, this.areaAt(p));
     const dot = target.closest<SVGGElement>(".fl-dot");
     if (dot && !this.locked) return this.on.next(this.dotLayer.dataset.name!, Number(dot.dataset.side) as Side);
     if (target.closest(".fl-size")) return;
@@ -997,7 +1041,7 @@ export class Board {
   private grab(target: Element): boolean {
     const from = this.toBoard(this.press);
     if (this.locked) return false;
-    if (this.tool) return this.begin({ kind: "place" });
+    if (this.tool) return this.begin({ kind: "place", from });
     const dot = target.closest<SVGGElement>(".fl-dot");
     if (dot) {
       this.wire.route = [];
@@ -1143,7 +1187,7 @@ export class Board {
     const [l, t, r, b] = next;
     this.on.move(new Map(), new Map([[g.service, { x: l, y: t, w: r - l, h: b - t }]]), first);
     // What it now covers and did not before comes into the service
-    g.joins = this.scene.shapes.filter((s) => s.service === null && !s.gone && isIn(next, s) && !isIn(g.start, s)).map((s) => s.name);
+    g.joins = this.covered(next).filter((s) => !isIn(g.start, s)).map((s) => s.name);
     for (const [name, s] of this.shapes) s.g.classList.toggle("is-target", g.joins.includes(name));
   }
 
@@ -1233,19 +1277,23 @@ export class Board {
         this.sow({ at: g.at, points });
         this.on.extend(g.from, { x: snap(g.at.x), y: snap(g.at.y) });
       } else this.putBack(g.key, now);
-    } else if (g?.kind === "place" && this.tool) {
-      const p = this.at();
-      this.placeTool(p);
-    }
+    } else if (g?.kind === "place") this.placeTool(this.at(), g.from);
     this.on.frame(false);
     this.wake();
   }
 
-  /** Put the tool in hand down at a place on the board */
-  placeTool(p: FlowPoint): void {
+  /** Put the tool in hand down at a place on the board, or draw with it from another one to there */
+  placeTool(p: FlowPoint, from: FlowPoint | null = null): void {
     if (!this.tool) return;
+    if (this.tool === "service") return this.enclose(from);
     this.sow({ at: p, points: null });
     this.on.place(this.tool, { x: snap(p.x), y: snap(p.y) }, this.areaAt(p));
+  }
+
+  private enclose(from: FlowPoint | null): void {
+    const area = this.plot(from).map(snapEdge) as Edges;
+    const [l, t, r, b] = area;
+    this.on.enclose({ x: l, y: t, w: r - l, h: b - t }, this.covered(area).map((s) => s.name));
   }
 
   /** Keep what the hand drew until the scene with it comes, a moment later when it is laid out anew */

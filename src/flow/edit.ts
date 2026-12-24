@@ -543,7 +543,7 @@ export function moveToService(source: string, names: Iterable<string>, service: 
 }
 
 /** An empty service above the connections */
-function addService(source: string, name: string): string {
+export function addService(source: string, name: string): string {
   const { doc } = parseFlow(source);
   const text = new Text(source);
   const block = [`service ${written(name)} {`, "}"];

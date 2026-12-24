@@ -9,8 +9,8 @@ import { EditorView } from "@codemirror/view";
 import checkout from "../../examples/checkout.flow";
 import refund from "../../examples/refund.flow";
 import type { Diagnostic } from "../../src/diagnostics.ts";
-import { addShape, changesBetween, clearLayout, connect, freeServiceName, keepVersion, moveToService, nameFrom, place, reconnect, remove, removeService, renameService, renameShape, restore, setAsync, setColor, setConnectionLabel, setKind, setLabel, setOutcome } from "../../src/flow/edit.ts";
-import { STEP, beside, layoutFlow, placeFlow } from "../../src/flow/geometry.ts";
+import { addService, addShape, changesBetween, clearLayout, connect, freeServiceName, keepVersion, moveToService, nameFrom, place, reconnect, remove, removeService, renameService, renameShape, restore, setAsync, setColor, setConnectionLabel, setKind, setLabel, setOutcome } from "../../src/flow/edit.ts";
+import { STEP, beside, layoutFlow, placeFlow, snapEdge } from "../../src/flow/geometry.ts";
 import { type CompileFlowResult, type Direction, type FlowLink, type FlowModel, type FlowNode, type FlowPoint, type FlowRect, type FlowVersion, type FlowView, NODE_KINDS, type NodeKind, compileFlow, diffFlowMarkdown, flowVersion, lintFlow } from "../../src/flow/index.ts";
 import { AS_IS, type FlowScene, flowScene, lineKeys, ownName, viewScene } from "../../src/flow/scene.ts";
 import { sceneSvg } from "../../src/flow/svg.ts";
@@ -27,9 +27,9 @@ import { pack, unpack } from "../share.ts";
 import { showStars } from "../stars.ts";
 import { isDark, themeButton } from "../theme.ts";
 import { type Back, Bar, KIND_NAMES, walk } from "./bar.ts";
-import { Board, type Part, type Selection, type ShowOptions, type Side } from "./canvas.ts";
+import { Board, PLOT, type Part, type Selection, type ShowOptions, type Side, type Tool } from "./canvas.ts";
 import { type FlowFile, FlowFiles, viewOf } from "./documents.ts";
-import { KIND_ICONS } from "./icons.ts";
+import { ICONS, KIND_ICONS } from "./icons.ts";
 import { FLOW, type Marks, mark } from "./language.ts";
 import { type Drawn, key, picture } from "./picture.ts";
 import { Pill } from "./pill.ts";
@@ -393,6 +393,7 @@ const board = new Board(byId("viewport"), byId("content"), {
     apply(placed(added.source, [[added.name, spot]]), { then: () => writeNew(added.name) });
     say(`${KIND_NAMES[kind]} added`);
   },
+  enclose: (area, names) => enclose(area, names),
   rename: (part) => write(part),
   frame: (animate) => {
     bar.place(animate);
@@ -487,6 +488,7 @@ function write(part: Part, fresh = false): void {
   } else {
     const a = board.scene.areas.find((area) => area.name === part.service);
     if (!a) return;
+    board.revealName(a.name);
     writer.start({ at: { x: a.x + 16, y: a.y + 23 }, width: Math.max(120, a.w - 32), text: a.name, hint: "Service", label: "Name of the service", look: "service", align: "left" });
   }
   board.hideText(part);
@@ -817,20 +819,21 @@ byId("direction").addEventListener("click", () => tidy(file.direction === "down"
 
 // ---- the tools ----
 
-let tool: NodeKind | null = null;
+const TOOLS: readonly Tool[] = [...NODE_KINDS, "service"];
+let tool: Tool | null = null;
 const tools = byId("tools");
 const toolPill = new Pill(tools);
-const toolButton = (kind: NodeKind | null) => tools.querySelector<HTMLElement>(kind ? `[data-tool="${kind}"]` : '[data-tool=""]')!;
-for (const [i, kind] of NODE_KINDS.entries()) {
+const toolButton = (kind: Tool | null) => tools.querySelector<HTMLElement>(kind ? `[data-tool="${kind}"]` : '[data-tool=""]')!;
+for (const [i, kind] of TOOLS.entries()) {
   const b = document.createElement("button");
   b.type = "button";
   b.dataset.tool = kind;
-  b.title = `${KIND_NAMES[kind]}: click, then place it, or drag it onto the board (${i + 1})`;
-  b.innerHTML = `${KIND_ICONS[kind]}<span>${KIND_NAMES[kind]}</span>`;
+  b.title = kind === "service" ? `Service: click, then draw its area, or drag it onto the board (${i + 1})` : `${KIND_NAMES[kind]}: click, then place it, or drag it onto the board (${i + 1})`;
+  b.innerHTML = kind === "service" ? `${ICONS.service}<span>Service</span>` : `${KIND_ICONS[kind]}<span>${KIND_NAMES[kind]}</span>`;
   tools.append(b);
 }
 
-function setTool(kind: NodeKind | null, animate = true): void {
+function setTool(kind: Tool | null, animate = true): void {
   if (kind && board.locked) return;
   tool = kind;
   board.setTool(kind);
@@ -844,7 +847,7 @@ function setTool(kind: NodeKind | null, animate = true): void {
 tools.addEventListener("pointerdown", (e) => {
   const b = (e.target as Element).closest<HTMLElement>("[data-tool]");
   if (!b || e.button !== 0) return;
-  const kind = (b.dataset.tool || null) as NodeKind | null;
+  const kind = (b.dataset.tool || null) as Tool | null;
   const from = { x: e.clientX, y: e.clientY };
   let dragged = false;
   b.setPointerCapture(e.pointerId);
@@ -874,15 +877,38 @@ tools.addEventListener("pointerdown", (e) => {
 tools.addEventListener("click", (e) => {
   const b = (e.target as Element).closest<HTMLElement>("[data-tool]");
   if (!b) return;
-  const kind = (b.dataset.tool || null) as NodeKind | null;
+  const kind = (b.dataset.tool || null) as Tool | null;
   // From the keyboard there is no pointer to place it with: it goes to the middle
   if (kind && e.detail === 0 && e.isTrusted) return placeInMiddle(kind);
   setTool(kind === tool ? null : kind);
 });
 
-function placeInMiddle(kind: NodeKind): void {
+/** A new service, whose area holds the shapes it covers */
+function enclose(area: FlowRect, names: string[], animate = true): void {
+  const service = freeServiceName(compiled.doc);
+  setTool(null, animate);
+  writer.ready();
+  const text = moveToService(addService(source(), service), names, service, tracked());
+  apply(placed(text, [], new Map([[service, area]])), {
+    animate,
+    then: () => {
+      // The hand puts it where one looks; from the keyboard it may be anywhere
+      if (!animate) board.revealArea(service);
+      writeNewService(service);
+    },
+  });
+  say(names.length ? `Service added around ${many(names.length, "shape")}` : "Service added");
+}
+
+function placeInMiddle(kind: Tool): void {
   const model = compiled.model;
   if (!model || board.locked) return;
+  if (kind === "service") {
+    const { x, y, w, h } = board.scene.bounds;
+    const middle = board.center();
+    const [left, top] = w ? [x, y + h + 48] : [middle.x - PLOT.w / 2, middle.y - PLOT.h / 2];
+    return enclose({ x: snapEdge(left), y: snapEdge(top), ...PLOT }, [], false);
+  }
   const spot = model.shapes.length ? beside(model, at, { kind, label: "" }, null, file.direction) : board.center();
   const added = addShape(source(), kind, { tracked: tracked() });
   setTool(null, false);
@@ -998,7 +1024,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Backspace" || e.key === "Delete") return removeSelected(false);
   if (e.altKey) return;
   if (e.key.toLowerCase() === "v") return setTool(null, false);
-  const kind = NODE_KINDS[Number(e.key) - 1];
+  const kind = TOOLS[Number(e.key) - 1];
   if (kind) setTool(kind, false);
 });
 

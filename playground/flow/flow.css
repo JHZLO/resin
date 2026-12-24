@@ -230,6 +230,7 @@ path.fl-size { fill: none; stroke: transparent; stroke-width: calc(12px * var(--
 .fl-wire-head { fill: var(--accent); stroke: var(--accent); stroke-linejoin: round; }
 .fl-ghost { fill: var(--fl-panel); fill-opacity: .7; stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 5 4; opacity: 0; pointer-events: none; transition: opacity .12s ease; }
 .fl-ghost.is-on { opacity: 1; }
+.fl-ghost.is-area { fill: var(--accent-soft); fill-opacity: 1; }
 .fl-guides { fill: none; stroke: var(--accent); stroke-width: calc(1px * var(--inv, 1)); stroke-dasharray: calc(3px * var(--inv, 1)) calc(3px * var(--inv, 1)); pointer-events: none; }
 .fl-band { fill: var(--accent-soft); stroke: var(--accent); stroke-width: calc(1px * var(--inv, 1)); pointer-events: none; }
 .fl-band:not([width]) { display: none; }
@@ -349,18 +350,16 @@ path.fl-size { fill: none; stroke: transparent; stroke-width: calc(12px * var(--
   @starting-style { .menu, .ctx-in, .views { transform: none; } .toast { transform: translate(-50%, 0); } }
 }
 
-/* narrower: the zoom goes first, it has the wheel and two fingers */
-@container (max-width: 780px) { .zoom :is(#zoom-in, #zoom-out, #zoom-level) { display: none; } }
-@media (max-width: 1000px) {
-  .tools button { min-width: 46px; }
-}
+/* narrower: the tools move together, and then the zoom goes, it has the wheel and two fingers */
+@container (max-width: 833px) { .tools button { min-width: 46px; } }
+@container (max-width: 795px) { .zoom :is(#zoom-in, #zoom-out, #zoom-level) { display: none; } }
 @media (max-width: 700px) {
   .pane-source { left: 10px; right: 10px; bottom: 10px; width: auto; }
   .work:not(.is-folded) > .pane-board { left: 0; }
   .work:not(.is-folded) :is(.docks, .views, .isle) { display: none; }
   .docks { left: 10px; right: 10px; bottom: calc(env(safe-area-inset-bottom, 0px) + 10px); }
   .docks, .docks-rest { gap: 8px; }
-  .tools button { min-width: 50px; }
+  .tools button { min-width: 44px; padding: 0 2px; }
   .pills ~ button .ctx-service { display: none; }
   .dock:not(.tools) { height: 44px; border-radius: 15px; }
   .dock:not(.tools) button { height: 34px; }
