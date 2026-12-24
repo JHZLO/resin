@@ -8,8 +8,8 @@
 
 import type { FlowPoint, FlowRect, NodeKind } from "../../src/flow/index.ts";
 import { AREA, type Direction, labelWidth, snap, snapEdge } from "../../src/flow/geometry.ts";
-import { type FlowScene, type SceneArea, type SceneLine, type SceneShape, routeTo } from "../../src/flow/scene.ts";
-import { DASH, type FlowInk, areaMarkup, arrival, headPath, labelMarkup, linePath, outline, painted, saidHue, shapeMarkup, strokes, titleMarkup } from "../../src/flow/svg.ts";
+import { AS_IS, type FlowScene, type SceneArea, type SceneLine, type SceneShape, halfOf, ownName, routeTo } from "../../src/flow/scene.ts";
+import { DASH, type FlowInk, areaMarkup, arrival, headPath, labelMarkup, linePath, outline, painted, saidHue, shapeMarkup, strokes, TITLE_SIZE, titleMarkup } from "../../src/flow/svg.ts";
 import { SANS } from "../../src/svg.ts";
 import { PanZoom, placeGrid } from "../../viewer/view.ts";
 import { DRAW, LAYOUT_MS, LEAN, type Motion, POP, REROUTE_MS, SETTLE, Spring, chase, spring, still, tween } from "./motion.ts";
@@ -53,7 +53,9 @@ export type Tool = NodeKind | "service";
 /** Something on the board that says something */
 export type Part = { shape: string } | { line: string } | { service: string };
 
-/** What the hand asks for. Positions are the middles of shapes, on the grid */
+/** What the hand asks for. Positions are the middles of shapes, on the grid. Names and positions are those
+ *  of the board: in `both` a part has its half behind its name, and where nothing has a name yet the half
+ *  comes along */
 export interface BoardEvents {
   select(selection: Selection): void;
   /** Shapes are being moved, or an area gets another size or place. The first call of a gesture says so;
@@ -73,9 +75,11 @@ export interface BoardEvents {
   /** A dot was pressed: a new shape follows on that side */
   next(from: string, side: Side): void;
   reconnect(key: string, end: "from" | "to", name: string): void;
-  place(kind: NodeKind, at: FlowPoint, service: string | null): void;
+  /** A connector was led to a shape in the other half: nothing is connected */
+  across(): void;
+  place(kind: NodeKind, at: FlowPoint, service: string | null, half: string): void;
   /** The tool for a service has made an area; `names` are the shapes outside every service that it covers */
-  enclose(area: FlowRect, names: string[]): void;
+  enclose(area: FlowRect, names: string[], half: string): void;
   rename(target: Part): void;
   /** Something moved on the screen: whatever floats over the board follows */
   frame(animate: boolean): void;
@@ -140,6 +144,9 @@ const between = (route: readonly FlowPoint[], rest: readonly FlowPoint[], left: 
 
 /** Left, top, right, bottom */
 type Edges = [number, number, number, number];
+/** What a view shows: the place of the board in its corner, and how much of the board a pixel is. Between
+ *  two of these every shape goes straight from where it was to where it will be */
+const frameOf = ({ x, y, scale }: PanZoom): number[] => [-x / scale, -y / scale, 1 / scale];
 const edgesOf = ({ x, y, w, h }: FlowRect): Edges => [x, y, x + w, y + h];
 const isIn = ([l, t, r, b]: Edges, { x, y }: FlowPoint): boolean => x > l && x < r && y > t && y < b;
 const around = (boxes: readonly Edges[]): Edges => [Math.min(...boxes.map((b) => b[0])), Math.min(...boxes.map((b) => b[1])), Math.max(...boxes.map((b) => b[2])), Math.max(...boxes.map((b) => b[3]))];
@@ -147,7 +154,7 @@ const around = (boxes: readonly Edges[]): Edges => [Math.min(...boxes.map((b) =>
 type Gesture =
   | { kind: "move"; names: string[]; start: Map<string, FlowPoint>; grabbed: string | null; /** What goes from one place on the grid to the next */ origin: FlowPoint; /** Its area is what was grabbed */ service: string | null; given: FlowRect | null; /** Where the area was that the shapes are in */ home: Edges | null; from: FlowPoint; last: FlowPoint; begun: boolean; into: string | null }
   | { kind: "size"; service: string; /** The edges that move, by their place in `Edges` */ sides: number[]; start: Edges; from: FlowPoint; last: Edges; begun: boolean; joins: string[] }
-  | { kind: "wire"; from: string; to: string | null; at: FlowPoint; ghost: boolean; /** Let go, a new shape comes here */ open: boolean; key?: string; end?: "from" | "to"; other?: string }
+  | { kind: "wire"; from: string; to: string | null; at: FlowPoint; ghost: boolean; /** Let go, a new shape comes here */ open: boolean; /** Over a shape of the other half */ across: boolean; key?: string; end?: "from" | "to"; other?: string }
   | { kind: "marquee"; from: FlowPoint; kept: ReadonlySet<string> }
   | { kind: "place"; from: FlowPoint };
 
@@ -205,8 +212,7 @@ export class Board {
   readonly view: PanZoom;
   scene: FlowScene = { shapes: [], lines: [], areas: [], titles: [], bounds: { x: 0, y: 0, w: 0, h: 0 } };
   selection: Selection = NOTHING;
-  /** Editing is off while the text has errors, when the drawing shows an older version of it, and while
-   *  two versions stand next to each other */
+  /** Editing is off while the text has errors, when the drawing shows an older version of it */
   locked = false;
   private direction: Direction = "right";
   /** A text on the board is being written: the hand is on the keys, the dots stay away */
@@ -217,6 +223,10 @@ export class Board {
   private readonly shapes = new Map<string, ShapeView>();
   private readonly lines = new Map<string, LineView>();
   private readonly areas = new Map<string, AreaView>();
+  /** What is left of the last change of place of the titles over the halves of `both` */
+  private titles: { rest: FlowPoint[]; motion: Motion | null } = { rest: [], motion: null };
+  /** The view on its way to where all of it fits: what it showed before, as `frameOf` has it */
+  private gliding: { from: number[]; motion: Motion } | null = null;
   private readonly dots: { g: SVGGElement; hit: SVGCircleElement; x: Spring; y: Spring; near: Spring }[];
   private readonly dotLayer: SVGGElement;
   /** Safari finds nothing under the pointer outside of what the drawing took up when it was laid out:
@@ -235,13 +245,13 @@ export class Board {
   private pointer: { x: number; y: number; inside: boolean } = { x: 0, y: 0, inside: false };
   /** What the pointer is on */
   private under: Element | null = null;
-  private press: { x: number; y: number; shift: boolean; touch: boolean } = { x: 0, y: 0, shift: false, touch: false };
+  private press: { x: number; y: number; at: FlowPoint; time: number; shift: boolean; touch: boolean } = { x: 0, y: 0, at: { x: 0, y: 0 }, time: 0, shift: false, touch: false };
   private gesture: Gesture | null = null;
   private hovered: string | null = null;
   /** The tap before this one, to tell a double tap */
   private tapped: { key: string; time: number; x: number; y: number } | null = null;
-  /** Where the next new shape and connector come from, when the hand has just drawn them */
-  private seed: { at: FlowPoint | null; points: FlowPoint[] | null } | null = null;
+  /** Where the next new shape and connector come from, when the hand has just drawn them, and in which half */
+  private seed: { at: FlowPoint | null; points: FlowPoint[] | null; half: string } | null = null;
   private seedTimer = 0;
   /** Shown before: the first drawing appears at once */
   private shown = false;
@@ -296,7 +306,7 @@ export class Board {
       // A second finger ends what the first one does, where that one is
       if (this.gesture) return;
       const p = this.local(e);
-      this.press = { ...p, shift: e.shiftKey, touch: e.pointerType === "touch" };
+      this.press = { ...p, at: this.toBoard(p), time: performance.now(), shift: e.shiftKey, touch: e.pointerType === "touch" };
       this.pointer = { ...p, inside: true };
       if (e.pointerType === "touch") this.wake();
     }, true);
@@ -337,13 +347,15 @@ export class Board {
   show(scene: FlowScene, direction: Direction, options: ShowOptions = {}): void {
     const now = performance.now();
     const animate = options.animate !== false && this.shown && !still();
+    const left = this.titles.motion?.left(now) ?? 0;
+    const stood = this.scene.titles.map(({ x, y }, i) => ({ x: x + this.titles.rest[i].x * left, y: y + this.titles.rest[i].y * left }));
     this.direction = direction;
     this.scene = scene;
     // Where everything is at this moment: from there it goes on
     this.time = now;
     for (const v of this.lines.values()) this.trace(v, now);
     const areas = new Map([...this.areas].map(([name, v]) => [name, this.edges(v, now)]));
-    if (options.renamed) this.rekey(options.renamed.from, options.renamed.to);
+    if (options.renamed) for (const half of ["", AS_IS]) this.rekey(options.renamed.from + half, options.renamed.to + half);
 
     const names = new Set(scene.shapes.map((s) => s.name));
     for (const [name, v] of this.shapes) if (!names.has(name)) this.leave(this.shapes, name, v.g);
@@ -368,6 +380,8 @@ export class Board {
     }
 
     this.layers.titles.innerHTML = scene.titles.map((t) => titleMarkup(t, INK)).join("");
+    const rest = scene.titles.map((t, i) => (stood[i] ? { x: stood[i].x - t.x, y: stood[i].y - t.y } : { x: 0, y: 0 }));
+    this.titles = { rest, motion: animate && rest.some((p) => p.x || p.y) ? tween(now, LAYOUT_MS) : null };
 
     // Painted in the order of the document, except for what is under the hand
     for (const s of scene.shapes) if (!this.shapes.get(s.name)!.held) this.layers.shapes.append(this.shapes.get(s.name)!.g);
@@ -410,8 +424,8 @@ export class Board {
     // A connector is known by the shapes it joins, so its key changes along
     for (const [key, l] of [...this.lines]) {
       if (l.line.from !== from && l.line.to !== from) continue;
-      const pair = JSON.stringify([l.line.from, l.line.to]);
-      const next = JSON.stringify([l.line.from === from ? to : l.line.from, l.line.to === from ? to : l.line.to]) + key.slice(pair.length);
+      const pair = (a: string, b: string): string => JSON.stringify([ownName(a), ownName(b)]);
+      const next = pair(l.line.from === from ? to : l.line.from, l.line.to === from ? to : l.line.to) + key.slice(pair(l.line.from, l.line.to).length);
       this.lines.delete(key);
       this.lines.set(next, l);
       if (this.selection.line === key) this.selection = { ...this.selection, line: next };
@@ -430,7 +444,7 @@ export class Board {
       const g = make("g", "fl-node", this.layers.shapes);
       v = { shape, g, body: make("g", "fl-body", g), dx: 0, dy: 0, dw: 0, dh: 0, held: false, motion: null, pop: null, drawn: "" };
       this.shapes.set(shape.name, v);
-      const from = this.seed?.at;
+      const from = this.seed?.half === halfOf(shape.name) ? this.seed.at : null;
       if (animate && from) {
         // The hand has just drawn it: it is there already, a little off the grid
         [v.dx, v.dy] = [from.x - shape.x, from.y - shape.y];
@@ -473,7 +487,7 @@ export class Board {
       set(label, { "text-anchor": "middle", "font-size": 12 });
       v = { line, g, stroke, head, hit, label, rest: [], labelRest: { x: 0, y: 0 }, motion: null, draw: null, pop: null, points: line.points, at: line.at, drawn: "" };
       this.lines.set(line.key, v);
-      const from = this.seed?.points;
+      const from = this.seed?.half === halfOf(line.key) ? this.seed.points : null;
       if (animate && from && from.length > 1) this.reroute(v, line, from, line.at, tween(now, REROUTE_MS));
       else if (animate) v.draw = spring(now, ...DRAW);
       if (animate) v.pop = from ? spring(now, ...POP) : null;
@@ -585,6 +599,7 @@ export class Board {
     this.frame = 0;
     const now = performance.now();
     const ms = Math.min(64, now - this.time);
+    this.glideView(now);
     if (this.gesture?.kind === "move") this.moveTo();
     else if (this.gesture?.kind === "size") this.sizeTo();
     const busy = this.paint(now);
@@ -623,6 +638,13 @@ export class Board {
         });
       }
     }
+    const { titles } = this;
+    if (titles.motion?.over(now)) titles.motion = null;
+    if (titles.motion) busy = true;
+    [...this.layers.titles.children].forEach((el, i) => {
+      const left = titles.motion?.left(now) ?? 0;
+      el.setAttribute("transform", `translate(${r1(titles.rest[i].x * left)} ${r1(titles.rest[i].y * left)})`);
+    });
     for (const v of this.lines.values()) busy = this.paintLine(v, now) || busy;
     for (const v of this.areas.values()) {
       if (v.motion?.over(now)) v.motion = null;
@@ -742,11 +764,12 @@ export class Board {
     // Not after it: the ghost fades out as what it was
     if (placing) this.ghost.classList.toggle("is-area", this.tool === "service");
     if (this.tool === "service") {
-      const area = this.plot(g?.kind === "place" ? g.from : null);
+      const from = g?.kind === "place" ? g.from : null;
+      const area = this.plot(from);
       const [l, t, r, b] = area.map(r1);
       this.ghost.setAttribute("d", `M${l + 12} ${t}H${r - 12}a12 12 0 0 1 12 12V${b - 12}a12 12 0 0 1 -12 12H${l + 12}a12 12 0 0 1 -12 -12V${t + 12}a12 12 0 0 1 12 -12Z`);
       this.ghost.removeAttribute("transform");
-      const covers = placing ? this.covered(area.map(snapEdge) as Edges) : [];
+      const covers = placing ? this.covered(area.map(snapEdge) as Edges, this.halfAt(from ?? this.at())) : [];
       for (const v of this.shapes.values()) v.g.classList.toggle("is-target", covers.includes(v.shape));
     } else if (placing) {
       const { w, h } = GHOST[this.tool!];
@@ -831,13 +854,19 @@ export class Board {
     if (from < to && !chosen) return null;
     return handle || Math.min(from, to) <= END_NEAR ? { v, end: from < to ? "from" : "to" } : null;
   }
-  areaAt(p: FlowPoint, except: string | null = null): string | null {
-    return [...this.scene.areas].reverse().find((a) => a.name !== except && isIn(edgesOf(a), p))?.name ?? null;
+  /** The half of `both` a place is in. Of two over each other the lower one begins with its title */
+  private halfAt({ x, y }: FlowPoint): string {
+    const { halves, titles, bounds } = this.scene;
+    if (!halves) return "";
+    return (halves.asIs.x === halves.toBe.x ? y < titles[1].y - TITLE_SIZE : x < bounds.x + bounds.w / 2) ? AS_IS : "";
+  }
+  private areaAt(p: FlowPoint, half = this.halfAt(p), except: string | null = null): string | null {
+    return [...this.scene.areas].reverse().find((a) => a.name !== except && halfOf(a.name) === half && isIn(edgesOf(a), p))?.name ?? null;
   }
 
-  /** The shapes outside every service that an area covers */
-  private covered(area: Edges): SceneShape[] {
-    return this.scene.shapes.filter((s) => s.service === null && !s.gone && isIn(area, s));
+  /** The shapes outside every service that an area in one half covers */
+  private covered(area: Edges, half: string): SceneShape[] {
+    return this.scene.shapes.filter((s) => s.service === null && !s.gone && halfOf(s.name) === half && isIn(area, s));
   }
   /** What the tool for a service makes: an area from where the press was to the pointer, or one of the usual size around it */
   private plot(from: FlowPoint | null): Edges {
@@ -852,7 +881,7 @@ export class Board {
     const own = this.shapes.get(from)!.shape.service;
     const { w, h } = GHOST.step;
     const near = own !== null && !this.givenTo(own) && this.apart([p.x - w / 2, p.y - h / 2, p.x + w / 2, p.y + h / 2], own) <= APART;
-    return this.areaAt(p) ?? (near ? own : null);
+    return this.areaAt(p, halfOf(from)) ?? (near ? own : null);
   }
   /** The rectangle the area of a service was given. Inside is then what is on it, and not what is near */
   private givenTo(service: string): FlowRect | null {
@@ -870,9 +899,10 @@ export class Board {
     const { x, y, scale } = this.view;
     return [l * scale + x, t * scale + y, r * scale + x, b * scale + y];
   }
-  /** Where every shape is on the screen that is not selected */
+  /** Where every shape is on the screen that is not selected, and what stands over the halves of `both` */
   others(): Edges[] {
-    return [...this.shapes.values()].filter((v) => !this.selection.shapes.has(v.shape.name)).map((v) => this.onScreen(this.boxOf(v, this.time)));
+    const titles = this.scene.titles.map(({ x, y }) => this.onScreen([x, y - TITLE_SIZE, x + 3 * TITLE_SIZE, y]));
+    return [...titles, ...[...this.shapes.values()].filter((v) => !this.selection.shapes.has(v.shape.name)).map((v) => this.onScreen(this.boxOf(v, this.time)))];
   }
   /** Where the selection is on the screen, for what floats next to it, and on which sides that may be,
    *  the best one first; null when nothing is selected */
@@ -898,9 +928,9 @@ export class Board {
     const { view, direction } = this;
     const { x, y, w, h } = this.scene.bounds;
     // Two versions next to each other are only of use when both are in view
-    if (this.scene.titles.length || view.scaleFor(w, h) >= SMALL) return view.fit(animate);
+    if (this.scene.titles.length || view.scaleFor(w, h) >= SMALL) return this.fitView(animate);
     const s = this.scene.shapes.find((shape) => shape.kind === "start") ?? this.scene.shapes[0];
-    if (!s) return view.fit(animate);
+    if (!s) return this.fitView(animate);
     const { inset, viewport } = view;
     // Along the way it is read the start comes first, across it in the middle; no empty ground on either side
     const middle = (lo: number, size: number, at: number, first: number, room: number, ahead: boolean) =>
@@ -909,6 +939,36 @@ export class Board {
     const cy = middle(y, h, s.y, s.y - s.h / 2, (viewport.clientHeight - inset.top - inset.bottom) / READABLE, direction === "down");
     view.scale = READABLE;
     view.centerOn(cx - (inset.left - inset.right) / 2 / READABLE, cy - (inset.top - inset.bottom) / 2 / READABLE, 0, animate);
+  }
+
+  /** Two versions next to each other stay in view as they grow, until someone moves the view */
+  keepBoth(animate: boolean): void {
+    const { view, scene } = this;
+    if (!scene.halves || !view.fitted) return;
+    const { inset, viewport } = view;
+    const [l, t, r, b] = this.onScreen(edgesOf(scene.bounds));
+    if (Math.max(inset.left - l, inset.top - t, r - viewport.clientWidth + inset.right, b - viewport.clientHeight + inset.bottom) > 1) this.fitView(animate);
+  }
+
+  /** Fit the view in the time and on the curve in which the drawing goes to its new places: on a curve of
+   *  its own it would throw them to one side and back */
+  private fitView(animate: boolean): void {
+    const now = performance.now();
+    this.gliding = animate && !still() ? { from: frameOf(this.view), motion: tween(now, LAYOUT_MS) } : null;
+    this.view.fit();
+    this.glideView(now);
+  }
+  private glideView(now: number): void {
+    const { view, gliding } = this;
+    this.gliding = null;
+    // Someone who moves the view has it from there
+    if (!gliding || !view.fitted) return;
+    view.fit();
+    if (gliding.motion.over(now)) return;
+    this.gliding = gliding;
+    const left = gliding.motion.left(now);
+    const [x, y, size] = frameOf(view).map((to, i) => to + (gliding.from[i] - to) * left);
+    view.put(-x / size, -y / size, 1 / size);
   }
 
   /** Bring a shape into view when it is not, moving no farther than needed */
@@ -932,6 +992,8 @@ export class Board {
     this.bring([a.x, a.y, a.x + EMPTY[0], a.y + EMPTY[1]], true);
   }
   private bring(edges: Edges, animate: boolean): void {
+    // On its way to where all of it fits, the view shows this in a moment
+    if (this.gliding) return;
     const { viewport, inset } = this.view;
     const [l, t, r, b] = this.onScreen(edges);
     // A shape that sticks out comes in with some room around it; one that touches the edge may stay
@@ -950,6 +1012,9 @@ export class Board {
   // ---- selection ----
 
   select(selection: Selection): void {
+    // An edit is of one version, so in `both` the last shape says which half is selected
+    const half = halfOf([...selection.shapes].pop() ?? "");
+    if ([...selection.shapes].some((n) => halfOf(n) !== half)) selection = { ...selection, shapes: new Set([...selection.shapes].filter((n) => halfOf(n) === half)) };
     // Once the colors have changed
     if (selection.line !== this.selection.line) setTimeout(() => this.stack(), 140);
     this.selection = selection;
@@ -1009,7 +1074,7 @@ export class Board {
 
   private tap(target: Element): void {
     const p = this.at();
-    if (this.tool && !this.locked) return this.tool === "service" ? this.enclose(null) : this.on.place(this.tool, { x: snap(p.x), y: snap(p.y) }, this.areaAt(p));
+    if (this.tool && !this.locked) return this.tool === "service" ? this.enclose(null) : this.put(this.tool, p);
     const dot = target.closest<SVGGElement>(".fl-dot");
     if (dot && !this.locked) return this.on.next(this.dotLayer.dataset.name!, Number(dot.dataset.side) as Side);
     if (target.closest(".fl-size")) return;
@@ -1027,7 +1092,7 @@ export class Board {
       if (shape !== undefined) return this.on.rename({ shape });
       if (line !== undefined) return this.on.rename({ line });
       if (named) return this.on.rename({ service });
-      return this.on.place("step", { x: snap(p.x), y: snap(p.y) }, this.areaAt(p));
+      return this.put("step", p);
     }
     if (shape !== undefined && this.press.shift) {
       const shapes = new Set(this.selection.shapes);
@@ -1039,13 +1104,13 @@ export class Board {
 
   /** A drag begins: true when the board takes it, false to pan */
   private grab(target: Element): boolean {
-    const from = this.toBoard(this.press);
+    const from = this.press.at;
     if (this.locked) return false;
     if (this.tool) return this.begin({ kind: "place", from });
     const dot = target.closest<SVGGElement>(".fl-dot");
     if (dot) {
       this.wire.route = [];
-      return this.begin({ kind: "wire", from: this.dotLayer.dataset.name!, to: null, at: from, ghost: true, open: false });
+      return this.begin({ kind: "wire", from: this.dotLayer.dataset.name!, to: null, at: from, ghost: true, open: false, across: false });
     }
     const held = this.endAt(target, from);
     if (held) {
@@ -1053,7 +1118,7 @@ export class Board {
       if (this.selection.line !== line.key) this.select({ shapes: new Set(), line: line.key });
       [this.wire.route, this.wire.points] = [[], held.v.points];
       g.classList.add("is-lifted");
-      return this.begin({ kind: "wire", from: line.from, to: null, at: from, ghost: false, open: false, key: line.key, end: held.end, other: held.end === "to" ? line.from : line.to });
+      return this.begin({ kind: "wire", from: line.from, to: null, at: from, ghost: false, open: false, across: false, key: line.key, end: held.end, other: held.end === "to" ? line.from : line.to });
     }
     const sides = target.closest<SVGElement>(".fl-size")?.dataset.sides;
     const area = this.areas.get(this.selection.service ?? "");
@@ -1077,13 +1142,17 @@ export class Board {
       // An area without shapes has nothing on the grid: it goes in steps from where it is
       const origin = grabbed === null ? { x: 0, y: 0 } : start.get(grabbed)!;
       const own = this.areas.get((shape !== undefined && this.shapes.get(shape)!.shape.service) || "");
+      // One that was still on its way stays under the hand where that has found it
+      const on = this.shapes.get(grabbed ?? "");
+      const left = on?.motion?.left(this.press.time) ?? 0;
+      const taken = { x: from.x - (on?.dx ?? 0) * left, y: from.y - (on?.dy ?? 0) * left };
       for (const n of names) {
         const v = this.shapes.get(n)!;
         [v.held, v.motion, v.dx, v.dy, v.dw, v.dh] = [true, null, 0, 0, 0, 0];
         v.g.classList.add("is-lifted");
         this.layers.shapes.append(v.g);
       }
-      return this.begin({ kind: "move", names, start, grabbed, origin, service, given: service === null ? null : this.givenTo(service), home: own ? edgesOf(own.area) : null, from, last: origin, begun: false, into: null });
+      return this.begin({ kind: "move", names, start, grabbed, origin, service, given: service === null ? null : this.givenTo(service), home: own ? edgesOf(own.area) : null, from: taken, last: origin, begun: false, into: null });
     }
     if (this.press.shift) return this.begin({ kind: "marquee", from, kept: this.selection.shapes });
     return false;
@@ -1114,7 +1183,8 @@ export class Board {
       const p = this.at();
       const [x, y, w, h] = [Math.min(p.x, g.from.x), Math.min(p.y, g.from.y), Math.abs(p.x - g.from.x), Math.abs(p.y - g.from.y)];
       set(this.band, { x, y, width: w, height: h });
-      const inside = this.scene.shapes.filter((s) => s.x + s.w / 2 > x && s.x - s.w / 2 < x + w && s.y + s.h / 2 > y && s.y - s.h / 2 < y + h).map((s) => s.name);
+      const half = this.halfAt(g.from);
+      const inside = this.scene.shapes.filter((s) => halfOf(s.name) === half && s.x + s.w / 2 > x && s.x - s.w / 2 < x + w && s.y + s.h / 2 > y && s.y - s.h / 2 < y + h).map((s) => s.name);
       const shapes = new Set([...g.kept, ...inside]);
       if (shapes.size !== this.selection.shapes.size || [...shapes].some((n) => !this.selection.shapes.has(n))) this.select({ shapes, line: null });
     }
@@ -1148,7 +1218,7 @@ export class Board {
     const own = this.shapes.get(g.grabbed!)!.shape.service;
     const held = g.names.map((n) => this.shapes.get(n)!);
     if (held.some((v) => v.shape.gone || v.shape.service !== own)) return void (g.into = null);
-    const over = this.areaAt(p, own);
+    const over = this.areaAt(p, halfOf(g.grabbed!), own);
     const home = own !== null && g.home !== null && isIn(g.home, p);
     // Where they were they stay in theirs, also when it lies on another area
     g.into = home && over !== null && isIn(edgesOf(this.areas.get(over)!.area), g.from) ? null : over;
@@ -1187,7 +1257,7 @@ export class Board {
     const [l, t, r, b] = next;
     this.on.move(new Map(), new Map([[g.service, { x: l, y: t, w: r - l, h: b - t }]]), first);
     // What it now covers and did not before comes into the service
-    g.joins = this.covered(next).filter((s) => !isIn(g.start, s)).map((s) => s.name);
+    g.joins = this.covered(next, halfOf(g.service)).filter((s) => !isIn(g.start, s)).map((s) => s.name);
     for (const [name, s] of this.shapes) s.g.classList.toggle("is-target", g.joins.includes(name));
   }
 
@@ -1200,7 +1270,7 @@ export class Board {
     for (const axis of ["x", "y"] as const) {
       const cross = axis === "x" ? "y" : "x";
       const half = axis === "x" ? "h" : "w";
-      const inLine = this.scene.shapes.filter((s) => !held.has(s.name) && s[axis] === me[axis]).sort((a, b) => Math.abs(a[cross] - me[cross]) - Math.abs(b[cross] - me[cross]))[0];
+      const inLine = this.scene.shapes.filter((s) => !held.has(s.name) && halfOf(s.name) === halfOf(me.name) && s[axis] === me[axis]).sort((a, b) => Math.abs(a[cross] - me[cross]) - Math.abs(b[cross] - me[cross]))[0];
       if (!inLine) continue;
       const [first, second] = me[cross] < inLine[cross] ? [me, inLine] : [inLine, me];
       const [lo, hi] = [first[cross] + first[half] / 2, second[cross] - second[half] / 2];
@@ -1226,12 +1296,13 @@ export class Board {
     // From a shape back to itself only once the pointer has been away
     const from = this.shapes.get(g.from)!.shape;
     const off = Math.max(Math.abs(g.at.x - from.x) - from.w / 2, Math.abs(g.at.y - from.y) - from.h / 2);
-    const target = over === g.from && !g.key ? null : over;
+    g.across = over !== null && halfOf(over) !== halfOf(g.from);
+    const target = g.across || (over === g.from && !g.key) ? null : over;
     if (target !== g.to) {
       g.to = target;
       for (const [name, v] of this.shapes) v.g.classList.toggle("is-target", name === target);
     }
-    const open = (g.open = g.ghost && !target && off > 36);
+    const open = (g.open = g.ghost && !target && !g.across && off > 36);
     const size = GHOST.step;
     const free = open ? { ...g.at, ...size } : { ...g.at, w: 0, h: 0 };
     const route = g.end === "from" ? routeTo(this.scene, target ?? g.at, g.other!, this.direction, g.key) : routeTo(this.scene, g.key ? g.other! : g.from, target ?? free, this.direction, g.key);
@@ -1270,13 +1341,16 @@ export class Board {
     } else if (g?.kind === "wire") {
       const { points } = this.wire;
       if (g.to) {
-        this.sow({ at: null, points });
+        this.sow({ at: null, points, half: halfOf(g.from) });
         if (g.key && g.end) this.on.reconnect(g.key, g.end, g.to);
         else this.on.connect(g.from, g.to);
       } else if (g.open) {
-        this.sow({ at: g.at, points });
+        this.sow({ at: g.at, points, half: halfOf(g.from) });
         this.on.extend(g.from, { x: snap(g.at.x), y: snap(g.at.y) });
-      } else this.putBack(g.key, now);
+      } else {
+        this.putBack(g.key, now);
+        if (g.across) this.on.across();
+      }
     } else if (g?.kind === "place") this.placeTool(this.at(), g.from);
     this.on.frame(false);
     this.wake();
@@ -1286,14 +1360,18 @@ export class Board {
   placeTool(p: FlowPoint, from: FlowPoint | null = null): void {
     if (!this.tool) return;
     if (this.tool === "service") return this.enclose(from);
-    this.sow({ at: p, points: null });
-    this.on.place(this.tool, { x: snap(p.x), y: snap(p.y) }, this.areaAt(p));
+    this.sow({ at: p, points: null, half: this.halfAt(p) });
+    this.put(this.tool, p);
+  }
+  private put(kind: NodeKind, p: FlowPoint): void {
+    this.on.place(kind, { x: snap(p.x), y: snap(p.y) }, this.areaAt(p), this.halfAt(p));
   }
 
   private enclose(from: FlowPoint | null): void {
     const area = this.plot(from).map(snapEdge) as Edges;
     const [l, t, r, b] = area;
-    this.on.enclose({ x: l, y: t, w: r - l, h: b - t }, this.covered(area).map((s) => s.name));
+    const half = this.halfAt(from ?? this.at());
+    this.on.enclose({ x: l, y: t, w: r - l, h: b - t }, this.covered(area, half).map((s) => s.name), half);
   }
 
   /** Keep what the hand drew until the scene with it comes, a moment later when it is laid out anew */

@@ -174,8 +174,9 @@ export function areaMarkup(a: Pick<SceneArea, "name" | "description" | "w" | "h"
   return `<rect class="fl-area" width="${a.w}" height="${a.h}" rx="12" ${fill(ink.wash)} ${stroke(ink.edge)}/><text class="fl-area-name" x="16" y="27" font-size="13" font-weight="600" ${fill(ink.text)}>${esc(ownName(a.name))}${description}</text>`;
 }
 
-/** What stands over a version in `both` */
-export const titleMarkup = (title: FlowScene["titles"][number], ink: FlowInk): string => `<text class="fl-title" x="${title.x}" y="${title.y}" font-size="15" font-weight="600" ${fill(ink.text)}>${esc(title.text)}</text>`;
+/** The size of what stands over a version in `both` */
+export const TITLE_SIZE = 15;
+export const titleMarkup = (title: FlowScene["titles"][number], ink: FlowInk): string => `<text class="fl-title" x="${title.x}" y="${title.y}" font-size="${TITLE_SIZE}" font-weight="600" ${fill(ink.text)}>${esc(title.text)}</text>`;
 
 /** The connectors in the order they are painted: what is gone under what stays, and what has a color over both */
 export function painted(lines: readonly SceneLine[]): SceneLine[] {

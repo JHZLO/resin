@@ -6,7 +6,7 @@ import { sansW } from "../svg.ts";
 import { type Direction, LABEL_HALF, LINE, labelWidth, layoutFlow } from "./geometry.ts";
 import { compileFlow } from "./index.ts";
 import type { FlowPoint } from "./model.ts";
-import { FLOW_VIEWS, type FlowScene, type FlowView, type SceneLine, flowScene, lineKeys, routeTo, viewScene } from "./scene.ts";
+import { AS_IS, FLOW_VIEWS, type FlowScene, type FlowView, type SceneLine, flowScene, halfOf, lineKeys, ownName, routeTo, shifted, standOf, viewScene } from "./scene.ts";
 
 const elk = new ELK();
 const DIRECTIONS: readonly Direction[] = ["right", "down"];
@@ -261,6 +261,34 @@ describe("the views of a flow with two versions", () => {
     expect(off + toBe.y - asIs.y).toBeGreaterThanOrEqual(900);
     expect(asIs.given).toEqual(changes.areas[0].given);
     expect(toBe.given).toEqual({ ...asIs.given, x: asIs.given!.x + off, y: asIs.given!.y + toBe.y - asIs.y });
+  });
+
+  it("leaves the half that is edited where it is, and moves the other one only to make room", async () => {
+    for (const direction of DIRECTIONS) {
+      const { model } = compileFlow(SOURCE);
+      const at = await layoutFlow(model!, elk, direction);
+      const before = viewScene(model!, at, direction, "both");
+      const far = new Map([...at, ["b", { x: at.get("b")!.x + 480, y: at.get("b")!.y + 480 }]]);
+      const held = (positions: typeof at, half: string | null, kept?: Map<string, FlowPoint[]>) => viewScene(model!, positions, direction, "both", kept, { halves: before.halves, half });
+      const middles = (scene: FlowScene, half: string) => scene.shapes.filter((s) => halfOf(s.name) === half).map((s) => [s.name, s.x - standOf(before, half).x, s.y - standOf(before, half).y]);
+      const inText = (positions: typeof at, scene: FlowScene, half: string) => middles(scene, half).map(([name]) => [name, positions.get(ownName(String(name)))!.x, positions.get(ownName(String(name)))!.y]);
+      for (const half of ["", AS_IS]) {
+        const after = held(far, half);
+        expect(middles(after, half)).toEqual(inText(far, after, half));
+        const [asIs, toBe] = [AS_IS, ""].map((h) => after.shapes.filter((s) => halfOf(s.name) === h));
+        expect(asIs.some((s) => toBe.some((t) => overlap(s, t)))).toBe(false);
+        // It still stands on the same side, on the grid
+        const off = shifted(after.halves!.toBe, after.halves!.asIs, -1);
+        expect([off.x % 24, off.y % 24, Math.min(off.x, off.y)]).toEqual([0, 0, 0]);
+        expect(off.x > 0).toBe(before.halves!.toBe.x > 0);
+        // With room enough nothing moves
+        expect(held(at, half)).toEqual(before);
+      }
+      // Under the hand neither does, and connectors that are kept stay on their way
+      const dragged = held(far, null, new Map(before.lines.map((l) => [l.key, l.points])));
+      expect(dragged.halves).toEqual(before.halves);
+      expect(dragged.lines.map((l) => l.points)).toEqual(before.lines.map((l) => l.points));
+    }
   });
 
   it("is the same drawing in every view but `both` without a mark", async () => {

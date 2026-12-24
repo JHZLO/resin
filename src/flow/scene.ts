@@ -20,6 +20,9 @@ export const FLOW_VIEWS: readonly FlowView[] = ["as-is", "to-be", "both", "chang
 export const AS_IS = "\nas-is";
 /** The name a part has in the document */
 export const ownName = (name: string): string => name.split("\n")[0];
+/** The half of `both` a part is in, by the end of its name or key: AS_IS, or nothing for what is to be.
+ *  In every other view it is nothing */
+export const halfOf = (name: string): string => name.slice(ownName(name).length);
 
 /** How a part differs between the two versions */
 interface Marked {
@@ -70,12 +73,27 @@ export interface SceneArea extends FlowRect {
   given: FlowRect | null;
 }
 
+/** How far each version in `both` stands from its positions in the document */
+export interface Halves {
+  asIs: FlowPoint;
+  toBe: FlowPoint;
+}
+
+/** What an edit in `both` leaves where it is: one half, by the end of its names, while the other makes
+ *  room for it, or with null both of them */
+export interface Hold {
+  halves: Halves | undefined;
+  half: string | null;
+}
+
 export interface FlowScene {
   shapes: SceneShape[];
   lines: SceneLine[];
   areas: SceneArea[];
   /** What stands over each version in `both`, from the left end of its base line */
   titles: { text: string; x: number; y: number }[];
+  /** Only in `both` */
+  halves?: Halves;
   /** The rectangle around all of it */
   bounds: { x: number; y: number; w: number; h: number };
 }
@@ -96,8 +114,8 @@ export function lineKeys(connections: readonly { from: string; to: string }[]): 
 
 /** The scene of one view. Every view stands on the positions of the whole model, so a shape that is in
  *  two of them does not move */
-export function viewScene(model: FlowModel, at: ReadonlyMap<string, FlowPoint>, direction: Direction, view: FlowView, kept?: ReadonlyMap<string, FlowPoint[]>): FlowScene {
-  if (view === "both") return bothScene(model, at, direction);
+export function viewScene(model: FlowModel, at: ReadonlyMap<string, FlowPoint>, direction: Direction, view: FlowView, kept?: ReadonlyMap<string, FlowPoint[]>, hold?: Hold): FlowScene {
+  if (view === "both") return bothScene(model, at, direction, kept, hold);
   return flowScene(view === "changes" ? model : flowVersion(model, view), at, direction, kept);
 }
 
@@ -105,9 +123,17 @@ export function viewScene(model: FlowModel, at: ReadonlyMap<string, FlowPoint>, 
 const APART = 72;
 const TITLE = 48;
 
-function bothScene(model: FlowModel, at: ReadonlyMap<string, FlowPoint>, direction: Direction): FlowScene {
+const ZERO: FlowPoint = { x: 0, y: 0 };
+/** How far a half of a scene stands from its positions in the document; in every view but `both` it does not */
+export const standOf = ({ halves }: FlowScene, half: string): FlowPoint => (half ? halves?.asIs : halves?.toBe) ?? ZERO;
+export const shifted = <T extends FlowPoint>(p: T, by: FlowPoint, sign: 1 | -1 = 1): T => ({ ...p, x: p.x + sign * by.x, y: p.y + sign * by.y });
+
+function bothScene(model: FlowModel, at: ReadonlyMap<string, FlowPoint>, direction: Direction, kept?: ReadonlyMap<string, FlowPoint[]>, hold?: Hold): FlowScene {
+  const was = hold?.halves;
   const [asIs, toBe] = (["as-is", "to-be"] as const).map((version) => {
-    const scene = flowScene(flowVersion(model, version, true), at, direction);
+    const [half, stood] = version === "as-is" ? [AS_IS, was?.asIs] : ["", was?.toBe];
+    const own = kept && new Map([...kept].flatMap(([key, points]) => (halfOf(key) === half ? [[ownName(key), points.map((p) => shifted(p, stood ?? ZERO, -1))] as const] : [])));
+    const scene = flowScene(flowVersion(model, version, true), at, direction, own);
     // Each version is drawn as it is: nothing in it is gone
     return { ...scene, shapes: scene.shapes.map((s) => ({ ...s, gone: false })), lines: scene.lines.map((l) => ({ ...l, hue: l.change, gone: false })) };
   });
@@ -115,23 +141,32 @@ function bothScene(model: FlowModel, at: ReadonlyMap<string, FlowPoint>, directi
   for (const { bounds: b } of [asIs, toBe]) if (b.w) all.rect(b.x + b.w / 2, b.y + b.h / 2, b.w, b.h);
   if (all.l > all.r) return toBe;
   const [w, h] = [all.r - all.l, all.b - all.t];
-  // Whichever way the two are drawn larger, in a frame that is wider than high
-  const below = Math.max(w / 1.6, 2 * h + APART + TITLE) <= Math.max((2 * w + APART) / 1.6, h);
+  // Whichever way the two are drawn larger, in a frame that is wider than high. Edited, they stay that way
+  const below = was ? was.asIs.x === was.toBe.x : Math.max(w / 1.6, 2 * h + APART + TITLE) <= Math.max((2 * w + APART) / 1.6, h);
   const past = (v: number) => Math.ceil(v / (2 * STEP)) * 2 * STEP;
-  const [dx, dy] = below ? [0, past(h + APART + TITLE)] : [past(w + APART), 0];
+  const room = below ? { x: 0, y: past(h + APART + TITLE) } : { x: past(w + APART), y: 0 };
+  const had = was ? shifted(was.toBe, was.asIs, -1) : ZERO;
+  const gap = was && hold.half === null ? had : { x: Math.max(room.x, had.x), y: Math.max(room.y, had.y) };
+  const first = hold?.half === "" ? shifted(was?.toBe ?? ZERO, gap, -1) : (was?.asIs ?? ZERO);
+  const halves: Halves = { asIs: first, toBe: shifted(first, gap) };
 
-  const own = (name: string): string => name + AS_IS;
-  const move = <T extends FlowPoint>(p: T): T => ({ ...p, x: p.x + dx, y: p.y + dy });
-  const title = (text: string, x: number, y: number) => ({ text, x, y: y - TITLE / 2 });
+  const half = (scene: FlowScene, end: string, by: FlowPoint) => {
+    const move = <T extends FlowPoint>(p: T): T => shifted(p, by);
+    return {
+      shapes: scene.shapes.map((s) => move({ ...s, name: s.name + end, service: s.service && s.service + end })),
+      lines: scene.lines.map((l) => ({ ...l, key: l.key + end, from: l.from + end, to: l.to + end, points: l.points.map(move), at: move(l.at) })),
+      areas: scene.areas.map((a) => ({ ...move(a), name: a.name + end, given: a.given && move(a.given) })),
+    };
+  };
+  const [one, two] = [half(asIs, AS_IS, halves.asIs), half(toBe, "", halves.toBe)];
+  const title = (text: string, by: FlowPoint) => ({ text, x: all.l + by.x, y: all.t + by.y - TITLE / 2 });
   return {
-    shapes: [...asIs.shapes.map((s) => ({ ...s, name: own(s.name), service: s.service && own(s.service) })), ...toBe.shapes.map(move)],
-    lines: [
-      ...asIs.lines.map((l) => ({ ...l, key: own(l.key), from: own(l.from), to: own(l.to) })),
-      ...toBe.lines.map((l) => ({ ...l, points: l.points.map(move), at: move(l.at) })),
-    ],
-    areas: [...asIs.areas.map((a) => ({ ...a, name: own(a.name) })), ...toBe.areas.map((a) => ({ ...move(a), given: a.given && move(a.given) }))],
-    titles: [title("As is", all.l, all.t), title("To be", all.l + dx, all.t + dy)],
-    bounds: { x: all.l, y: all.t - TITLE, w: w + dx, h: h + dy + TITLE },
+    shapes: [...one.shapes, ...two.shapes],
+    lines: [...one.lines, ...two.lines],
+    areas: [...one.areas, ...two.areas],
+    titles: [title("As is", halves.asIs), title("To be", halves.toBe)],
+    halves,
+    bounds: { x: all.l + first.x, y: all.t + first.y - TITLE, w: w + gap.x, h: h + gap.y + TITLE },
   };
 }
 

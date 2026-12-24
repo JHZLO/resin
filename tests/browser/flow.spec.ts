@@ -620,20 +620,131 @@ test("marks what is edited in a plan and keeps the flow as it is", async ({ page
   await expect(page.locator('.fl-node[data-name="pay"]')).toHaveText("Pay by card");
 });
 
-test("shows the two versions next to each other, to be looked at", async ({ page }) => {
+/** The shape as it is, in the drawing that shows both versions, for a selector */
+const asIs = (name: string) => `${name}\\a as-is`;
+
+test("shows the two versions next to each other, and edits each as the version it is", async ({ page }) => {
   await open(page, planned, "both");
   await expect(page.locator('[data-view="both"]')).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(".fl-node")).toHaveCount(7);
   await expect(page.locator("#content")).toContainText("As is");
   await expect(page.locator("#content")).toContainText("To be");
-  const before = await code(page);
-  const cart = await middle(page, "cart");
-  await drag(page, cart, { x: cart.x, y: cart.y + 120 });
+  const before = await marks(page);
+  const write = async (name: string, text: string) => {
+    const at = await middle(page, name);
+    await page.mouse.dblclick(at.x, at.y);
+    await page.keyboard.type(text);
+    await page.keyboard.press("Enter");
+  };
+  // To be, it is part of the plan
+  await write("cart", "Paid at once");
+  await expect.poll(() => marks(page)).toEqual(['- start cart "Cart is ready"', '+ start cart "Paid at once"', ...before]);
+  await expect(page.locator(`.fl-node[data-name="${asIs("cart")}"]`)).toHaveText("Cart is ready");
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("Ship");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => marks(page)).toContain('+ step ship "Ship"');
+  await expect(page.locator(`.fl-node[data-name="${asIs("ship")}"]`)).toHaveCount(0);
+  // As is, it is in both wherever the two are the same
+  await write(asIs("done"), "Bill");
+  await expect.poll(() => code(page)).toContain('\nend done "Bill"');
+  await expect(page.locator('.fl-node[data-name="done"]')).toHaveText("Bill");
   await page.keyboard.press("Delete");
-  expect(await code(page)).toBe(before);
+  await expect(page.locator('.fl-node[data-name^="done"]')).toHaveCount(0);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(page.locator('.fl-node[data-name^="done"]')).toHaveCount(2);
+  await expect(page.locator(`.fl-node.is-selected[data-name="${asIs("done")}"]`)).toBeVisible();
   await expect(page.locator("#save-status")).toHaveText("Saved locally");
   await page.reload();
   await expect(page.locator('[data-view="both"]')).toHaveAttribute("aria-pressed", "true");
+});
+
+test("moves a shape in both versions, and leaves the one under the hand where it is", async ({ page }) => {
+  await open(page, planned, "both");
+  for (const [here, there] of [["cart", asIs("cart")], [asIs("cart"), "cart"]]) {
+    const [from, other, end] = [await middle(page, here), await middle(page, there), await middle(page, here.replace("cart", "done"))];
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 20, from.y + 50, { steps: 8 });
+    // On the grid, and so not quite as far
+    await expect.poll(async () => Math.abs((await middle(page, there)).y - other.y - 50)).toBeLessThan(12);
+    const held = await middle(page, here);
+    expect(Math.hypot(held.x - from.x - 20, held.y - from.y - 50)).toBeLessThan(2);
+    await page.mouse.up();
+    const rest = await middle(page, here.replace("cart", "done"));
+    expect([rest.x, rest.y].map(Math.round)).toEqual([end.x, end.y].map(Math.round));
+  }
+  expect(await marks(page)).toEqual(planned.split("\n").filter(line => /^[-+]/.test(line)));
+});
+
+test("keeps connections, selections and new shapes in one of two versions", async ({ page }) => {
+  await open(page, flow, "both");
+  const before = await code(page);
+  await pull(page, asIs("cart"), await middle(page, "done"));
+  await expect(page.locator("#toast")).toHaveText("A connection joins two shapes of one version");
+  expect(await code(page)).toBe(before);
+  await page.locator(`.fl-node[data-name="${asIs("cart")}"]`).click();
+  const selected = () => page.evaluate(() => [...document.querySelectorAll<SVGElement>(".fl-node.is-selected")].map(node => node.dataset.name!.replace("\nas-is", " as is")).sort());
+  await page.keyboard.press("ControlOrMeta+a");
+  await expect.poll(selected).toEqual(["cart as is", "done as is", "pay as is"]);
+  await page.locator('.fl-node[data-name="pay"]').click({ modifiers: ["Shift"] });
+  await expect.poll(selected).toEqual(["pay"]);
+  await page.keyboard.press("Escape");
+  // Right under the upper one it belongs to that, also where the lower one is close
+  for (const [name, text] of [[asIs("pay"), "Pack"], ["cart", "Send"]]) {
+    const at = await middle(page, name);
+    await page.mouse.dblclick(at.x, at.y + at.height / 2 + 45);
+    await page.keyboard.type(text);
+    await page.keyboard.press("Enter");
+    await expect.poll(() => code(page)).toContain(`"${text}"`);
+    await page.keyboard.press("Escape");
+  }
+  expect(await marks(page)).toEqual(['+ step send "Send"']);
+  await expect(page.locator('.fl-node[data-name^="pack"]')).toHaveCount(2);
+});
+
+test("gives each of two versions its own advice, and brings them together again with Fit", async ({ page }) => {
+  await open(page, `${flow.replace("pay -> done", "- pay -> done")}+ cart -> done\n`, "both");
+  // Advice waits until the drawing rests. As is, Pay leads to the receipt
+  await expect(page.locator('.fl-node[data-name="pay"] .fl-flag')).toHaveCount(1);
+  await expect(page.locator(`.fl-node[data-name="${asIs("pay")}"] .fl-flag`)).toHaveCount(0);
+  const note = page.locator("#ctx .ctx-note");
+  await page.locator('.fl-node[data-name="pay"]').click();
+  await expect(note).toHaveText("Connect it to the next shape, or make it an end");
+  await page.locator(`.fl-node[data-name="${asIs("pay")}"]`).click();
+  await expect(note).toBeHidden();
+  const apart = async () => {
+    const [one, two] = [await middle(page, asIs("cart")), await middle(page, "cart")];
+    return Math.round(((two.y - one.y) / one.width) * 100);
+  };
+  const before = await apart();
+  const done = await middle(page, asIs("done"));
+  await drag(page, done, { x: done.x, y: done.y + 200 });
+  await expect.poll(apart).toBeGreaterThan(before + 50);
+  await page.getByRole("button", { name: /^Undo/ }).click();
+  await expect.poll(() => code(page)).not.toContain("layout {");
+  await page.locator("#zoom-fit").click();
+  await expect.poll(apart).toBe(before);
+});
+
+test("keeps two versions in view as the hand adds to them", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await open(page, flow, "both");
+  const { y } = await middle(page, "cart");
+  for (const [down, text] of [[0, "Pack"], [130, "Ship"]] as const) {
+    await page.mouse.dblclick(1390, y + down);
+    await page.keyboard.type(text);
+    await page.keyboard.press("Enter");
+    await expect.poll(() => code(page)).toContain(`"${text}"`);
+    // The view goes to its new place in 280 ms
+    await page.waitForTimeout(400);
+  }
+  // The view keeps 44 px free on both sides; the box of the selected shape counts its outline too
+  await expect.poll(async () => {
+    const board = (await page.locator("#viewport").boundingBox())!;
+    const boxes = await Promise.all((await page.locator(".fl-node .fl-shape").all()).map(async node => (await node.boundingBox())!));
+    return Math.min(...boxes.map(box => Math.min(box.x - board.x, board.x + board.width - box.x - box.width)));
+  }).toBeGreaterThan(30);
 });
 
 test("takes a change back, finishes the plan and undoes that", async ({ page }) => {

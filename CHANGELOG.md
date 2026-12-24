@@ -17,6 +17,7 @@ the grammar; the parser then points old syntax at its new form.
 
 - The two pages of the playground have one header, with a new switch between ERD and Flowchart: a pill you press or drag across, with an icon for each. Pressed once more, the switch opens into the files, and shows those of the other page too. See [ERD and Flowchart](https://jhzlo.github.io/resin/docs/playground/#erd-and-flowchart).
 - Both pages of the playground show what the browser keeps, documents on the one and flowcharts on the other, as cards with a small drawing each. A card is renamed, duplicated and deleted in its place, also the one that is open, and a deleted one comes back with Undo.
+- Both, the view with the two versions of a flowchart next to each other, is edited on the board like the other views. An edit under To be is part of the plan, and one under As is changes the flow as it is today. Until now it was only for looking. See [As is and to be](https://jhzlo.github.io/resin/docs/playground/#as-is-and-to-be).
 - On the board of a flowchart, a side of a shape where an arrow arrives has no dot, as long as another side has one. The selected arrow is drawn over the others.
 - The playground's recovery history is a tab of Explore, called History, and is also opened by Earlier versions under the documents. Copy reading link is in the Export menu.
 - The [landing page](https://jhzlo.github.io/resin/) shows flowcharts beside ERDs, with a demo that writes one and plans a change in it. The README is shorter and shows both.

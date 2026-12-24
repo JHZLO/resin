@@ -326,7 +326,7 @@ path.fl-size { fill: none; stroke: transparent; stroke-width: calc(12px * var(--
 .rz-content { transition: opacity .2s ease; }
 .is-locked .rz-content > svg { opacity: .45; }
 .rz-content > svg { transition: opacity .2s ease; }
-.is-locked :is(.tools, .actions #tidy, .actions #direction), .is-apart .tools { opacity: .5; pointer-events: none; }
+.is-locked :is(.tools, .actions #tidy, .actions #direction) { opacity: .5; pointer-events: none; }
 .empty { position: absolute; left: 50%; top: 42%; translate: -50% -50%; z-index: 1; display: grid; justify-items: center; gap: 14px; width: max-content; max-width: calc(100% - 40px); text-align: center; color: var(--g-t2); pointer-events: none; animation: fade .2s ease; }
 .empty b { font-size: 15px; font-weight: 600; color: var(--g-text); }
 .empty .btn { pointer-events: auto; height: 34px; padding: 0 14px; border: 1px solid var(--g-hair2); background: var(--panel); color: var(--g-text); }

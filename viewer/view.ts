@@ -110,6 +110,12 @@ export class PanZoom {
     this.apply(animate);
   }
 
+  /** Put the view somewhere on the way to where it fits, for a page that moves it in step with the drawing */
+  put(x: number, y: number, scale: number): void {
+    [this.x, this.y, this.scale] = [x, y, scale];
+    this.apply();
+  }
+
   /** Zoom by a factor around a point in viewport coordinates (the center by default) */
   zoomBy(factor: number, px = this.viewport.clientWidth / 2, py = this.viewport.clientHeight / 2, animate = false): void {
     this.auto = false;
