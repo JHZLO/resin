@@ -19,6 +19,8 @@ import type { SvgLook } from "../../src/svg.ts";
 import { createEditor } from "../editor.ts";
 import { fileName, saveFile, svgToPng } from "../files.ts";
 import { Gallery } from "../gallery.ts";
+import { Kinds } from "../kinds.ts";
+import { asked, documents } from "../others.ts";
 import { RenderClient } from "../render-client.ts";
 import { pack, unpack } from "../share.ts";
 import { showStars } from "../stars.ts";
@@ -28,7 +30,7 @@ import { Board, type Part, type Selection, type ShowOptions, type Side } from ".
 import { type FlowFile, FlowFiles, viewOf } from "./documents.ts";
 import { KIND_ICONS } from "./icons.ts";
 import { FLOW, type Marks, mark } from "./language.ts";
-import { type Drawn, picture } from "./picture.ts";
+import { type Drawn, key, picture } from "./picture.ts";
 import { Pill } from "./pill.ts";
 import { type Ending, Writer } from "./writer.ts";
 
@@ -1156,10 +1158,7 @@ function keep(other: FlowFile): void {
 }
 /** What a file is by now: another tab may have changed it since the gallery opened */
 const latest = (f: FlowFile): FlowFile => files.list().find((other) => other.id === f.id) ?? f;
-const gallery = new Gallery<Drawn, FlowFile>({ button: byId("workspace-open"), panel: byId("files-menu"), toast: byId("toast") }, [
-  [byId("new-example"), { source: checkout, direction: "right" }],
-  [byId("new-plan"), { source: refund, direction: "right" }],
-], {
+const gallery = new Gallery<Drawn, FlowFile>(byId("files-menu"), [{ source: checkout, direction: "right" }, { source: refund, direction: "right" }], {
   list() {
     saveNow();
     const kept = files.list();
@@ -1167,9 +1166,10 @@ const gallery = new Gallery<Drawn, FlowFile>({ button: byId("workspace-open"), p
     return kept.some((f) => f.id === file.id) ? kept : [file, ...kept];
   },
   current: () => file.id,
-  key: ({ source, direction, view }) => JSON.stringify([source, direction, view]),
+  key,
   picture,
   open(f) {
+    kinds.close();
     if (f.id !== file.id) open(latest(f));
   },
   rename(f, title) {
@@ -1202,16 +1202,17 @@ const gallery = new Gallery<Drawn, FlowFile>({ button: byId("workspace-open"), p
     } });
   },
 });
+const kinds = new Kinds([documents(), gallery]);
 byId("new-file").addEventListener("click", () => {
-  gallery.close();
+  kinds.close();
   open(newFile("Untitled", ""), true);
 });
 byId("new-example").addEventListener("click", () => {
-  gallery.close();
+  kinds.close();
   open(newFile("Checkout", checkout), true);
 });
 byId("new-plan").addEventListener("click", () => {
-  gallery.close();
+  kinds.close();
   open(newFile("Refund", refund), true);
 });
 byId("empty-example").addEventListener("click", () => {
@@ -1258,8 +1259,14 @@ byId("share").addEventListener("click", async () => {
   const link = `${location.origin}${location.pathname}${LINK}${await pack({ v: 1, title: file.title, source: source(), direction: file.direction, view: file.view })}`;
   await copy(link, "Link copied");
 });
-/** Open the flowchart a link carries. It becomes a file of this browser; the same link again opens that */
+/** Open the flowchart a link carries. It becomes a file of this browser; the same link again opens that.
+ *  A card on the page for ERDs is a link too: to a file of this browser, or to a new one */
 async function openLink(): Promise<boolean> {
+  const [wanted, start] = [asked("open"), asked("start")];
+  const kept = files.list().find((f) => f.id === wanted);
+  if (kept) open(kept);
+  else if (start) byId(start).click();
+  if (kept || start) return true;
   if (!location.hash.startsWith(LINK)) return false;
   try {
     const shared = (await unpack(location.hash.slice(LINK.length))) as { title?: unknown; source?: unknown; direction?: unknown; view?: unknown } | null;

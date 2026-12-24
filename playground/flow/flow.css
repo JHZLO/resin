@@ -16,7 +16,6 @@
   --fl-removed: #B42318;
   --fl-changed: #9A6700;
   --rz-grid-dot: #C7C7CC;
-  --chrome: 0 1px 2px rgba(24, 28, 33, 0.05), 0 8px 24px rgba(24, 28, 33, 0.1);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -32,7 +31,6 @@
     --fl-removed: #F97066;
     --fl-changed: #E3B341;
     --rz-grid-dot: #38383A;
-    --chrome: 0 1px 2px rgba(0, 0, 0, 0.3), 0 10px 30px rgba(0, 0, 0, 0.28);
   }
 }
 :root[data-theme="dark"] {
@@ -48,7 +46,6 @@
   --fl-removed: #F97066;
   --fl-changed: #E3B341;
   --rz-grid-dot: #38383A;
-  --chrome: 0 1px 2px rgba(0, 0, 0, 0.3), 0 10px 30px rgba(0, 0, 0, 0.28);
 }
 
 * { box-sizing: border-box; }
@@ -61,41 +58,13 @@ p { margin: 0; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-/* ---- the corners ---- */
-.bar { position: fixed; inset: 0 0 auto; z-index: 8; display: flex; justify-content: space-between; align-items: flex-start; padding: calc(env(safe-area-inset-top, 0px) + 14px) 14px 0; pointer-events: none; }
-.corner-group { display: flex; gap: 8px; }
-.corner { pointer-events: auto; display: inline-flex; align-items: center; gap: 2px; height: 38px; padding: 0 4px; }
-:is(.corner, .pane-source, .dock, .isle, .ctx-in, .views-row, .toast) { border: 1px solid var(--g-hair); border-radius: 12px; background: var(--panel); box-shadow: var(--chrome); }
-.corner-edit:has(#editor-show[hidden]) { display: none; }
-.corner-sep, .sep { width: 1px; height: 16px; margin: 0 4px; background: var(--g-hair2); flex: none; }
-.brand { display: inline-flex; align-items: center; gap: 8px; padding: 0 10px 0 8px; color: var(--g-text); text-decoration: none; font-size: 16px; font-weight: 600; letter-spacing: -0.4px; }
-.brand svg { width: 22px; height: 22px; flex: none; }
+/* ---- the panes and docks that float over the board, and the buttons in them ---- */
+:is(.pane-source, .dock, .isle, .ctx-in, .views-row, .toast) { border: 1px solid var(--g-hair); border-radius: 12px; background: var(--panel); box-shadow: var(--chrome); }
+.sep { width: 1px; height: 16px; margin: 0 4px; background: var(--g-hair2); flex: none; }
 .btn { display: inline-flex; align-items: center; gap: 6px; height: 30px; min-width: 30px; padding: 0 8px; border: 1px solid transparent; border-radius: 8px; color: var(--g-t2); font-size: 13px; text-decoration: none; white-space: nowrap; transition: background-color .15s, color .15s, transform .35s var(--g-spring); }
 .btn.icon { justify-content: center; padding: 0; }
 .btn svg { width: 16px; height: 16px; flex: none; }
-.btn .chev { width: 13px; height: 13px; margin-left: -2px; color: var(--g-t3); }
-.btn[aria-expanded="true"] { background: var(--g-hair); color: var(--g-text); }
 @media (hover: hover) and (pointer: fine) { .btn:hover { background: var(--g-hair); color: var(--g-text); } }
-#theme .i { display: none; }
-#theme[data-mode="auto"] .i-auto, #theme[data-mode="light"] .i-light, #theme[data-mode="dark"] .i-dark { display: block; }
-.link-source > svg:first-child { display: none; }
-.star-label { display: inline-flex; align-items: center; gap: 4px; }
-.star-label svg { width: 13px; height: 13px; }
-.star-count { padding-left: 8px; border-left: 1px solid var(--g-hair2); font-variant-numeric: tabular-nums; }
-
-/* which kind of diagram: the highlight slides from page to page (view transitions, below) */
-.kinds { display: inline-flex; gap: 2px; }
-.kinds a { position: relative; display: inline-flex; align-items: center; height: 30px; padding: 0 10px; border-radius: 8px; color: var(--g-t2); font-size: 13px; text-decoration: none; }
-.kinds a > span { position: relative; }
-.kinds [aria-current] { color: var(--g-text); font-weight: 550; }
-.kinds [aria-current] i { position: absolute; inset: 0; border-radius: 8px; background: var(--g-hair); view-transition-name: kind; }
-@media (hover: hover) and (pointer: fine) { .kinds a:not([aria-current]):hover { color: var(--g-text); } }
-
-.doc-pick { color: var(--g-text); font-weight: 500; }
-.doc-pick #document-name { max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
-.doc-pick small { display: inline-flex; align-items: center; gap: 5px; color: var(--g-t3); font-size: 12px; font-weight: 400; }
-.doc-pick small i { width: 6px; height: 6px; border-radius: 50%; background: var(--g-ok); }
-.doc-pick.is-unsaved small i { background: var(--g-warn); }
 
 /* ---- menus ---- */
 .menu-wrap { position: relative; }
@@ -107,13 +76,6 @@ p { margin: 0; }
 @media (hover: hover) and (pointer: fine) { .menu button:hover { background: var(--g-hair); } }
 .menu-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 1.4; }
 .menu-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; line-height: 1.4; color: var(--g-t2); }
-/* ---- the drawings on the cards (gallery.css) ---- */
-.sk-shape { fill: var(--fl-panel); stroke: var(--fl-line); }
-.sk-shape.is-start { fill: var(--fl-text); stroke: none; }
-.sketch :is(.is-added, .is-pass) { stroke: var(--fl-added); opacity: 1; }
-.sketch :is(.is-removed, .is-fail) { stroke: var(--fl-removed); opacity: 1; }
-.sketch .is-changed { stroke: var(--fl-changed); opacity: 1; }
-
 /* ---- the panes ---- */
 body { --pane: min(420px, 34vw); }
 .work { position: fixed; inset: 0; }
@@ -356,7 +318,6 @@ path.fl-size { fill: none; stroke: transparent; stroke-width: calc(12px * var(--
 .toast button { flex: none; height: 28px; margin: 0 -10px 0 8px; padding: 0 10px; border-radius: 9px; font-weight: 600; background: var(--g-hair); }
 
 @media (prefers-reduced-motion: no-preference) {
-  @view-transition { navigation: auto; }
   .is-moving > .pane-source { transition: transform .6s var(--g-spring), opacity .25s ease, visibility 0s linear 0s; }
   .is-moving.is-folded > .pane-source { transition: transform .6s var(--g-spring), opacity .25s ease, visibility 0s linear .6s; }
   .is-moving > .pane-board { transition: left .5s var(--ease-drawer); }
@@ -373,18 +334,10 @@ path.fl-size { fill: none; stroke: transparent; stroke-width: calc(12px * var(--
 /* narrower: the zoom goes first, it has the wheel and two fingers */
 @media (max-width: 1180px) { .work:not(.is-folded) .zoom :is(#zoom-in, #zoom-out, #zoom-level) { display: none; } }
 @media (max-width: 1000px) {
-  .doc-pick small, .link-docs, .link-source { display: none; }
   .tools button { min-width: 46px; }
 }
 @media (max-width: 700px) {
   body { --pane: calc(100% - 20px); }
-  .bar { padding: calc(env(safe-area-inset-top, 0px) + 12px) 10px 0; }
-  .corner-group { gap: 6px; }
-  .brand-name, .corner .chev, #download > span, .kinds .long { display: none; }
-  #share { width: 30px; padding: 0; font-size: 0; gap: 0; justify-content: center; }
-  .corner-left > .corner:first-child > :not(.kinds) { display: none; }
-  .doc-pick #document-name { max-width: 64px; }
-  .kinds a { padding: 0 7px; font-size: 12.5px; }
   .pane-source { left: 10px; right: 10px; bottom: 10px; }
   .work:not(.is-folded) > .pane-board { left: 0; }
   .work:not(.is-folded) :is(.docks, .views, .isle) { display: none; }

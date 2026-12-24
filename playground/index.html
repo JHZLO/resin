@@ -51,22 +51,6 @@ button { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-/* top bar */
-.bar {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 48px;
-  padding: env(safe-area-inset-top, 0px) 12px 0 16px;
-  border-bottom: 1px solid var(--rule);
-  background: var(--panel);
-}
-.brand { display: inline-flex; align-items: center; gap: 8px; color: inherit; text-decoration: none; }
-/* the logo, as on the site: the gem (website/brand/mark.svg, inlined by the build) and the name */
-.brand svg { width: 22px; height: 22px; flex: none; }
-.brand-name { font-family: var(--font-body); font-weight: 600; font-size: 16px; letter-spacing: -0.025em; }
-.brand-sub { color: var(--muted); font-size: 13px; }
-.bar-actions { margin-left: auto; display: flex; align-items: center; gap: 4px; }
 
 /* buttons */
 .btn {
@@ -91,14 +75,6 @@ button { cursor: pointer; }
 @media (hover: hover) and (pointer: fine) { .btn.ghost:hover { color: var(--ink); background: var(--control-on); } }
 .btn.icon { width: 30px; justify-content: center; padding: 0; }
 .btn svg { width: 16px; height: 16px; flex: none; }
-/* GitHub, with the star count: a click opens the repository, where the star is given */
-.link-source .star-label { display: inline-flex; align-items: center; gap: 4px; }
-.link-source .star-label svg { width: 13px; height: 13px; }
-.star-count { padding-left: 8px; border-left: 1px solid var(--rule); color: var(--muted); font-variant-numeric: tabular-nums; animation: star-in 150ms ease-out; }
-.star-count[hidden] { display: none; }
-@keyframes star-in { from { opacity: 0; } }
-#theme .i { display: none; }
-#theme[data-mode="auto"] .i-auto, #theme[data-mode="light"] .i-light, #theme[data-mode="dark"] .i-dark { display: block; }
 
 /* panes */
 .work {
@@ -244,7 +220,6 @@ button { cursor: pointer; }
 .find-btn svg { width: 14px; height: 14px; flex: none; }
 .find-btn .kbd { margin-left: auto; }
 .head-actions { margin-left: auto; display: inline-flex; gap: 4px; }
-.btn .chev { width: 12px; height: 12px; margin: 0 -2px 0 -1px; color: var(--muted); }
 
 /* download menu: plain (any page) or the whiteboard, light or dark */
 .menu-wrap { position: relative; display: inline-flex; }
@@ -527,9 +502,8 @@ body.is-resizing { cursor: col-resize; user-select: none; }
   .splitter::after { display: none; }
 }
 @media (max-width: 600px) {
-  .brand-sub, .stats, #copy-svg, .bar-actions .link-docs, .link-source .star-label, .find-label, .find-btn .kbd { display: none; }
+  .stats, .find-label, .find-btn .kbd { display: none; }
   .find-btn { min-width: 0; width: 30px; justify-content: center; padding: 0; }
-  .link-source { min-width: 30px; justify-content: center; padding: 0 7px; }
   .float.view button .label-long, .float.zoom .label-long, .float.related .label-long { display: none; }
   /* a phone: the view controls take a second line rather than run off the screen */
   .float.view { flex-wrap: wrap; max-width: calc(100% - 24px); }
@@ -542,7 +516,6 @@ body.is-resizing { cursor: col-resize; user-select: none; }
 /* reduced motion: fewer and gentler, not none. Things still fade; nothing slides, grows or presses */
 @media (prefers-reduced-motion: reduce) {
   .switch, .switch::after,   .btn:active, .float button:active, .menu button:active, .find-btn:active { transform: none; }
-  .star-count { animation: none; }
   .menu, .inspector, .toast, .pop, .palette { transition: opacity 150ms ease; }
   @starting-style {
     .menu, .inspector, .palette { transform: none; }
@@ -572,13 +545,12 @@ body.is-resizing { cursor: col-resize; user-select: none; }
 .workspace-choice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 0; font-size: 12px; overflow-wrap: anywhere; }
 .workspace-choice small { width: 100%; padding-left: 24px; color: var(--muted); }
 .document-bar { flex-shrink: 0; min-height: 32px; font-size: 11px; }
-#save-status { color: var(--muted); white-space: nowrap; }
 #save-error { color: var(--warn); padding: 8px 12px; }
 .layout-status { top: auto; bottom: 66px; left: 12px; right: 12px; max-width: 620px; font-size: 12px; gap: 10px; }
 .layout-status span { flex: 1; }
 #view-summary { flex-shrink: 0; font-size: 12px; }
 /* The view filter floats under the header like the related tables pill, never under the header itself */
-#view-summary:not([hidden]) { position: absolute; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 64px); translate: -50% 0; z-index: 7; display: flex; align-items: center; gap: 10px; width: max-content; max-width: calc(100% - 24px); height: 36px; padding: 3px 3px 3px 14px; border: 1px solid var(--g-hair); border-radius: 999px; background: var(--g-glass); box-shadow: 0 10px 30px rgba(0,0,0,.28); color: var(--g-t2); }
+#view-summary:not([hidden]) { position: absolute; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 64px); translate: -50% 0; z-index: 7; display: flex; align-items: center; gap: 10px; width: max-content; max-width: calc(100% - 24px); height: 36px; padding: 3px 3px 3px 14px; border: 1px solid var(--g-hair); border-radius: 999px; background: var(--g-glass); box-shadow: var(--chrome); color: var(--g-t2); }
 #view-summary #view-reset { height: 28px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--g-hair); color: var(--g-text); }
 .panel:has(.float.related:not([hidden])) #view-summary { top: calc(env(safe-area-inset-top, 0px) + 108px); }
 @media (max-width: 600px) {
@@ -586,23 +558,12 @@ body.is-resizing { cursor: col-resize; user-select: none; }
   .workspace > .workspace-actions { padding: 8px 12px; }
   .workspace-message { padding: 8px 12px; }
   .pane-title { display: none; }
-  .bar-actions { gap: 4px; }
-  .bar { flex-wrap: wrap; row-gap: 4px; }
-  #workspace-open, #edit-copy { font-size: 12px; padding: 0 8px; }
 }
 
 /* ---- 1.0 layout: the canvas fills the window; controls float over it in the corners and in two docks
    at the bottom; problems and "related only" sit in an island at the top; the editor is a floating panel
    on the left and the details a floating panel on the right (or centered) ---- */
 body { display: block; overflow: hidden; }
-.bar { position: fixed; inset: 0 0 auto 0; z-index: 8; min-height: 0; padding: calc(env(safe-area-inset-top, 0px) + 12px) 12px 0; border: 0; background: none; pointer-events: none; align-items: flex-start; }
-.corner { pointer-events: auto; display: inline-flex; align-items: center; gap: 4px; padding: 5px; border: 1px solid var(--rule); border-radius: 14px; background: color-mix(in srgb, var(--panel) 86%, transparent); box-shadow: var(--shadow); }
-.corner-left { gap: 10px; }
-.bar-left { display: inline-flex; align-items: center; gap: 6px; }
-.bar-left .stats { white-space: nowrap; }
-.corner .btn { border-color: transparent; background: transparent; height: 30px; border-radius: 9px; }
-@media (hover: hover) and (pointer: fine) { .corner .btn:hover { background: var(--control-on); } }
-.corner #download { background: var(--control-on); }
 .work { position: fixed; inset: 0; display: block; }
 .pane-diagram { position: absolute; inset: 0; background: var(--canvas); }
 .pane-diagram > .panel { height: 100%; }
@@ -647,46 +608,17 @@ body { display: block; overflow: hidden; }
 @media (max-width: 700px) {
   .pane-source { width: calc(100% - 24px); }
   .work:not(.is-folded) > .pane-diagram { left: 0; }
-  .bar-left .stats, .brand-sub { display: none; }
-  .corner-right :is(#copy-svg, .link-docs, .star-label, #explore-open, .star-count) { display: none; }
-  .corner-right #share { font-size: 0; gap: 0; width: 30px; justify-content: center; padding: 0; }
-  .corner-right #download { padding: 0 8px; }
   .docks { gap: 6px; max-width: calc(100% - 16px); }
   .float.dock { padding: 0 4px; }
   .float.dock button { padding: 0 8px; }
   .dock :is(#view-open, #dock-sql) span, .dock .find-btn .kbd, .float.zoom #grid-toggle { display: none; }
-  .corner-left { padding-left: 8px; }
-  .brand-name { display: none; }
 }
 .ins-body { padding: 4px 24px 28px; }
 /* ---- overhaul-v3 chrome: glass pills, a tabbed editor */
-:is(.corner, .pane-source, .float.dock, .isle-problems, .float.related, .float.view.view-pop) { background: var(--g-glass); border: 1px solid var(--g-hair); box-shadow: 0 1px 0 rgba(255,255,255,.04) inset, 0 10px 30px rgba(0,0,0,.28); }
-.bar { padding: calc(env(safe-area-inset-top, 0px) + 14px) 14px 0; justify-content: space-between; }
-.corner-group { display: flex; gap: 8px; pointer-events: none; }
-.corner { height: 38px; border-radius: 12px; gap: 2px; padding: 0 4px; }
-.corner-left .corner:first-child { padding-left: 4px; }
-.corner .btn, .float.dock button { height: 30px; min-width: 30px; padding: 0 8px; border-radius: 8px; color: var(--g-t2); font-size: 13px; gap: 6px; transition: background .15s, color .15s, transform .35s var(--g-spring); }
-@media (hover: hover) and (pointer: fine) { .corner .btn:hover, .float.dock button:hover { background: var(--g-hair); color: var(--g-text); } }
-.corner .btn:active, .float.dock button:active { transform: scale(.94); }
-.corner #download, .corner .ib-strong { background: transparent; color: var(--g-text); }
-.corner .brand { padding: 0 10px 0 8px; gap: 8px; font-weight: 650; font-size: 14px; letter-spacing: -.01em; color: var(--g-text); }
-.corner-sep { width: 1px; height: 16px; background: var(--g-hair2); margin: 0 4px; }
-/* which kind of diagram: the highlight slides from page to page (view transitions) */
-.kinds { display: inline-flex; gap: 2px; }
-.kinds a { position: relative; display: inline-flex; align-items: center; height: 30px; padding: 0 10px; border-radius: 8px; color: var(--g-t2); font-size: 13px; text-decoration: none; }
-.kinds a > span { position: relative; }
-.kinds [aria-current] { color: var(--g-text); font-weight: 550; }
-.kinds [aria-current] i { position: absolute; inset: 0; border-radius: 8px; background: var(--g-hair); view-transition-name: kind; }
-@media (hover: hover) and (pointer: fine) { .kinds a:not([aria-current]):hover { color: var(--g-text); } }
-@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }
-.doc-pick { color: var(--g-text) !important; font-weight: 500; }
-.doc-pick small { display: inline-flex; align-items: center; gap: 5px; color: var(--g-t3); font-weight: 400; font-size: 12px; }
-.doc-pick small i { width: 6px; height: 6px; border-radius: 50%; background: var(--g-ok); }
-.doc-pick .chev { width: 14px; height: 14px; }
-.corner .doc-pick[aria-expanded="true"] { background: var(--g-hair); }
-.corner-edit:has(#editor-show[hidden]) { display: none; }
-.link-source .star-label { display: inline-flex; align-items: center; gap: 4px; }
-.link-source > svg:first-child { display: none; }
+:is(.pane-source, .float.dock, .isle-problems, .float.related, .float.view.view-pop) { background: var(--g-glass); border: 1px solid var(--g-hair); box-shadow: var(--chrome); }
+.float.dock button { height: 30px; min-width: 30px; padding: 0 8px; border-radius: 8px; color: var(--g-t2); font-size: 13px; gap: 6px; transition: background .15s, color .15s, transform .35s var(--g-spring); }
+@media (hover: hover) and (pointer: fine) { .float.dock button:hover { background: var(--g-hair); color: var(--g-text); } }
+.float.dock button:active { transform: scale(.94); }
 /* docks */
 .float.dock { height: 52px; border-radius: 18px; padding: 0 7px; gap: 2px; }
 .float.dock button { height: 38px; min-width: 38px; padding: 0 10px; border-radius: 11px; gap: 7px; }
@@ -717,33 +649,17 @@ body { display: block; overflow: hidden; }
 .pane-source .status .stats { margin-left: auto; color: var(--g-t3); }
 .pane-source .status-pos { order: -1; margin: 0; color: var(--g-t3); }
 @media (max-width: 700px) {
-  .doc-pick small, .link-source, .link-docs, .float.dock .kbd, .float.dock button > span { display: none !important; }
-  .doc-pick #document-name { max-width: 60px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .corner .brand, .corner .brand + .corner-sep, .kinds .long, .corner:has(#edit-copy:not([hidden])) .kinds { display: none; }
-  .kinds a { padding: 0 7px; font-size: 12.5px; }
-  .corner-left { padding-left: 0; }
-  .corner-left .corner-sep { margin: 0 1px; }
-  .corner-right #share, .corner-right #download { font-size: 0; gap: 0; padding: 0 7px; }
-  .corner-right #download .chev { display: none; }
-  .corner .brand-name { display: none; }
-  .bar { padding-left: 10px; padding-right: 10px; }
-  .corner-group { gap: 6px; }
+  .float.dock .kbd, .float.dock button > span { display: none !important; }
 }
-.toast { min-height: 38px; width: max-content; max-width: min(420px, calc(100vw - 20px)); display: flex; align-items: center; padding: 8px 16px; line-height: 1.4; overflow-wrap: anywhere; border-radius: 14px; background: var(--g-glass); color: var(--g-text); font-weight: 500; border: 1px solid var(--g-hair); box-shadow: 0 10px 30px rgba(0,0,0,.28); z-index: 12; }
+.toast { min-height: 38px; width: max-content; max-width: min(420px, calc(100vw - 20px)); display: flex; align-items: center; padding: 8px 16px; line-height: 1.4; overflow-wrap: anywhere; border-radius: 14px; background: var(--g-glass); color: var(--g-text); font-weight: 500; border: 1px solid var(--g-hair); box-shadow: var(--chrome); z-index: 12; }
 .toast button { flex: none; height: 28px; margin: -3px -10px -3px 12px; padding: 0 10px; border: 0; border-radius: 9px; font-weight: 600; background: var(--g-hair); }
-/* the documents (gallery.css), under the name of the open one */
+/*HEADER-CSS*/
 /*GALLERY-CSS*/
-@media (min-width: 1001px) { .files-menu { left: -4px; top: calc(100% + 12px); } }
-.files-menu { right: auto; border-color: var(--g-hair2); border-radius: 14px; transform-origin: top left; }
-.files-menu .files-more { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 0 auto; }
-.files-menu .files-more button { gap: 7px; padding: 6px 9px; box-shadow: none; color: var(--g-t2); }
+.files .files-more { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 0 auto; }
+.files .files-more button { gap: 7px; padding: 6px 9px; box-shadow: none; color: var(--g-t2); }
 .files-more svg { flex: none; width: 15px; height: 15px; }
-.files-menu.is-over #open-file { color: var(--g-text); box-shadow: 0 0 0 2px var(--accent); }
-.sk-table { fill: light-dark(#FFFFFF, #262628); stroke: #8E8E93; }
-/* words, which get smaller with the drawing: lines of one width would run together */
-.sketch :is(.sk-name, .sk-rows) { fill: none; stroke: var(--g-text); stroke-width: 9; vector-effect: none; opacity: .75; }
-.sketch .sk-rows { stroke-width: 8; opacity: .25; }
-@media (max-width: 700px) { .files-menu .files-more { margin-left: -9px; } }
+.files.is-over #open-file { color: var(--g-text); box-shadow: 0 0 0 2px var(--accent); }
+@media (max-width: 700px) { .files .files-more { margin-left: -9px; } }
 /* editor and docked panel both open: the docks stack and drop their labels to fit the gap between them */
 @media (min-width: 701px) { .work:not(.is-folded) .panel.has-inspector:not(:has(.inspector.is-centered, .inspector.is-sql)) .docks { flex-direction: column-reverse; gap: 8px; }
   .work:not(.is-folded) .panel.has-inspector:not(:has(.inspector.is-centered, .inspector.is-sql)) .docks :is(.find-label, .kbd, button > span) { display: none; } }
@@ -762,7 +678,7 @@ body { display: block; overflow: hidden; }
   @starting-style { .pop { opacity: 0; scale: .94; } }
   .toast { transition: opacity .15s ease, transform .45s var(--g-spring); }
   @starting-style { .toast { opacity: 0; transform: translate(-50%, -10px) scale(.94); } }
-  .corner .btn:active, .float.dock button:active, .pane-source .head-actions .btn:active { transform: scale(.94); }
+  .float.dock button:active, .pane-source .head-actions .btn:active { transform: scale(.94); }
 }
 /* overhaul-v3 motion: the problem island springs in, pings once and opens a hint on hover; cards lift
    under the pointer and the rest of the board steps back around a focus */
@@ -947,10 +863,10 @@ body { display: block; overflow: hidden; }
 .select-list-row.is-active { background: var(--g-hair); color: var(--g-text); }
 .select-list-row[aria-selected="true"] { color: var(--g-text); font-weight: 600; }
 .select-list-row[aria-selected="true"]::after { content: ""; width: 12px; height: 12px; margin-left: auto; padding-left: 12px; background: var(--g-amber); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12 5 5 9-10'/%3E%3C/svg%3E") right center / 12px no-repeat; }
-:is(.corner, .float, .pane-source .pane-head, .workspace, .inspector) :focus-visible:not(.cm-content) { outline: 2px solid var(--g-amber); outline-offset: 1px; }
+:is(.float, .pane-source .pane-head, .workspace, .inspector) :focus-visible:not(.cm-content) { outline: 2px solid var(--g-amber); outline-offset: 1px; }
 /* zoom dock and minimap, as in overhaul-v3 */
 .float.zoom.dock button[id]:not(#zoom-level) { padding: 0; width: 38px; }
-.minimap { position: absolute; right: 14px; bottom: calc(env(safe-area-inset-bottom, 0px) + 80px); z-index: 6; width: 180px; height: 120px; border-radius: 14px; overflow: hidden; cursor: pointer; background: var(--g-glass); border: 1px solid var(--g-hair); box-shadow: 0 10px 30px rgba(0,0,0,.28); touch-action: none; }
+.minimap { position: absolute; right: 14px; bottom: calc(env(safe-area-inset-bottom, 0px) + 80px); z-index: 6; width: 180px; height: 120px; border-radius: 14px; overflow: hidden; cursor: pointer; background: var(--g-glass); border: 1px solid var(--g-hair); box-shadow: var(--chrome); touch-action: none; }
 .minimap canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .minimap-view { position: absolute; border: 1.5px solid var(--g-amber); border-radius: 6px; background: color-mix(in srgb, var(--g-amber) 6%, transparent); pointer-events: none; }
 @media (prefers-reduced-motion: no-preference) { .minimap { transition: opacity .2s ease, transform .5s var(--g-spring); } @starting-style { .minimap { opacity: 0; transform: scale(.9) translateY(10px); } } }
@@ -980,34 +896,7 @@ body { display: block; overflow: hidden; }
 </head>
 <body>
 <header class="bar">
-  <div class="corner-group corner-left">
-  <div class="corner">
-  <a class="brand" href="../" aria-label="resin home">
-    %MARK%<span class="brand-name">resin</span>
-  </a>
-  <span class="corner-sep" aria-hidden="true"></span>
-  <nav class="kinds" aria-label="Kind of diagram"><a href="./" aria-current="page"><i></i><span>ERD</span></a><a href="flow/" aria-label="Flowchart"><span>Flow</span><span class="long">chart</span></a></nav>
-  <span class="corner-sep" aria-hidden="true"></span>
-  <span class="menu-wrap"><button type="button" class="btn ghost doc-pick" id="workspace-open" aria-label="Documents" aria-haspopup="dialog" aria-expanded="false" aria-controls="files-menu" title="Documents"><span id="document-name">Untitled</span><small><i aria-hidden="true"></i><span id="save-status">Saved locally</span></small><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
-    <div class="menu files-menu" id="files-menu" role="dialog" aria-label="Documents" tabindex="-1" hidden>
-      <ul class="cards">
-        <li class="card"><button type="button" class="card-open" id="new-file" aria-labelledby="new-file-name"><span class="pic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5.5v13M5.5 12h13"/></svg></span></button><span class="card-name" id="new-file-name">New document</span></li>
-      </ul>
-      <div class="examples">
-        <span>Start from an example</span>
-        <button type="button" id="new-orders"><span class="pic"></span><span>Orders</span></button>
-        <button type="button" id="new-shop"><span class="pic"></span><span>Shop <small>With services</small></span></button>
-        <span class="files-more">
-          <button type="button" id="open-file" title="Open an .erd or .sql file, or drop it here"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 18V6.5a2 2 0 0 1 2-2h3.6l2.2 2.5h7.2a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2Z"/></svg>Open a file</button>
-          <button type="button" id="open-history" title="Go back to an earlier version of the open document"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5v5h5"/><path d="M4.6 10A8 8 0 1 1 4 13.5M12 8v4.5l3 1.8"/></svg>Earlier versions</button>
-        </span>
-        <input type="file" id="file-pick" accept=".erd,.sql,text/plain" aria-label="Open an .erd or .sql file" hidden>
-      </div>
-    </div></span>
-  <button type="button" class="btn" id="edit-copy" hidden>Edit a copy</button>
-  </div>
-  <div class="corner corner-edit"><button type="button" class="btn ghost icon" id="editor-show" aria-label="Show the editor" title="Show the editor (Ctrl or Cmd + \)" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M13.5 10l2 2-2 2"/></svg></button></div>
-  </div>
+  <!--HEADER-->
   <div class="corner-group corner-right">
   <div class="corner">
     <button type="button" class="btn ghost icon" id="theme" aria-label="Theme: auto" title="Theme: auto" data-mode="auto">
@@ -1022,13 +911,11 @@ body { display: block; overflow: hidden; }
       <span class="star-count" data-stars hidden></span>
     </a>
   </div>
-  <div class="bar-actions corner">
+  <div class="corner">
     <button type="button" class="btn" id="share"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>Share</button>
     <span class="menu-wrap">
-          <button type="button" class="btn ib-strong" id="download" aria-haspopup="menu" aria-expanded="false" aria-controls="download-menu" title="Download SVG">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>
-            Export
-            <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          <button type="button" class="btn" id="download" aria-haspopup="menu" aria-expanded="false" aria-controls="download-menu" title="Download SVG">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg><span>Export</span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
           </button>
           <div class="menu" id="download-menu" role="menu" aria-label="Download SVG" hidden>
             <button type="button" role="menuitem" id="download-png"><span class="menu-title">PNG image</span><span class="menu-sub">Current theme, up to 2x resolution</span></button>

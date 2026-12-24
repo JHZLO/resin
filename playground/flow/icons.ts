@@ -1,8 +1,8 @@
-// The icons the flowchart page and the gallery draw from their scripts
+// The icons that scripts draw: on the flowchart page, in the gallery and in the header
 
 import type { NodeKind } from "../../src/flow/index.ts";
 
-const svg = (body: string): string => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+export const svg = (body: string, name = ""): string => `<svg${name && ` class="${name}"`} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 
 export const KIND_ICONS: Record<NodeKind, string> = {
   start: svg('<rect x="2.5" y="7" width="19" height="10" rx="5" fill="currentColor"/>'),

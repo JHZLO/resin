@@ -1,40 +1,43 @@
-/* What a page keeps, as cards with a drawing each (gallery.ts). The build puts this sheet into both
-   playground pages, after their own menus. */
-.files-menu { display: flex; flex-direction: column; gap: 0; width: 684px; max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 74px); padding: 0; outline: none; }
-@media (prefers-reduced-motion: no-preference) {
-  #files-menu { transition: opacity .15s ease, transform .2s var(--ease-out); }
-  @starting-style { #files-menu { transform: scale(.97) translateY(-4px); } }
-}
-/* The name is pressed with the card: a card that shrinks under the pointer would lose the click */
-.files-menu button:active { transform: none; }
-.cards { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 12px; margin: 0; padding: 14px; overflow: auto; list-style: none; }
+/* What the playground keeps, as cards with a drawing each (gallery.ts), in the box of the header that
+   grows for them (kinds.ts). The build puts this sheet into both pages, after header.css. */
+.files { position: absolute; left: 0; top: 41px; display: flex; flex-direction: column; width: min(684px, calc(100vw - var(--hub-x, 0px) - 16px)); max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 72px); outline: none; transition: opacity .16s ease, filter .16s ease, transform .28s ease, display .16s allow-discrete; }
+/* It leaves the way it is told to, and what comes next arrives from the other side */
+.files[hidden] { display: none; opacity: 0; filter: blur(5px); transform: translate(var(--x), var(--y)); }
+.files.is-arriving :is(.card, .examples) { animation: files-fade .4s ease backwards, files-in .7s cubic-bezier(.16, 1, .3, 1) backwards; animation-delay: calc(min(var(--i, 0), 9) * 45ms + 70ms); }
+.files.is-arriving .examples { --i: 4; }
+@keyframes files-fade { from { opacity: 0; filter: blur(5px); } }
+@keyframes files-in { from { transform: translate(var(--x), var(--y)) scale(.98); } }
+@media (prefers-reduced-motion: reduce) { .files { transition: opacity .15s ease, display .15s allow-discrete; } .files[hidden] { filter: none; transform: none; } }
+.files :is(button, a) { border: 0; background: none; color: inherit; text-align: left; text-decoration: none; transition: background-color .12s; }
+.cards { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 12px; margin: 0; padding: 9px 14px 14px; overflow: auto; list-style: none; }
 .card { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; }
-.files-menu .card-open { display: block; padding: 0; border-radius: 10px; }
+.files .card-open { display: block; padding: 0; border-radius: 10px; }
 .card-open::after { content: ""; position: absolute; inset: 0; }
 .pic { display: grid; place-items: center; overflow: hidden; border-radius: 10px; background: var(--stage); box-shadow: 0 0 0 1px var(--g-hair); transition: box-shadow .15s; }
 .card .pic { aspect-ratio: 2; }
 [aria-current] > .pic { box-shadow: 0 0 0 2px var(--accent); }
-#new-file .pic { background: none; box-shadow: none; border: 1px dashed var(--g-t3); }
-#new-file svg { width: 20px; height: 20px; }
-#files-menu .card-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; background: none; }
+.card:first-child .pic { background: none; box-shadow: none; border: 1px dashed var(--g-t3); }
+.card:first-child svg { width: 20px; height: 20px; }
+.files .card-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; background: none; }
 .card-name { margin: 7px 2px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 20px; }
 [aria-current] ~ .card-name { font-weight: 600; }
 input.card-name { position: relative; z-index: 1; width: calc(100% + 8px); height: 22px; margin: 6px -4px -1px; padding: 0 5px; border: 1px solid var(--accent); border-radius: 6px; background: var(--panel); color: inherit; font-family: inherit; }
-#files-menu input.card-name { outline: none; }
+.files input.card-name { outline: none; }
 .card-sub { margin: 0 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; line-height: 17px; color: var(--g-t2); font-variant-numeric: tabular-nums; }
 .card-acts { position: absolute; top: 6px; right: 6px; z-index: 1; display: flex; padding: 1px; border: 1px solid var(--g-hair2); border-radius: 9px; background: var(--panel); opacity: 0; transition: opacity .12s; }
-.files-menu .card-acts button { display: grid; grid-template-columns: auto; place-items: center; width: 26px; height: 26px; padding: 0; border-radius: 7px; color: var(--g-t2); }
+.files .card-acts button { display: grid; grid-template-columns: auto; place-items: center; width: 26px; height: 26px; padding: 0; border-radius: 7px; color: var(--g-t2); }
 .card-acts svg { width: 15px; height: 15px; }
 .card:focus-within .card-acts { opacity: 1; }
 .examples { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 14px; border-top: 1px solid var(--g-hair); font-size: 12.5px; }
 .examples > span { margin-right: 4px; font-size: 12px; color: var(--g-t2); }
-.files-menu .examples button { display: flex; align-items: center; gap: 9px; width: auto; padding: 4px 11px 4px 4px; box-shadow: 0 0 0 1px var(--g-hair2); }
+.files .examples :is(button, a) { display: flex; align-items: center; gap: 9px; width: auto; padding: 4px 11px 4px 4px; border-radius: 9px; box-shadow: 0 0 0 1px var(--g-hair2); }
 .examples .pic { width: 42px; height: 28px; border-radius: 6px; }
 .examples small { font-size: 12px; color: var(--g-t2); }
 @media (hover: hover) and (pointer: fine) {
-  .files-menu .card-open:hover, .files-menu .card-acts button:hover { background: none; }
+  .files .card-open:hover, .files .card-acts button:hover { background: none; }
   .card-open:not([aria-current]):hover > .pic { box-shadow: 0 0 0 1px var(--g-t3); }
-  #new-file:hover .pic { border-color: var(--g-t2); box-shadow: none; }
+  .card:first-child .card-open:hover .pic { border-color: var(--g-t2); box-shadow: none; }
+  .files .examples :is(button, a):hover { background: var(--g-hair); }
   .card:hover .card-acts { opacity: 1; }
   .card-acts button:hover { color: var(--g-text); }
   .card-acts [data-do="remove"]:hover { color: var(--danger); }
@@ -42,7 +45,7 @@ input.card-name { position: relative; z-index: 1; width: calc(100% + 8px); heigh
 /* A finger has no hover: under the name, where they are always seen and hide nothing of the drawing */
 @media (hover: none), (any-pointer: coarse) {
   .card-acts { position: relative; inset: auto; justify-self: start; margin: 2px -8px 0; padding: 0; border: 0; background: none; opacity: 1; }
-  .files-menu .card-acts button { width: 36px; height: 36px; }
+  .files .card-acts button { width: 36px; height: 36px; }
   input.card-name { font-size: 16px; }
 }
 .sketch { display: block; width: 100%; height: 100%; }
@@ -53,12 +56,17 @@ input.card-name { position: relative; z-index: 1; width: calc(100% + 8px); heigh
 .sk-area { fill: color-mix(in srgb, var(--g-text) 4%, transparent); }
 .sketch path { vector-effect: non-scaling-stroke; }
 .sk-line { fill: none; stroke: #8E8E93; opacity: .7; }
+:is(.sk-table, .sk-shape) { fill: light-dark(#FFFFFF, #262628); stroke: #8E8E93; }
+/* the words of a table, which get smaller with the drawing: lines of one width would run together */
+.sketch :is(.sk-name, .sk-rows) { fill: none; stroke: var(--g-text); stroke-width: 9; vector-effect: none; opacity: .75; }
+.sketch .sk-rows { stroke-width: 8; opacity: .25; }
+.sk-shape.is-start { fill: var(--g-text); stroke: none; }
+.sketch :is(.is-added, .is-pass) { stroke: var(--ok); opacity: 1; }
+.sketch :is(.is-removed, .is-fail) { stroke: var(--danger); opacity: 1; }
+.sketch .is-changed { stroke: var(--warn); opacity: 1; }
 /* Above the page's own place for a message, which the cards lie over */
-body:has(#files-menu:not([hidden])) .toast { top: auto !important; bottom: calc(env(safe-area-inset-bottom, 0px) + 84px); }
-@media (max-width: 1000px) {
-  .files-menu { position: fixed; left: 14px; top: calc(env(safe-area-inset-top, 0px) + 60px); width: min(684px, calc(100vw - 28px)); }
-}
+body:has(.hub.is-open) .toast { top: auto !important; bottom: calc(env(safe-area-inset-bottom, 0px) + 84px); }
 @media (max-width: 700px) {
-  .files-menu { left: 10px; top: calc(env(safe-area-inset-top, 0px) + 58px); width: calc(100vw - 20px); }
+  .files { width: calc(100vw - 22px); }
   .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

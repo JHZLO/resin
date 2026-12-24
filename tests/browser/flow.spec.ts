@@ -156,7 +156,7 @@ test("keeps a flowchart from a link, once", async ({ page }) => {
   await expect(page.locator(".fl-node")).toHaveCount(3);
   await open(page);
   await page.locator("#workspace-open").click();
-  await expect(page.locator("#files [data-file]")).toHaveCount(1);
+  await expect(page.locator("#files-menu [data-file]")).toHaveCount(1);
 });
 
 /** Orders is open, Refund and a flowchart with an error are the other two */
@@ -170,14 +170,14 @@ async function openThree(page: Page) {
   await page.goto("/playground/flow/");
   await expect(page.locator("#document-name")).toHaveText("Orders");
 }
-const cards = (page: Page) => page.locator("#files span.card-name");
-const card = (page: Page, title: string) => page.locator("#files .card").filter({ has: page.getByRole("button", { name: title, exact: true }) });
+const cards = (page: Page) => page.locator("#files-menu span.card-name");
+const card = (page: Page, title: string) => page.locator("#files-menu .card").filter({ has: page.getByRole("button", { name: title, exact: true }) });
 
 test("shows every flowchart as a card with its drawing, and opens one", async ({ page }) => {
   await openThree(page);
   await page.locator("#workspace-open").click();
   await expect(cards(page)).toHaveText(["New flowchart", "Orders", "Refund", "Draft"]);
-  await expect(page.locator("#files .card-sub")).toHaveText(["Just now, 3 shapes", "1 min ago, 1 shape", "2 min ago, has an error"]);
+  await expect(page.locator("#files-menu .card-sub")).toHaveText(["Just now, 3 shapes", "1 min ago, 1 shape", "2 min ago, has an error"]);
   await expect(card(page, "Orders").locator(".sk-shape")).toHaveCount(3);
   await expect(card(page, "Draft").locator("svg.sketch")).toHaveCount(0);
   await expect(page.locator(".examples .sketch")).toHaveCount(2);
@@ -745,13 +745,12 @@ test("keeps every control on a 375px screen", async ({ page }) => {
     .filter(el => el.getClientRects().length).filter(el => { const r = el.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth || r.bottom > innerHeight; }).map(el => el.id || el.textContent));
   expect(outside).toEqual([]);
   await page.locator("#workspace-open").click();
-  const menu = (await page.locator("#files-menu").boundingBox())!;
-  expect([menu.x, menu.x + menu.width]).toEqual([10, 365]);
+  await expect.poll(async () => { const box = (await page.locator(".hub-box").boundingBox())!; return [box.x, Math.round(box.x + box.width)]; }).toEqual([10, 365]);
   await card(page, "Orders").hover();
   await card(page, "Orders").getByRole("button", { name: "Rename" }).click();
   await page.getByRole("textbox", { name: "Name", exact: true }).fill("Orders and refunds ".repeat(6));
   await page.keyboard.press("Enter");
-  await page.locator('#files [data-file] [data-do="remove"]').click();
+  await page.locator('#files-menu [data-file] [data-do="remove"]').click();
   const undo = (await page.locator("#toast button").boundingBox())!;
   expect(undo.x + undo.width).toBeLessThan(365);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);

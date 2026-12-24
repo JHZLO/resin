@@ -1,6 +1,7 @@
-// What a playground page keeps in this browser, as cards that each have a small drawing: the flowcharts
-// of the one page, the documents of the other. The gallery opens under a button, draws the cards and
-// hears what is asked of one; what happens to the files is the page's.
+// What the playground keeps in this browser, as cards that each have a small drawing: the documents of
+// the one page, the flowcharts of the other. The gallery draws the cards and hears what is asked of
+// one; what happens to the files is the page's. The files of the other page are there to be opened.
+// kinds.ts shows and hides it.
 
 import { ICONS } from "./flow/icons.ts";
 import { still } from "./flow/motion.ts";
@@ -24,20 +25,28 @@ export interface Picture {
   said: string;
 }
 
-/** What the page does for the gallery. `D` is what a drawing is made of */
-export interface Files<D, T extends Item & D> {
+/** What a drawing is made from, `D`, and how */
+interface Drawings<D> {
+  /** The same for two that look the same */
+  key(of: D): string;
+  picture(of: D): Promise<Picture>;
+}
+/** What the page does for the gallery of its own files */
+interface OwnFiles<D, T extends Item & D> extends Drawings<D> {
   /** The files as they are by now, in the order of the cards */
   list(): readonly T[];
   /** The id of the open one */
   current(): string;
-  /** The same for two that look the same */
-  key(of: D): string;
-  picture(of: D): Promise<Picture>;
   open(file: T): void;
   rename(file: T, title: string): void;
   /** The id of the copy */
   copy(file: T): string;
   remove(file: T): void;
+}
+/** The files of the other page: a card leads there */
+interface OtherFiles<D, T extends Item & D> extends Drawings<D> {
+  load(): Promise<readonly T[]>;
+  href(file: T): string;
 }
 
 /** Width to height of a card's drawing, and of an example's */
@@ -83,15 +92,6 @@ function sketch({ bounds, marks }: NonNullable<Picture["drawing"]>, ratio: numbe
   return `<svg class="sketch${cut ? ` is-${cut}` : ""}${fresh ? " is-new" : ""}" viewBox="${[x, y, w, h].map(Math.round).join(" ")}" aria-hidden="true">${marks}</svg>`;
 }
 
-/** The layout failed: it is tried again when the gallery opens */
-const NOT_DRAWN: Picture = { drawing: null, said: "not drawn" };
-interface Tile<D> {
-  of: D;
-  key: string;
-  /** Fresh when it was not there before, and fades in */
-  show(picture: Picture, fresh?: boolean): void;
-}
-
 /** The nearest card on the side of an arrow key. To the left and right it stays in the row */
 function nearest(cards: readonly HTMLElement[], here: HTMLElement, [dx, dy]: readonly [number, number]): HTMLElement {
   const middle = (el: Element) => {
@@ -106,80 +106,64 @@ function nearest(cards: readonly HTMLElement[], here: HTMLElement, [dx, dy]: rea
   };
   return cards.reduce((best, el) => (far(el) < far(best) ? el : best), here);
 }
-const ARROWS: Readonly<Record<string, readonly [number, number]>> = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] };
 
-/** The button, the panel under it with the cards, and the page's messages, which may offer to undo
- *  what was done to a card */
-interface Parts {
-  button: HTMLElement;
-  panel: HTMLElement;
-  toast: HTMLElement;
+/** The layout failed: it is tried again when the gallery opens */
+const NOT_DRAWN: Picture = { drawing: null, said: "not drawn" };
+interface Tile<D> {
+  of: D;
+  key: string;
+  /** Fresh when it was not there before, and fades in */
+  show(picture: Picture, fresh?: boolean): void;
 }
 
 export class Gallery<D, T extends Item & D> {
-  private readonly parts: Parts;
+  readonly panel: HTMLElement;
   private readonly cards: HTMLElement;
-  private readonly files: Files<D, T>;
+  private readonly files: OwnFiles<D, T> | OtherFiles<D, T>;
   private readonly examples: Tile<D>[];
   private tiles: Tile<D>[] = [];
   private pictures = new Map<string, Picture>();
   private drawing = false;
 
-  constructor(parts: Parts, examples: readonly (readonly [HTMLElement, D])[], files: Files<D, T>) {
-    this.parts = parts;
-    this.cards = parts.panel.querySelector(".cards")!;
+  /** `examples`: what the examples under the cards are, in their order */
+  constructor(panel: HTMLElement, examples: readonly D[], files: OwnFiles<D, T> | OtherFiles<D, T>) {
+    this.panel = panel;
+    this.cards = panel.querySelector(".cards")!;
     this.files = files;
-    this.examples = examples.map(([button, of]) => this.tile(of, button.querySelector(".pic")!, EXAMPLE));
-    const { button, panel, toast } = parts;
-    button.addEventListener("click", (e) => {
-      if (!panel.hidden) return this.close();
-      panel.hidden = false;
-      button.setAttribute("aria-expanded", "true");
-      this.show();
-      // The keys are for the gallery from here on. Only the keyboard sees where it is
-      (e.detail === 0 ? this.card(files.current()) : panel).focus();
-    });
-    const leave = (e: Event) => {
-      if (!panel.hidden && ![panel, button, toast].some((el) => el.contains(e.target as Node))) this.close();
-    };
-    document.addEventListener("pointerdown", leave, true);
-    document.addEventListener("focusin", leave);
-    window.addEventListener("keydown", (e) => this.press(e), true);
+    const pics = panel.querySelectorAll<HTMLElement>(".examples .pic");
+    this.examples = examples.map((of, i) => this.tile(of, pics[i], EXAMPLE));
   }
 
-  close(focus = false): void {
-    this.parts.panel.hidden = true;
-    this.parts.button.setAttribute("aria-expanded", "false");
-    if (focus) this.parts.button.focus();
+  /** To the card of the open file */
+  focus(): void {
+    this.card("load" in this.files ? undefined : this.files.current()).focus();
   }
 
-  /** The gallery lies over the page: no key is for what is behind it, and undo is for what was done in it */
-  private press(e: KeyboardEvent): void {
-    const { panel, toast } = this.parts;
-    if (panel.hidden || (e.target as Element).matches("input.card-name")) return;
-    e.stopPropagation();
+  step(way: readonly [number, number]): void {
     const active = document.activeElement;
-    if (e.key === "Escape") this.close(true);
-    else if (ARROWS[e.key]) {
-      const cards = [...panel.querySelectorAll<HTMLElement>(".card-open, .examples button")];
-      const here = cards.find((c) => c === active || (active !== null && c.parentElement!.matches(".card") && c.parentElement!.contains(active)));
-      (here ? nearest(cards, here, ARROWS[e.key]) : this.card(this.files.current())).focus();
-    } else if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "z") {
-      if (!toast.hidden) toast.querySelector("button")?.click();
-    } else if (e.key !== "Backspace") return; // to some browsers that key means the page before this one
-    e.preventDefault();
+    const cards = [...this.panel.querySelectorAll<HTMLElement>(".card-open, .examples :is(button, a)")];
+    const here = cards.find((c) => c === active || (active !== null && c.parentElement!.matches(".card") && c.parentElement!.contains(active)));
+    if (here) nearest(cards, here, way).focus();
+    else this.focus();
   }
 
-  /** The files as they are by now, after the card that makes a new one. The one of `id` is gone to */
+  /** The files as they are by now. The one of `id` is gone to */
   show(id?: string): void {
-    if (this.parts.panel.hidden) return;
+    if (!("load" in this.files)) return this.fill(this.files.list(), id);
+    void this.files.load().catch(() => []).then((files) => this.fill(files));
+  }
+
+  /** The cards, after the one that makes a new file */
+  private fill(files: readonly T[], id?: string): void {
+    if (this.panel.hidden) return;
+    // What is done to a card is not another arrival of the others
+    if (id !== undefined) this.panel.classList.remove("is-arriving");
     const cards = () => [...this.cards.querySelectorAll<HTMLElement>("[data-file]")];
     // What the keyboard does lands at once
     const keyed = document.activeElement?.matches(":focus-visible");
     const before = new Map(cards().map((c) => [c.dataset.file, c.getBoundingClientRect()]));
     this.tiles = [...this.examples];
-    const current = this.files.current();
-    this.cards.replaceChildren(this.cards.firstElementChild!, ...this.files.list().map((f) => this.make(f, f.id === current)));
+    this.cards.replaceChildren(this.cards.firstElementChild!, ...files.map((f, i) => this.make(f, i + 1)));
     const used = new Set(this.tiles.map((t) => t.key));
     this.pictures = new Map([...this.pictures].filter(([key, picture]) => used.has(key) && picture !== NOT_DRAWN));
     for (const t of this.tiles) if (this.pictures.has(t.key)) t.show(this.pictures.get(t.key)!);
@@ -207,42 +191,54 @@ export class Gallery<D, T extends Item & D> {
     } };
   }
 
-  private make(file: T, current: boolean): HTMLElement {
+  /** The card at a place in the list: the further back, the later it arrives */
+  private make(file: T, place: number): HTMLElement {
+    const { files } = this;
     const card = document.createElement("li");
     card.className = "card";
     card.dataset.file = file.id;
+    card.style.setProperty("--i", String(place));
+    if ("load" in files) {
+      card.innerHTML = `<a class="card-open" draggable="false"><span class="pic"></span></a><span class="card-name"></span><span class="card-sub"></span>`;
+      (this.label(card, file)[0] as HTMLAnchorElement).href = files.href(file);
+      return card;
+    }
     const act = (what: string, label: string, icon: string) => `<button type="button" data-do="${what}" aria-label="${label}" title="${label}">${icon}</button>`;
     card.innerHTML = `<button type="button" class="card-open"><span class="pic"></span></button><span class="card-name"></span><span class="card-sub"></span><span class="card-acts">${act("rename", "Rename", ICONS.rename)}${act("copy", "Duplicate", ICONS.copy)}${act("remove", "Delete", ICONS.remove)}</span>`;
-    const [open, name, sub, acts] = [...card.children] as HTMLElement[];
-    name.id = `card-${file.id}`;
-    name.textContent = open.title = file.title;
-    open.setAttribute("aria-labelledby", name.id);
+    const [open, name, , acts] = this.label(card, file);
     for (const b of acts.children) b.setAttribute("aria-describedby", name.id);
-    if (current) open.setAttribute("aria-current", "true");
-    const when = ago(file.at, Date.now());
-    sub.textContent = when;
-    this.tiles.push(this.tile(file, open.querySelector(".pic")!, CARD, ({ said }) => (sub.textContent = `${when}, ${said}`)));
-    open.addEventListener("click", () => {
-      this.close();
-      this.files.open(file);
-    });
+    if (file.id === files.current()) open.setAttribute("aria-current", "true");
+    open.addEventListener("click", () => files.open(file));
     acts.addEventListener("click", (e) => {
       const what = (e.target as Element).closest<HTMLElement>("[data-do]")?.dataset.do;
-      if (what === "rename") return this.rename(file, name, open);
+      if (what === "rename") return this.rename(files, file, name, open);
       // Another card has come under the pointer: the second click of two was not meant for it
       if (e.detail > 1) return;
-      if (what === "copy") this.show(this.files.copy(file));
+      if (what === "copy") this.show(files.copy(file));
       if (what === "remove") {
         const next = (card.nextElementSibling ?? card.previousElementSibling) as HTMLElement;
-        this.files.remove(file);
+        files.remove(file);
         this.show(next.dataset.file ?? "");
       }
     });
     return card;
   }
 
+  /** What is on a card, and what it says of its file */
+  private label(card: HTMLElement, file: T): HTMLElement[] {
+    const parts = [...card.children] as HTMLElement[];
+    const [open, name, sub] = parts;
+    name.id = `card-${file.id}`;
+    name.textContent = open.title = file.title;
+    open.setAttribute("aria-labelledby", name.id);
+    const when = ago(file.at, Date.now());
+    sub.textContent = when;
+    this.tiles.push(this.tile(file, open.querySelector(".pic")!, CARD, ({ said }) => (sub.textContent = `${when}, ${said}`)));
+    return parts;
+  }
+
   /** The name turns into a field in its place. It is kept as it is typed: the gallery may close at any time */
-  private rename(file: T, name: HTMLElement, open: HTMLElement): void {
+  private rename(files: OwnFiles<D, T>, file: T, name: HTMLElement, open: HTMLElement): void {
     const before = file.title;
     const input = document.createElement("input");
     input.className = "card-name";
@@ -251,7 +247,7 @@ export class Gallery<D, T extends Item & D> {
     input.spellcheck = false;
     input.value = before;
     input.setAttribute("aria-label", "Name");
-    const title = (text: string) => this.files.rename(file, (file.title = text));
+    const title = (text: string) => files.rename(file, (file.title = text));
     let writing = true;
     const end = () => {
       if (!writing) return;
@@ -281,7 +277,7 @@ export class Gallery<D, T extends Item & D> {
     for (;;) {
       await new Promise((resolve) => setTimeout(resolve));
       const next = this.tiles.find((t) => !this.pictures.has(t.key));
-      if (!next || this.parts.panel.hidden) break;
+      if (!next || this.panel.hidden) break;
       const picture = await this.files.picture(next.of).catch(() => NOT_DRAWN);
       this.pictures.set(next.key, picture);
       for (const t of this.tiles) if (t.key === next.key) t.show(picture, true);

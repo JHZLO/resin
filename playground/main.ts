@@ -10,7 +10,9 @@ import { AnalysisClient } from "./analysis-client.ts";
 import { RenderClient } from "./render-client.ts";
 import { fileName, readFile, saveFile, svgToPng } from "./files.ts";
 import { Gallery, type Item } from "./gallery.ts";
-import { picture } from "./picture.ts";
+import { Kinds } from "./kinds.ts";
+import { asked, flowcharts } from "./others.ts";
+import { key, picture } from "./picture.ts";
 import { isDark, themeButton } from "./theme.ts";
 import { createWorkspace } from "./workspace.ts";
 import { drawing, relatedModel, relationPath, serviceModel, subset } from "./schema-tools.ts";
@@ -74,6 +76,7 @@ function save(): void {
 }
 function showSaveStatus(): void {
   byId("save-status").textContent = documents.error ? "Not saved" : documents.pending ? "Saving…" : "Saved locally";
+  byId("workspace-open").classList.toggle("is-unsaved", documents.error !== null);
   byId("save-error").textContent = documents.error ?? "";
   byId("save-error").hidden = documents.error === null;
 }
@@ -1380,6 +1383,8 @@ function fold(hide: boolean, animate = true): void {
   byId("source").toggleAttribute("inert", hide);
   byId("editor-show").hidden = !hide || state.reading === true;
   if (hide && hadFocus) byId("editor-show").focus();
+  // It is closed for a document that is only for reading, not by choice
+  if (state.reading) return;
   try {
     if (hide) localStorage.setItem(EDITOR_STORE, "hidden");
     else localStorage.removeItem(EDITOR_STORE);
@@ -1642,7 +1647,6 @@ byId("view-reset").addEventListener("click", () => { state.view = {}; state.rela
 byId("explore-open").addEventListener("click", () => workspace.show("Explore"));
 byId("edit-copy").addEventListener("click", () => {
   openDocument(documents.create(`${documents.activeInfo.title} copy`, { ...state, reading: false }));
-  fold(false, false);
 });
 byId("share-reading").addEventListener("click", async () => {
   const hash = await encode({ ...state, reading: true });
@@ -1663,10 +1667,12 @@ function syncReading(): void {
   byId("editor-show").hidden = !folded() || state.reading === true;
 }
 function openDocument(document: LocalDocument): void {
+  const { reading } = state;
   Object.assign(state, { base: null, related: null, service: null, view: {}, reading: false, hide: [] }, upgraded(document.state));
   editor.resetText(state.code);
   closeSqlBar(); closeInspector(); closePop(); fitNext = true;
   syncControls(); syncReading(); save(); scheduleHash(); void render();
+  if (reading && !state.reading) fold(false, false);
 }
 /** A document of its own, drawn the way the open one is */
 function startDocument(title: string, code: string): void {
@@ -1675,15 +1681,13 @@ function startDocument(title: string, code: string): void {
 
 // ---- the documents of this browser ----
 
-const gallery = new Gallery<{ state: SharedState }, Item & { state: SharedState }>({ button: byId("workspace-open"), panel: byId("files-menu"), toast: byId("toast") }, [
-  [byId("new-orders"), { state: { ...state, code: EXAMPLES.order } }],
-  [byId("new-shop"), { state: { ...state, code: EXAMPLES.shop } }],
-], {
+const gallery = new Gallery<{ state: SharedState }, Item & { state: SharedState }>(byId("files-menu"), [EXAMPLES.order, EXAMPLES.shop].map((code) => ({ state: { ...state, code } })), {
   list: () => documents.list().map(({ id, title, updated, state }) => ({ id, title, at: updated, state })),
   current: () => documents.activeInfo.id,
-  key: ({ state: { code, columns, audit, room, layout, hide } }) => JSON.stringify([code, columns, audit, room, layout, hide]),
+  key: ({ state }) => key(state),
   picture: ({ state }) => picture(state),
   open(f) {
+    kinds.close();
     if (f.id !== documents.activeInfo.id) openDocument(documents.open(f.id)!);
   },
   rename(f, title) {
@@ -1694,7 +1698,7 @@ const gallery = new Gallery<{ state: SharedState }, Item & { state: SharedState 
   copy: (f) => documents.copy(f.id),
   remove(f) {
     const wasOpen = f.id === documents.activeInfo.id;
-    // From one that is only for reading there is no way back to the documents
+    // Not one that is only for reading: its editor is closed
     const next = documents.list().find((d) => d.id !== f.id && !d.state.reading);
     if (!next) startDocument("Untitled", "");
     else if (wasOpen) openDocument(documents.open(next.id)!);
@@ -1711,20 +1715,21 @@ const gallery = new Gallery<{ state: SharedState }, Item & { state: SharedState 
     } });
   },
 });
+const kinds = new Kinds([gallery, flowcharts()]);
 byId("new-file").addEventListener("click", () => {
-  gallery.close();
+  kinds.close();
   startDocument("Untitled", "");
 });
 byId("new-orders").addEventListener("click", () => {
-  gallery.close();
+  kinds.close();
   startDocument("Orders", EXAMPLES.order);
 });
 byId("new-shop").addEventListener("click", () => {
-  gallery.close();
+  kinds.close();
   startDocument("Shop", EXAMPLES.shop);
 });
 byId("open-history").addEventListener("click", () => {
-  gallery.close(true);
+  kinds.close({ focus: true });
   workspace.show("History");
 });
 
@@ -1740,7 +1745,7 @@ async function openFile(file: File | undefined): Promise<void> {
   const kind = /\.(erd|sql)$/i.exec(file.name)?.[1].toLowerCase();
   const sql = kind === "sql" || (!kind && looksLikeSql(source)) ? fromSql(source) : null;
   if (sql && !sql.tables) return toast(sql.notes[0]?.message ?? "No tables found in this SQL");
-  gallery.close(true);
+  kinds.close({ focus: true });
   startDocument(file.name.replace(/\.[^.]+$/, ""), sql?.source ?? source);
   if (!sql) return;
   documents.imported({ sql: source, source: sql.source, notes: sql.notes });
@@ -1776,6 +1781,8 @@ async function adopt(shared: Partial<typeof state> | null): Promise<void> {
   syncControls(); syncReading(); save(); await render();
 }
 window.addEventListener("hashchange", async () => {
+  const start = asked("start");
+  if (start) return byId(start).click();
   clearTimeout(hashTimer);
   const generation = ++hashGeneration;
   const shared = upgraded(await decode(location.hash));
@@ -1785,11 +1792,15 @@ window.addEventListener("hashchange", async () => {
   document.body.inert = true;
   try {
   try { await documents.connect(indexedDB); } catch { /* Local storage remains available when IndexedDB is blocked. */ }
+  // Back from another page: the document that was open here
+  const [wanted, start] = [asked("open") ?? history.state?.resinDocument, asked("start")];
+  if (wanted && wanted !== documents.activeInfo.id) documents.open(wanted);
   Object.assign(state, upgraded(documents.active.state));
   const localVisit = history.state?.resinDocument === documents.activeInfo.id;
   const shared = localVisit ? null : upgraded(await decode(location.hash));
   document.body.inert = false;
-  if (shared) await adopt(shared);
+  if (start) byId(start).click();
+  else if (shared) await adopt(shared);
   else { editor.resetText(state.code); syncControls(); syncReading(); save(); await render(); }
   } finally { document.body.inert = false; }
 })();

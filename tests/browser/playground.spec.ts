@@ -381,7 +381,7 @@ test("keeps a narrow layout usable with the panel open", async ({ page }) => {
   const bounds = await page.evaluate(() => ({ width: document.documentElement.scrollWidth, viewport: innerWidth,
     overflowing: [...document.querySelectorAll("body *")].filter(el => el.getBoundingClientRect().right > innerWidth).map(el => ({ tag: el.tagName, id: el.id, right: el.getBoundingClientRect().right })).slice(0, 12) }));
   expect(bounds.width, JSON.stringify(bounds)).toBeLessThanOrEqual(bounds.viewport);
-  for (const button of await page.locator(".bar-actions button:visible, #inspector-close").all()) {
+  for (const button of await page.locator(".corner-right button:visible, #inspector-close").all()) {
     const box = await button.boundingBox();
     expect(box!.x).toBeGreaterThanOrEqual(0);
     expect(box!.x + box!.width).toBeLessThanOrEqual(bounds.viewport);

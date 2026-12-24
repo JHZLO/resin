@@ -63,6 +63,7 @@ export class Documents {
       this.error = "Saved documents could not be read. Export this session before closing; the saved data has been kept.";
     }
   }
+  close(): void { this.backend?.close(); }
   get activeInfo(): Pick<LocalDocument, "id" | "title"> { const d = this.current(); return { id: d.id, title: d.title }; }
   private touch(d: LocalDocument, history = false, imported = false): void {
     const old = this.dirty.get(d.id);
@@ -269,6 +270,15 @@ export class Documents {
     this.persist();
   }
   backup(): string { return JSON.stringify(this.data, null, 2); }
+}
+
+/** The documents as they are kept, for a page that only lists them. None before the first one is kept */
+export async function keptDocuments(storage: StoragePort, factory: IDBFactory): Promise<LocalDocument[]> {
+  // Where none is kept, there is a new one in memory. The empty id tells it apart
+  const documents = new Documents(storage, readState({ code: "" })!, undefined, () => "");
+  await documents.connect(factory);
+  documents.close();
+  return documents.list().filter((d) => d.id);
 }
 
 function viewState({ code: _code, base: _base, ...state }: SharedState): SavedView["state"] { return clone(state); }

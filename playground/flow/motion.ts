@@ -41,13 +41,20 @@ export function spring(now: number, stiffness: number, damping: number): Motion 
 export class Spring {
   value: number;
   target: number;
-  private speed = 0;
-  private readonly stiffness: number;
-  private readonly damping: number;
+  speed = 0;
+  private stiffness: number;
+  private damping: number;
 
   constructor(value: number, stiffness: number, damping: number) {
     this.value = value;
     this.target = value;
+    this.stiffness = stiffness;
+    this.damping = damping;
+  }
+
+  /** Go to a target as another spring, on from where it is and how fast it moves */
+  aim(target: number, [stiffness, damping]: readonly [number, number]): void {
+    this.target = target;
     this.stiffness = stiffness;
     this.damping = damping;
   }

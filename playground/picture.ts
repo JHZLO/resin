@@ -13,6 +13,9 @@ const client = new RenderClient();
 const HEAD = 44;
 const ROW = 28;
 
+/** The same for two documents that look the same on a card */
+export const key = ({ code, columns, audit, room, layout, hide }: SharedState): string => JSON.stringify([code, columns, audit, room, layout, hide]);
+
 /** All of the document, whatever part of it the board shows */
 export async function picture({ code, columns, audit, room, layout, hide }: SharedState): Promise<Picture> {
   const { model } = compile(code);

@@ -1,0 +1,80 @@
+/* The header of both playground pages: boxes that float over the board in its two upper corners. The
+   build puts this sheet into each page. */
+.bar { position: fixed; inset: 0 0 auto; z-index: 8; display: flex; gap: 8px; justify-content: space-between; align-items: flex-start; padding: calc(env(safe-area-inset-top, 0px) + 14px) 14px 0; pointer-events: none; }
+.corner-group { display: flex; gap: 8px; }
+.corner { pointer-events: auto; flex: none; display: inline-flex; align-items: center; gap: 2px; height: 38px; padding: 0 4px; border: 1px solid var(--g-hair); border-radius: 12px; background: var(--panel); box-shadow: var(--chrome); }
+.corner-edit:has(#editor-show[hidden]) { display: none; }
+.brand { display: inline-flex; align-items: center; gap: 8px; padding: 0 8px; color: var(--g-text); text-decoration: none; font-size: 16px; font-weight: 600; letter-spacing: -0.4px; }
+.brand svg { width: 22px; height: 22px; flex: none; }
+.corner .btn { display: inline-flex; align-items: center; gap: 6px; height: 30px; min-width: 30px; padding: 0 8px; border: 1px solid transparent; border-radius: 8px; background: none; color: var(--g-t2); font-size: 13px; text-decoration: none; white-space: nowrap; transition: background-color .15s, color .15s, transform .35s var(--g-spring); }
+.corner .btn.icon { justify-content: center; padding: 0; }
+.corner .btn svg { width: 16px; height: 16px; flex: none; }
+.corner .btn .chev { width: 13px; height: 13px; margin: 0 0 0 -2px; color: var(--g-t3); }
+.corner .btn[aria-expanded="true"] { background: var(--g-hair); color: var(--g-text); }
+@media (hover: hover) and (pointer: fine) { .corner .btn:hover { background: var(--g-hair); color: var(--g-text); } }
+.corner .btn:active { transform: scale(.94); }
+#theme .i { display: none; }
+#theme[data-mode="auto"] .i-auto, #theme[data-mode="light"] .i-light, #theme[data-mode="dark"] .i-dark { display: block; }
+.link-source > svg:first-child { display: none; }
+.star-label { display: inline-flex; align-items: center; gap: 4px; }
+.corner .star-label svg { width: 13px; height: 13px; }
+.star-count { padding-left: 8px; border-left: 1px solid var(--g-hair2); font-variant-numeric: tabular-nums; animation: star-in .15s ease-out; }
+.star-count[hidden] { display: none; }
+@keyframes star-in { from { opacity: 0; } }
+.corner .doc-pick { color: var(--g-text); font-weight: 500; }
+/* The name gives way where there is little room */
+.corner-left, .corner-file, .corner .doc-pick { min-width: 0; }
+.corner-file { flex: 0 1 auto; }
+.corner-right { flex: none; }
+.doc-pick #document-name { max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
+.doc-pick small { flex: none; display: inline-flex; align-items: center; gap: 5px; color: var(--g-t3); font-size: 12px; font-weight: 400; }
+.doc-pick small i { width: 6px; height: 6px; border-radius: 50%; background: var(--g-ok); }
+.doc-pick.is-unsaved small i { background: var(--g-warn); }
+
+/* ---- the two kinds of diagram, and the box that grows into the files of one (kinds.ts sets the variables) ---- */
+.hub { position: relative; z-index: 5; flex: none; height: 38px; padding: 4px; pointer-events: auto; transform: translateX(var(--give, 0)); }
+.hub-box { position: absolute; left: 0; top: 0; width: var(--w, 100%); height: var(--h, 100%); overflow: clip; border: 1px solid var(--g-hair); border-radius: var(--round, 19px); background: var(--panel); box-shadow: var(--chrome); }
+.hub.is-open .hub-box { border-color: var(--g-hair2); box-shadow: var(--chrome), 0 24px 60px light-dark(rgba(24, 28, 33, .18), rgba(0, 0, 0, .45)); }
+.kinds { position: relative; z-index: 1; display: flex; gap: 2px; touch-action: none; user-select: none; -webkit-user-select: none; }
+.kinds > a, .kinds-ink > span { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 13px 0 11px; border-radius: 15px; font-size: 13px; font-weight: 500; text-decoration: none; white-space: nowrap; }
+.kinds > a { color: var(--g-t2); transition: color .15s; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
+.kinds svg { width: 16px; height: 16px; flex: none; stroke-width: 1.9; }
+.kinds :nth-child(1) > svg { scale: var(--icon-0, 1); }
+.kinds :nth-child(2) > svg { scale: var(--icon-1, 1); }
+/* The pill is a window onto the same two labels, light on ink. It may reach a little past them */
+.kinds-ink { position: absolute; inset: 0 -4px; display: flex; gap: 2px; padding: 0 4px; background: var(--g-text); color: var(--panel); pointer-events: none; clip-path: inset(calc((30px - var(--thick)) / 2) calc(100% - 4px - var(--r)) calc((30px - var(--thick)) / 2) calc(4px + var(--l)) round 15px); }
+.hub:not(.is-live) .kinds-ink { display: none; }
+.hub:not(.is-live) .kinds > [aria-current] { background: var(--g-text); color: var(--panel); }
+@media (hover: hover) and (pointer: fine) { .kinds > a:hover { color: var(--g-text); } }
+/* What the box grows over steps back. It keeps its place in the order of Tab: the box closes for it */
+:is(.corner, .corner-right) { transition: opacity .18s ease, translate .3s var(--ease-out); }
+.hub.is-open ~ .corner, .bar:has(.hub.is-open.is-wide) .corner-right { opacity: 0; pointer-events: none; }
+.bar:has(.hub.is-open.is-wide) .corner-right > .corner { pointer-events: none; }
+.hub.is-open ~ .corner { translate: 10px 0; }
+
+/* The box goes from the one page to the other as it is, while the rest of the page fades */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+  .hub { view-transition-name: kinds; }
+  ::view-transition-group(kinds), ::view-transition-new(kinds) { animation: none; }
+  ::view-transition-old(kinds) { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .corner .btn { transition: background-color .15s, color .15s; }
+  .corner .btn:active { transform: none; }
+  :is(.corner, .corner-right), .hub.is-open ~ .corner { translate: none; transition-property: opacity; }
+}
+
+@media (max-width: 1000px) { .corner :is(.doc-pick small, .link-docs, .link-source) { display: none; } }
+@media (max-width: 700px) {
+  .bar { gap: 6px; padding: calc(env(safe-area-inset-top, 0px) + 12px) 10px 0; }
+  .corner-group { gap: 6px; }
+  .corner-home, .corner .chev, .kinds .long, #download > span { display: none; }
+  /* The kind that is open keeps its name. In the open box there is room for both */
+  .hub:not(.is-open) .away { display: none; }
+  .kinds > a, .kinds-ink > span { gap: 5px; padding: 0 9px 0 8px; font-size: 12.5px; }
+  .kinds :has(> .away) { padding: 0 7px; }
+  .corner-right { gap: 2px; height: 38px; padding: 0 4px; border: 1px solid var(--g-hair); border-radius: 12px; background: var(--panel); box-shadow: var(--chrome); pointer-events: auto; }
+  .corner-right > .corner { height: auto; padding: 0; border: 0; background: none; box-shadow: none; }
+  .corner :is(#share, #download) { width: 30px; padding: 0; font-size: 0; gap: 0; justify-content: center; }
+}

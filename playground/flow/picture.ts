@@ -13,6 +13,9 @@ export type Drawn = Pick<FlowFile, "source" | "direction" | "view">;
 /** Apart from the board's, which would call off a layout that is under way here */
 const client = new RenderClient();
 
+/** The same for two flowcharts that look the same on a card */
+export const key = ({ source, direction, view }: Drawn): string => JSON.stringify([source, direction, view]);
+
 export async function picture({ source, direction, view }: Drawn): Promise<Picture> {
   const { model, doc } = compileFlow(source);
   if (!model) return { drawing: null, said: "has an error" };

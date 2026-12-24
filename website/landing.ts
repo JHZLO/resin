@@ -191,18 +191,20 @@ const pg = byId<HTMLIFrameElement>("pg");
 
 // ---- the playground in the stage, on in-memory storage ----
 
-/** Runs in the frame before the playground: storage lives in memory and the address never changes. A press on the
- *  switch between ERDs and flowcharts is handed to this page: following the link would bring back the real storage */
+/** Runs in the frame before the playground: storage lives in memory and the address never changes. A link from the
+ *  one page of the playground to the other is handed to this page: following it would bring back the real storage */
 const SANDBOX = `<script>(function(){var m={};var s={getItem:function(k){return Object.prototype.hasOwnProperty.call(m,k)?m[k]:null},setItem:function(k,v){m[k]=String(v)},removeItem:function(k){delete m[k]},clear:function(){m={}},key:function(i){return Object.keys(m)[i]||null},get length(){return Object.keys(m).length}};
 try{Object.defineProperty(window,"localStorage",{value:s,configurable:true})}catch(e){}
 try{Object.defineProperty(window,"indexedDB",{value:{open:function(){throw new Error("no storage in the demo")}},configurable:true})}catch(e){}
 history.replaceState=function(){};history.pushState=function(){};
-addEventListener("click",function(e){var a=e.target.closest(".kinds a");if(a){e.preventDefault();frameElement.dispatchEvent(new CustomEvent("kind",{detail:a.href}))}},true)})()</script>`;
+addEventListener("click",function(e){var a=e.target.closest(".hub a");if(a&&!e.defaultPrevented){e.preventDefault();frameElement.dispatchEvent(new CustomEvent("kind",{detail:a.href}))}})})()</script>`;
 const pages: Record<string, Promise<string>> = {};
 let load = 0;
 /** Without an address, the playground for ERDs */
-async function loadPlayground(page = new URL(pg.dataset.src!, location.href).href): Promise<void> {
+async function loadPlayground(address = new URL(pg.dataset.src!, location.href).href): Promise<void> {
   const id = ++load;
+  // After the `#` is what to start with there
+  const [page, start] = address.split("#");
   pages[page] ??= fetch(page)
     .then((r) => {
       if (!r.ok) throw new Error(`playground: ${r.status}`);
@@ -218,6 +220,7 @@ async function loadPlayground(page = new URL(pg.dataset.src!, location.href).hre
   const loaded = new Promise((resolve) => pg.addEventListener("load", resolve, { once: true }));
   pg.srcdoc = html.replace(/<head>/i, `<head><base href="${page}">${SANDBOX}`);
   await loaded;
+  if (start) pg.contentWindow!.location.hash = start;
 }
 pg.addEventListener("kind", (e) => void loadPlayground((e as CustomEvent<string>).detail).catch(() => {}));
 

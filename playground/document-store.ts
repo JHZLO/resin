@@ -17,6 +17,7 @@ export class DocumentStore {
       request.onblocked = () => reject(new Error("Document storage is busy"));
     });
   }
+  close(): void { this.db.close(); }
   load(): Promise<Workspace | null> {
     return new Promise((resolve, reject) => {
       const transaction = this.db.transaction("records", "readonly");
