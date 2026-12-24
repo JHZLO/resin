@@ -166,7 +166,12 @@ The ring in the bar gives the edge of a shape one of eight colors, or takes its 
 
 ### Services on the board
 
-Select shapes and choose New service in their bar to put an area around them. Click the area, anywhere between its shapes, to select it.
+There are two ways to add a service. You can type its name right away.
+
+- **Draw it**: take Service in the dock and drag over the board. The shapes the area covers come into the service, except those that are in one already. A click, or dragging Service out of the dock, puts down an area of the usual size, which may be empty.
+- **Put it around shapes**: select them and choose New service in their bar. The area stays close around them.
+
+Click an area, anywhere between its shapes, to select it.
 
 - **Move it**: drag it, or press the arrow keys. Its shapes come along. With a finger, drag it by its name, or select it first; otherwise the board moves.
 - **Resize it**: drag an edge or a corner. It stops at its shapes, and a shape outside every service that it now covers comes in. Fit to its shapes, in its bar, makes it follow them again.
@@ -202,6 +207,7 @@ Share copies a link that carries the whole flowchart, and anyone with the link c
 | Keys | Action |
 |---|---|
 | 1 to 5 | Take a start, step, choice, store or end; the next click places it |
+| 6 | Take a service; drag to draw its area, or click for one of the usual size |
 | Tab | Add the next step after the selected shape |
 | Enter | Write the text of what is selected; while you write, finish it |
 | Shift + Enter | While you write in a shape: start a new line |
