@@ -159,7 +159,9 @@ SQL DDL, at the end of the Export menu, shows the document as SQL in the side pa
 - **Select several**: hold Shift and drag around them.
 - **Change your mind**: press Esc while you drag, and everything goes back to where it was.
 
-The bar over a selection changes what is selected: the kind of a shape, the service it belongs to, or whether a connection is solid (`->`) or dashed (`~>`). The check and the cross make a connection a [good or a bad answer](flowcharts.md#good-and-bad-answers), in green or red. Press the same one again to take the color off. A connection that says yes or no has its color from the start. The check or the cross overrides it, and pressing that one again brings its own color back.
+The bar over a selection changes what is selected: the kind of a shape, its color, the service it belongs to, or whether a connection is solid (`->`) or dashed (`~>`). The check and the cross make a connection a [good or a bad answer](flowcharts.md#good-and-bad-answers), in green or red. Press the same one again to take the color off. A connection that says yes or no has its color from the start. The check or the cross overrides it, and pressing that one again brings its own color back.
+
+The ring in the bar gives the edge of a shape one of eight colors, or takes its color off. Select several shapes to color them together. The menu stays open while you try one after the other, and the arrow keys walk through it; press Esc or click anywhere else to close it. The page writes the color into a [`colors` block](flowcharts.md#colors), so the layout stays as it is.
 
 ### Services on the board
 

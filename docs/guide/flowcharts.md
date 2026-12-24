@@ -14,9 +14,9 @@ accepted -> thanks  "yes"
 accepted -> charge  "no"
 ```
 
-A document has no colors, sizes or line styles. It says what is true about the flow, so the flow can be checked as well as drawn. Draw it on the [command line](cli.md#flowcharts), with the [library](library.md#flowcharts), or in the [playground](playground.md#flowcharts), where you can also draw by hand and let resin write the text.
+A document says what is true about the flow, not how to draw it, so the flow can be checked as well as drawn. What you choose by hand, the [color](#colors) of a shape and [where it stands](#layout), is kept in blocks of its own at the end. Draw it on the [command line](cli.md#flowcharts), with the [library](library.md#flowcharts), or in the [playground](playground.md#flowcharts), where you can also draw by hand and let resin write the text.
 
-The npm package reads flowcharts from version 1.1.0 on, and `\n` in their text from the version after that.
+The npm package reads flowcharts from version 1.1.0 on, and `\n` in their text and `colors` from the version after that.
 
 ## Shapes
 
@@ -148,6 +148,37 @@ npx resin checkout.flow > checkout.svg
 npx resin checkout.flow --down > checkout.down.svg
 ```
 
+## Colors
+
+To make some shapes stand out, add a `colors` block after the connections. Each line is a shape's name and the color of its edge: `red`, `orange`, `yellow`, `green`, `teal`, `blue`, `purple` or `pink`.
+
+```flow example file=claim.flow direction=down "The steps a person does by hand are blue"
+start   claim   "Claim comes in"
+step    check   "Check the policy"
+choice  large   "Above the limit?"
+step    visit   "Visit the customer"
+step    decide  "Decide on the claim"
+end     paid    "Pay it out"
+
+claim  -> check
+check  -> large
+large  -> visit   "yes, look at the damage"
+large  -> paid    "no"
+visit  -> decide
+decide -> paid
+
+colors {
+  visit   blue
+  decide  blue
+}
+```
+
+You rarely write this block yourself: in the [playground](playground.md#flowcharts) you pick the color in the bar over a shape.
+
+- Every look has its own tone of each color, one that can be told from its background.
+- What a color means is up to you. resin does not read it: the checks and the automatic layout are the same without it. Say what it stands for next to the drawing, because not everyone can tell the colors apart.
+- Only shapes have a color of their own. Connectors have theirs from [what an answer means](#good-and-bad-answers).
+
 ## Layout
 
 To put the shapes where you want them, add a `layout` block at the end of the document. Each line is a shape's name and where its middle is: x to the right, y down. The numbers may be negative.
@@ -171,7 +202,7 @@ layout {
 }
 ```
 
-You rarely write this block yourself: dragging a shape in the [playground](playground.md#flowcharts) writes it. It is the only part of a document that says how the flow looks, so moving a shape never changes a line that says what the flow does.
+You rarely write this block yourself either: dragging a shape in the [playground](playground.md#flowcharts) writes it. It stands apart from the flow, so moving a shape never changes a line that says what the flow does.
 
 - A shape without a position goes next to the shape that leads to it, on free ground. The first shape of a service whose area has a size goes into that area.
 - Connectors find their way around the shapes, wherever those are.
@@ -231,7 +262,7 @@ A flow that is going to change can hold both of its versions: the way it works t
 - **A shape that changes** is written twice, once with `-` and once with `+`, under one name. The two may differ in what they say, in their kind and in their service. A connection that changes is written the same way.
 - **What leads to a removed shape** is gone with it, so `asked -> approve` above needs no mark.
 - **A service** has no mark. It is drawn in the versions that have a shape in it, and in both when it has no shape at all.
-- **A position** in the `layout` is for both versions, and so is the size of a service: what stays does not move.
+- **A color** and **a position** are for both versions, and so is the size of a service: what stays looks the same and does not move. A shape with a color keeps it where it changes, and its badge says how it does.
 
 ### Four ways to draw it
 
@@ -303,11 +334,13 @@ checkout.flow:7:13: error: no shape is called `acepted`
 | `connections are written outside services` | Move it below the service's closing `}` |
 | `services cannot be nested` | Close the outer service before opening another |
 | `` `a -> b` is in neither version `` | One of its shapes is only as is and the other only to be. Connect it to a shape of its own version |
-| `a service has no mark`, `` `layout` has no mark `` | Mark the shapes in it, or remove the mark |
-| ``a document has one `layout` ``, ``duplicate position for `x` ``, ``duplicate size for `x` `` | Keep one block, with one line per shape and one per service |
+| `a service has no mark`, `` `colors` has no mark ``, `` `layout` has no mark `` | Mark the shapes in it, or remove the mark |
+| ``a document has one `colors` ``, ``a document has one `layout` `` | Put the lines of both blocks into one |
+| ``duplicate color for `x` ``, ``duplicate position for `x` ``, ``duplicate size for `x` `` | Keep one line per shape, and one per service |
+| ``unknown color `x` `` | A color is `red`, `orange`, `yellow`, `green`, `teal`, `blue`, `purple` or `pink` |
 | ``the area of `x` has no size`` | Give it a width and a height above 0, or remove the line |
 
-Three warnings leave the drawing as it is: `the same connection is already there`, and, for a line of the `layout`, ``no shape is called `x` `` and ``no service is called `x` ``.
+Three warnings leave the drawing as it is: `the same connection is already there`, and, for a line of the `colors` or the `layout`, ``no shape is called `x` `` and ``no service is called `x` ``.
 
 ## Lint rules
 
@@ -354,18 +387,20 @@ A flowchart has the looks of a schema: `graphite`, with no background, and the w
 
 Connectors run at right angles around the shapes and leave a shape in the middle of a side. What a connector says stands in a gap cut into its line, so the drawing reads on any background. The same rules draw a flow laid out for you and one laid out by hand. The same document always gives the same SVG.
 
-In the `changes` view an added shape is green with a `+` badge, a removed one red, faded and struck through with a `-` badge, and a changed one amber with a `~` badge, with what it said struck through above what it says. Connectors take the same colors. Where something differs, `pass` and `fail` color only what an arrow says, and only on arrows that are in both versions: a green line then always means an added one. The `both` view does the same.
+In the `changes` view an added shape is green with a `+` badge, a removed one red, faded and struck through with a `-` badge, and a changed one amber with a `~` badge, with what it said struck through above what it says. Connectors take the same colors. A shape with a [color of its own](#colors) keeps that one, and has the badge. Where something differs, `pass` and `fail` color only what an arrow says, and only on arrows that are in both versions: a green line then always means an added one. The `both` view does the same.
 
 ## Grammar
 
 ```ebnf
-document   = { NEWLINE | service | shape | connection | layout }
+document   = { NEWLINE | service | shape | connection | colors | layout }
 service    = "service" name [ STRING ] "{" { NEWLINE | shape } "}"
 shape      = [ mark ] kind name [ STRING ]
 kind       = "start" | "step" | "choice" | "store" | "end"
 connection = [ mark ] name ( "->" | "~>" ) name [ outcome ] [ STRING ]
 outcome    = "pass" | "fail"
 mark       = "-" | "+"
+colors     = "colors" "{" { NEWLINE | name color } "}"
+color      = "red" | "orange" | "yellow" | "green" | "teal" | "blue" | "purple" | "pink"
 layout     = "layout" "{" { NEWLINE | position | area } "}"
 position   = name NUMBER "," NUMBER
 area       = "service" name NUMBER "," NUMBER NUMBER "," NUMBER

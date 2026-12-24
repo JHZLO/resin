@@ -2,22 +2,22 @@
 
 A resin flowchart is a separate kind of document, kept in a `.flow` file. It shares the lexical rules,
 the names, the comments and the diagnostics of the schema language ([SPEC.md](SPEC.md)), and has its
-own statements: shapes, connections, services and a layout.
+own statements: shapes, connections, services, colors and a layout.
 
 The rule behind the language is the one behind resin: **state what is true, not how it looks**. A shape
-is named by what it means (`choice`, not "diamond"), so a flow can be checked as well as drawn. The
-only thing a document says about looks is where a shape was put by hand and how large an area was made,
-and that is kept apart from the flow, in one block at the end.
+is named by what it means (`choice`, not "diamond"), so a flow can be checked as well as drawn. What a
+document says about looks is what a person chose by hand: the color of a shape, where it was put and
+how large an area was made. That is kept apart from the flow, in two blocks at the end.
 
 ## 1. Goals
 
 - A flow reads as a list of steps and a list of arrows. No styling, no ports, no coordinates needed.
 - Everything a person can do on a canvas is a small, readable change to the text, and the other way
   around.
-- Moving a shape never touches the lines that say what the flow does.
+- Moving or coloring a shape never touches the lines that say what the flow does.
 - A flow and what it is to become are one document: what differs is marked, and the rest is written once.
 
-Not goals: free drawing, colors, text boxes, images, sequence diagrams.
+Not goals: free drawing, styling beyond the color of a shape, text boxes, images, sequence diagrams.
 
 ## 2. Lexical rules
 
@@ -28,20 +28,22 @@ anywhere else it reads as a space.
 
 Numbers appear in `layout` only. There they may be negative: `-` directly followed by a digit.
 
-Keywords are contextual: `service`, `layout`, `start`, `step`, `choice`, `store`, `end`, and after the
-second shape of a connection `pass` and `fail`. A shape may be called `start` (`step start`), and
-`start -> pay` is a connection.
+Keywords are contextual: `service`, `colors`, `layout`, `start`, `step`, `choice`, `store`, `end`, after
+the second shape of a connection `pass` and `fail`, and after a name in `colors` the names of the
+colors. A shape may be called `start` (`step start`), and `start -> pay` is a connection.
 
 ## 3. Grammar
 
 ```
-document   = { NEWLINE | service | shape | connection | layout }
+document   = { NEWLINE | service | shape | connection | colors | layout }
 service    = "service" name [ STRING ] "{" { NEWLINE | shape } "}"
 shape      = [ mark ] kind name [ STRING ]
 kind       = "start" | "step" | "choice" | "store" | "end"
 connection = [ mark ] name ( "->" | "~>" ) name [ outcome ] [ STRING ]
 outcome    = "pass" | "fail"
 mark       = "-" | "+"
+colors     = "colors" "{" { NEWLINE | name color } "}"
+color      = "red" | "orange" | "yellow" | "green" | "teal" | "blue" | "purple" | "pink"
 layout     = "layout" "{" { NEWLINE | position | area } "}"
 position   = name NUMBER "," NUMBER
 area       = "service" name NUMBER "," NUMBER NUMBER "," NUMBER
@@ -105,7 +107,17 @@ that lie on each other, the smaller one is on top.
 
 Removing the block gives the flow back to the automatic layout. What the flow says stays the same.
 
-### 4.5 As is and to be
+### 4.5 Colors
+
+Each entry of a `colors` block gives a shape the color its edge is drawn in: `colors { pay blue }`. The
+color is one of eight names, and each look has its own tone for it, so it can be told from the
+background in every one of them. A shape without an entry looks like every other of its kind. There is
+at most one block, by convention after the connections and before the `layout`.
+
+A color says nothing about the flow. The checks, the lint rules and a comparison do not look at it, and
+the automatic layout is the same with it and without it. What a color is for is up to the writer.
+
+### 4.6 As is and to be
 
 A document can hold two versions of a flow: the way it works today, **as is**, and the way it is going
 to work, **to be**. A mark in front of a shape or a connection says which one it is in:
@@ -123,9 +135,9 @@ A connection is in a version when its mark allows it and both of its shapes are 
 what leads to a removed shape is gone with it, marked or not. Between the same two shapes, a `-`
 connection and a `+` connection are one connection that changes.
 
-Services and the `layout` have no mark. A service is drawn in the versions that have a shape in it, and
-in both when it has no shape at all. A shape has one position and an area one size, so what stays does
-not move from one version to the other.
+Services, the `colors` and the `layout` have no mark. A service is drawn in the versions that have a
+shape in it, and in both when it has no shape at all. A shape has one color and one position and an area
+one size, so what stays looks the same and does not move from one version to the other.
 
 A document can be drawn in four ways: `as-is` and `to-be` show one version as a flow of its own,
 `both` shows them next to each other, and `changes`, the default, draws them over each other with what
@@ -141,7 +153,9 @@ Errors stop the drawing.
 - two shapes, or two services, with one name; two shapes only when they share a version
 - a connection to a name that is not a shape
 - a connection written inside a service, a service inside a service
-- a second `layout` block, a second position for one shape, or a second size for one area
+- a second `colors` or `layout` block, a second color or position for one shape, or a second size for one
+  area
+- a color that is not one of the eight
 - an area without a width or a height
 - a mark on anything but a shape or a connection
 - a connection that is in neither version: its shapes never meet, or its mark rules out the one where
@@ -150,7 +164,7 @@ Errors stop the drawing.
 Warnings do not.
 
 - the same connection twice
-- a position for a name that is not a shape, a size for one that is not a service
+- a color or a position for a name that is not a shape, a size for one that is not a service
 
 ## 6. Lint rules
 
@@ -186,3 +200,6 @@ In `changes` a shape that is added is green with a `+` badge, one that is remove
 through with a `-` badge, one that changes amber with a `~` badge, what it said struck through above
 what it says. Connectors take the same colors. In `both` the version on the left, or above, is the one
 as is. The badges stay there; nothing is struck through, because each version is drawn as it is.
+
+A shape with a color of its own has it on its edge, a `store` also on its lid. It keeps that color where
+it differs between two versions: its badge says how it differs.
