@@ -18,8 +18,8 @@
   } catch (e) {}
 </script>
 <style>
-/* Layout: a slim top bar over two panes (source | diagram) split by a draggable divider; one column on
-   phones. Controls that only affect the drawing float over the canvas. State is shown with neutral
+/* Layout: a slim top bar over two panes (source | diagram); the source's right edge is dragged to resize
+   it (edge.ts). Controls that only affect the drawing float over the canvas. State is shown with neutral
    fills; the accent is kept for focus and the focused row.
    The canvas is a whiteboard under the SVG (viewer/canvas.ts): a flat stage with a dot grid, dark or
    light with the page. --stage matches the stage's color so the first paint does not flash, and the
@@ -77,20 +77,10 @@ button { cursor: pointer; }
 .btn svg { width: 16px; height: 16px; flex: none; }
 
 /* panes */
-.work {
-  --split: 42%;
-  display: grid;
-  grid-template-columns: minmax(0, var(--split)) 1px minmax(0, 1fr);
-  min-height: 0;
-}
-/* the fold plays when the button is pressed; from the keyboard it is instant */
-.work.is-moving { transition: grid-template-columns 240ms var(--ease-out), grid-template-rows 240ms var(--ease-out); }
-.work.is-folded { grid-template-columns: minmax(0, 0%) 0px minmax(0, 1fr); }
 .pane { display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow: hidden; background: var(--panel); }
 /* hidden once the fold has played, so nothing inside can take focus */
 .pane-source { transition: visibility 0s linear 0s; }
 .work.is-folded > .pane-source { visibility: hidden; transition-delay: 0.24s; }
-.work.is-folded > .splitter { visibility: hidden; }
 .pane-head {
   display: flex;
   align-items: center;
@@ -205,10 +195,6 @@ button { cursor: pointer; }
 .status-lint.is-open { background: var(--control-on); }
 .status-lint.is-open::before { transform: rotate(180deg); }
 @media (hover: hover) and (pointer: fine) { .status-lint:hover { background: var(--control-on); } }
-.splitter { background: var(--rule); cursor: col-resize; touch-action: none; position: relative; z-index: 6; transition: background-color 0.15s ease; }
-.splitter::after { content: ""; position: absolute; inset: 0 -4px; }
-.splitter:focus-visible { background: var(--accent); outline: none; }
-@media (hover: hover) and (pointer: fine) { .splitter:hover { background: var(--accent); } }
 
 /* diagram pane */
 .pane-title { color: var(--ink); font-size: 13px; font-weight: 600; }
@@ -312,13 +298,11 @@ button { cursor: pointer; }
 .ins-resize:focus-visible { outline: none; }
 .ins-resize:focus-visible::after, .ins-resize.is-dragging::after { background: var(--accent); }
 @media (hover: hover) and (pointer: fine) { .ins-resize:hover::after { background: var(--accent); } }
-body.is-resizing { cursor: col-resize; user-select: none; }
 .ins-bar { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 6px 0 14px; border-bottom: 1px solid var(--rule); flex: none; }
 .ins-label { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--faint); }
 .ins-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: 12.5px; color: var(--muted); }
 .ins-bar .btn { margin-left: auto; flex: none; }
 .ins-body { flex: 1; min-height: 0; overflow: auto; padding: 16px 16px 28px; user-select: text; }
-.panel.has-inspector .float.zoom { right: calc(min(var(--ins-w, 560px), max(calc(100% - 120px), 360px), 100%) + 12px); }
 
 /* the column popover: a small card under its row, with text that can be selected and copied */
 .pop {
@@ -495,12 +479,6 @@ body.is-resizing { cursor: col-resize; user-select: none; }
 /* a keyboard action lands at once (see instantly() in main.ts) */
 .panel.is-instant, .panel.is-instant * { transition: none !important; }
 
-@media (max-width: 900px) {
-  .work { grid-template-columns: minmax(0, 1fr); grid-template-rows: 44vh 1px minmax(340px, 1fr); }
-  .work.is-folded { grid-template-columns: minmax(0, 1fr); grid-template-rows: 0vh 0px minmax(340px, 1fr); }
-  .splitter { cursor: default; pointer-events: none; }
-  .splitter::after { display: none; }
-}
 @media (max-width: 600px) {
   .stats, .find-label, .find-btn .kbd { display: none; }
   .find-btn { min-width: 0; width: 30px; justify-content: center; padding: 0; }
@@ -564,17 +542,14 @@ body.is-resizing { cursor: col-resize; user-select: none; }
    at the bottom; problems and "related only" sit in an island at the top; the editor is a floating panel
    on the left and the details a floating panel on the right (or centered) ---- */
 body { display: block; overflow: hidden; }
-.work { position: fixed; inset: 0; display: block; }
+.work { position: fixed; inset: 0; }
 .pane-diagram { position: absolute; inset: 0; background: var(--canvas); }
 .pane-diagram > .panel { height: 100%; }
 /* the canvas starts right of the open editor, so fitting and clicking never land under it */
 .work { background: var(--stage); }
-.work:not(.is-folded) > .pane-diagram { left: calc(min(var(--split-px, 460px), 100% - 24px) + 12px); }
 .work.is-moving > .pane-diagram { transition: left 280ms var(--ease-drawer); }
-.splitter { display: none; }
-.pane-source { position: absolute; z-index: 6; top: calc(env(safe-area-inset-top, 0px) + 64px); left: 12px; bottom: 12px; width: min(var(--split-px, 460px), calc(100% - 24px)); border: 1px solid var(--rule); border-radius: 16px; box-shadow: var(--shadow), 0 18px 40px rgba(0,0,0,.18); transition: transform 280ms var(--ease-drawer), opacity 200ms var(--ease-out), visibility 0s linear 0s; }
+.pane-source { position: absolute; z-index: 6; top: calc(env(safe-area-inset-top, 0px) + 64px); left: 12px; bottom: 12px; border: 1px solid var(--rule); border-radius: 16px; box-shadow: var(--shadow), 0 18px 40px rgba(0,0,0,.18); transition: transform 280ms var(--ease-drawer), opacity 200ms var(--ease-out), visibility 0s linear 0s; }
 .work.is-folded > .pane-source { transform: translateX(calc(-100% - 24px)); opacity: 0; visibility: hidden; transition-delay: 0s, 0s, 0.28s; }
-.work.is-moving { transition: none; }
 /* the island at the top center: the problem count, and the related-only pill under it */
 .isle-problems { left: 50%; top: calc(env(safe-area-inset-top, 0px) + 64px); translate: -50% 0; z-index: 7; height: 34px; padding: 0 14px; gap: 8px; border-radius: 999px; font-size: 12.5px; color: var(--muted); }
 .isle-problems::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
@@ -584,11 +559,15 @@ body { display: block; overflow: hidden; }
 .float.related, .panel[data-pill="below"] .float.related { left: 50%; top: calc(env(safe-area-inset-top, 0px) + 64px); translate: -50% 0; z-index: 7; border-radius: 999px; max-width: calc(100% - 24px); }
 .panel:has(.float.related:not([hidden])) .isle-problems { top: calc(env(safe-area-inset-top, 0px) + 106px); }
 @media (min-width: 701px) { .panel.has-inspector:not(:has(.inspector.is-centered)) :is(.isle-problems, .float.related) { left: calc((100% - min(var(--ins-w, 640px), 100% - 24px) - 12px) / 2); max-width: calc(100% - min(var(--ins-w, 640px), 100% - 24px) - 36px); } }
-/* the two docks */
-.docks { position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 14px); translate: -50% 0; z-index: 6; display: flex; gap: 10px; align-items: center; }
-.docks .float { position: static; translate: none; }
-/* with the details docked at the right, the docks and the view options center in the canvas left of it */
-@media (min-width: 701px) { .panel.has-inspector:not(:has(.inspector.is-centered, .inspector.is-sql)) :is(.docks, .float.view.view-pop) { left: calc((100% - min(var(--ins-w, 640px), 100% - 24px) - 12px) / 2); } }
+/* the two docks: in two rows on a narrow canvas */
+.docks { position: absolute; left: 14px; right: 14px; bottom: calc(env(safe-area-inset-bottom, 0px) + 14px); z-index: 6; display: flex; flex-wrap: wrap-reverse; justify-content: safe center; gap: 8px 10px; align-items: center; pointer-events: none; }
+.docks .float { position: static; translate: none; pointer-events: auto; }
+/* with the details docked at the right, the docks and the view options center in the canvas left of it;
+   where that is too narrow, the docks go under the details, not under the editor */
+@media (min-width: 701px) {
+  .panel.has-inspector:not(:has(.inspector.is-centered, .inspector.is-sql)) .docks { right: calc(min(var(--ins-w, 560px), 100% - 24px) + 26px); }
+  .panel.has-inspector:not(:has(.inspector.is-centered, .inspector.is-sql)) .float.view.view-pop { left: calc((100% - min(var(--ins-w, 640px), 100% - 24px) - 12px) / 2); }
+}
 .float.dock { height: 46px; padding: 0 6px; gap: 2px; border-radius: 16px; background: color-mix(in srgb, var(--panel) 86%, transparent); }
 .float.dock button { height: 34px; border-radius: 10px; padding: 0 10px; gap: 7px; }
 .dock .find-btn { min-width: 0; border: 0; background: transparent; color: var(--muted); height: 34px; padding: 0 10px; }
@@ -607,9 +586,7 @@ body { display: block; overflow: hidden; }
 .stale { top: calc(env(safe-area-inset-top, 0px) + 100px); }
 @media (max-width: 700px) {
   .pane-source { width: calc(100% - 24px); }
-  .work:not(.is-folded) > .pane-diagram { left: 0; }
-  .docks { gap: 6px; max-width: calc(100% - 16px); }
-  .float.dock { padding: 0 4px; }
+  .docks { left: 0; right: 0; gap: 6px; }
   .float.dock button { padding: 0 8px; }
   .dock :is(#view-open, #dock-sql) span, .dock .find-btn .kbd, .float.zoom #grid-toggle { display: none; }
 }
@@ -630,9 +607,10 @@ body { display: block; overflow: hidden; }
 .float.dock [aria-pressed="true"] { color: var(--g-text); }
 /* editor */
 .pane-source { border-radius: 16px; }
+:is(.pane-source, .pane-edge, .pane-diagram) { --pane: clamp(320px, 36vw, 500px); }
 @media (min-width: 701px) {
-.pane-source { top: calc(env(safe-area-inset-top, 0px) + 64px); left: 14px; bottom: 14px; width: min(var(--split-px, min(500px, 36vw)), calc(100% - 28px)); border-radius: 16px; }
-.work:not(.is-folded) > .pane-diagram { left: calc(min(var(--split-px, min(500px, 36vw)), 100% - 28px) + 14px); }
+.pane-source { top: calc(env(safe-area-inset-top, 0px) + 64px); left: 14px; bottom: 14px; width: var(--pane); border-radius: 16px; }
+.work:not(.is-folded) > .pane-diagram { left: calc(var(--pane) + 14px); }
 }
 .pane-source, .pane-source .editor, .pane-source .cm-editor, .pane-source .cm-gutters { background: transparent !important; }
 .pane-source .pane-head { position: relative; height: auto; padding: 8px 8px 0; border-bottom: 1px solid var(--g-hair); background: transparent; }
@@ -649,20 +627,21 @@ body { display: block; overflow: hidden; }
 .pane-source .status .stats { margin-left: auto; color: var(--g-t3); }
 .pane-source .status-pos { order: -1; margin: 0; color: var(--g-t3); }
 @media (max-width: 700px) {
+  .float.dock { padding: 0 4px; }
   .float.dock .kbd, .float.dock button > span { display: none !important; }
 }
 .toast { min-height: 38px; width: max-content; max-width: min(420px, calc(100vw - 20px)); display: flex; align-items: center; padding: 8px 16px; line-height: 1.4; overflow-wrap: anywhere; border-radius: 14px; background: var(--g-glass); color: var(--g-text); font-weight: 500; border: 1px solid var(--g-hair); box-shadow: var(--chrome); z-index: 12; }
 .toast button { flex: none; height: 28px; margin: -3px -10px -3px 12px; padding: 0 10px; border: 0; border-radius: 9px; font-weight: 600; background: var(--g-hair); }
 /*HEADER-CSS*/
+/*EDGE-CSS*/
 /*GALLERY-CSS*/
 .files .files-more { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 0 auto; }
 .files .files-more button { gap: 7px; padding: 6px 9px; box-shadow: none; color: var(--g-t2); }
 .files-more svg { flex: none; width: 15px; height: 15px; }
 .files.is-over #open-file { color: var(--g-text); box-shadow: 0 0 0 2px var(--accent); }
 @media (max-width: 700px) { .files .files-more { margin-left: -9px; } }
-/* editor and docked panel both open: the docks stack and drop their labels to fit the gap between them */
-@media (min-width: 701px) { .work:not(.is-folded) .panel.has-inspector:not(:has(.inspector.is-centered, .inspector.is-sql)) .docks { flex-direction: column-reverse; gap: 8px; }
-  .work:not(.is-folded) .panel.has-inspector:not(:has(.inspector.is-centered, .inspector.is-sql)) .docks :is(.find-label, .kbd, button > span) { display: none; } }
+/* editor and docked panel both open: the docks drop their labels to fit the gap between them */
+@media (min-width: 701px) { .work:not(.is-folded) .panel.has-inspector:not(:has(.inspector.is-centered, .inspector.is-sql)) .docks :is(.find-label, .kbd, button > span) { display: none; } }
 /* overhaul-v3 motion: panels arrive on a spring that overshoots a little and settles */
 @media (prefers-reduced-motion: no-preference) {
   .pane-source { transition: transform .6s var(--g-spring), opacity .25s ease, visibility 0s linear 0s; }
@@ -866,14 +845,14 @@ body { display: block; overflow: hidden; }
 :is(.float, .pane-source .pane-head, .workspace, .inspector) :focus-visible:not(.cm-content) { outline: 2px solid var(--g-amber); outline-offset: 1px; }
 /* zoom dock and minimap, as in overhaul-v3 */
 .float.zoom.dock button[id]:not(#zoom-level) { padding: 0; width: 38px; }
-.minimap { position: absolute; right: 14px; bottom: calc(env(safe-area-inset-bottom, 0px) + 80px); z-index: 6; width: 180px; height: 120px; border-radius: 14px; overflow: hidden; cursor: pointer; background: var(--g-glass); border: 1px solid var(--g-hair); box-shadow: var(--chrome); touch-action: none; }
+.minimap { position: absolute; right: 14px; bottom: calc(env(safe-area-inset-bottom, 0px) + 28px + var(--docks, 52px)); z-index: 6; width: 180px; height: 120px; border-radius: 14px; overflow: hidden; cursor: pointer; background: var(--g-glass); border: 1px solid var(--g-hair); box-shadow: var(--chrome); touch-action: none; }
 .minimap canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .minimap-view { position: absolute; border: 1.5px solid var(--g-amber); border-radius: 6px; background: color-mix(in srgb, var(--g-amber) 6%, transparent); pointer-events: none; }
 @media (prefers-reduced-motion: no-preference) { .minimap { transition: opacity .2s ease, transform .5s var(--g-spring); } @starting-style { .minimap { opacity: 0; transform: scale(.9) translateY(10px); } } }
 .panel.has-inspector:not(:has(.inspector.is-centered, .inspector.is-sql)) .minimap { display: none; }
 @media (max-width: 700px) { .minimap, #minimap-toggle, #full-toggle { display: none; } }
 /* SQL, as in overhaul-v3: a glass sheet above the docks with the databases and its actions in one row */
-.inspector.is-sql { top: auto !important; right: auto !important; left: 50% !important; bottom: calc(env(safe-area-inset-bottom, 0px) + 84px) !important; translate: -50% 0; width: min(760px, calc(100% - 48px)) !important; height: min(62vh, 600px) !important; max-height: none !important; border-radius: 18px !important; background: var(--g-glass); border: 1px solid var(--g-hair) !important; box-shadow: 0 30px 80px rgba(0,0,0,.45) !important; }
+.inspector.is-sql { top: auto !important; right: auto !important; left: 50% !important; bottom: calc(env(safe-area-inset-bottom, 0px) + 32px + var(--docks, 52px)) !important; translate: -50% 0; width: min(760px, calc(100% - 48px)) !important; height: min(62vh, 600px) !important; max-height: none !important; border-radius: 18px !important; background: var(--g-glass); border: 1px solid var(--g-hair) !important; box-shadow: 0 30px 80px rgba(0,0,0,.45) !important; }
 .inspector.is-sql .ins-resize, .inspector.is-sql #inspector-place { display: none; }
 .inspector.is-sql .ins-bar { gap: 4px; padding: 10px 10px 10px 18px; border-bottom: 1px solid var(--g-hair); background: transparent; }
 .inspector.is-sql .ins-label { font: 600 13px var(--font-body); letter-spacing: 0; text-transform: none; color: var(--g-text); }
@@ -973,7 +952,7 @@ body { display: block; overflow: hidden; }
       <span class="stats" id="stats"></span>
     </div>
   </section>
-  <div class="splitter" id="splitter" role="separator" aria-orientation="vertical" aria-label="Resize the panes" tabindex="0"></div>
+  <div class="pane-edge" id="pane-edge" role="separator" aria-orientation="vertical" aria-controls="source" aria-label="Resize the editor" title="Drag to resize, double-click to reset" tabindex="0"></div>
   <section class="pane pane-diagram" aria-label="Diagram">
     <div id="view-summary" class="sql-bar" hidden><span class="sql-text" id="view-summary-text"></span><button type="button" class="btn" id="view-reset">Reset view</button></div>
     <div class="panel" id="panel-diagram">

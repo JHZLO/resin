@@ -1,0 +1,12 @@
+/* The right edge of the editor, on both playground pages (edge.ts). What is as wide as the editor, or
+   lies next to it, gets the width itself: it is not inherited, so a drag leaves the drawing's styles alone. */
+@property --pane { syntax: "*"; inherits: false; }
+.pane-edge { position: absolute; z-index: 6; left: calc(14px + var(--pane) - 5px); top: calc(env(safe-area-inset-top, 0px) + 80px); bottom: 30px; width: 14px; cursor: col-resize; touch-action: none; transition: opacity .2s ease, visibility 0s linear 0s; }
+.pane-edge::after { content: ""; position: absolute; left: 9px; top: 50%; width: 4px; height: 36px; border-radius: 2px; background: var(--g-t3); opacity: .55; translate: 0 -50%; transition: height .3s var(--g-spring), opacity .15s ease, background-color .15s ease; }
+.pane-edge:focus-visible { outline: none; }
+.pane-edge:is(:focus-visible, .is-dragging)::after { height: 56px; background: var(--g-text); opacity: 1; }
+@media (hover: hover) and (pointer: fine) { .pane-edge:hover::after { height: 56px; opacity: 1; } }
+.work.is-folded > .pane-edge { opacity: 0; visibility: hidden; transition-delay: 0s, .2s; }
+body.is-resizing { cursor: col-resize; user-select: none; -webkit-user-select: none; }
+@media (max-width: 700px) { .pane-edge { display: none; } }
+@media (prefers-reduced-motion: reduce) { .pane-edge::after { transition: opacity .15s ease, background-color .15s ease; } }

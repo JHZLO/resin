@@ -451,7 +451,7 @@ ${card("&#916;", "Compare versions", "Tables added, removed or changed between t
 // ---- the playground: a self-contained page for schemas, and one for flowcharts ----
 
 async function renderPlayground() {
-  const [worker, viewerCss, tokens, headerCss, galleryCss, flowCss] = await Promise.all(["node_modules/elkjs/lib/elk-worker.min.js", "viewer/viewer.css", "playground/tokens.css", "playground/header.css", "playground/gallery.css", "playground/flow/flow.css"].map((path) => readFile(path, "utf8")));
+  const [worker, viewerCss, tokens, headerCss, edgeCss, galleryCss, flowCss] = await Promise.all(["node_modules/elkjs/lib/elk-worker.min.js", "viewer/viewer.css", "playground/tokens.css", "playground/header.css", "playground/edge.css", "playground/gallery.css", "playground/flow/flow.css"].map((path) => readFile(path, "utf8")));
   const analysis = await build({ entryPoints: ["playground/analysis-worker.ts"], bundle: true, format: "iife", minify: true, target: "es2022", write: false });
   const page = async (folder, styles) => {
     const result = await build({
@@ -469,7 +469,7 @@ async function renderPlayground() {
     const script = result.outputFiles[0].text.replace(/<\/script/gi, "<\\/script");
     let html = await readFile(`playground/${folder}index.html`, "utf8");
     // The page stays self-contained: its icon is the mark as a data URL
-    const parts = { "<!--HEADER-->": header(folder ? "flow" : "erd"), "/*TOKENS*/": tokens, "/*HEADER-CSS*/": headerCss, "/*GALLERY-CSS*/": galleryCss, ...styles, "%MARK%": MARK, "%FAVICON%": "data:image/svg+xml," + encodeURIComponent(MARK_FILE), "<!--APP-->": `<script>${script}</script>` };
+    const parts = { "<!--HEADER-->": header(folder ? "flow" : "erd"), "/*TOKENS*/": tokens, "/*HEADER-CSS*/": headerCss, "/*EDGE-CSS*/": edgeCss, "/*GALLERY-CSS*/": galleryCss, ...styles, "%MARK%": MARK, "%FAVICON%": "data:image/svg+xml," + encodeURIComponent(MARK_FILE), "<!--APP-->": `<script>${script}</script>` };
     for (const [placeholder, text] of Object.entries(parts)) {
       if (!html.includes(placeholder)) throw new Error(`playground/${folder}index.html has no ${placeholder} placeholder`);
       html = html.replace(placeholder, () => text);

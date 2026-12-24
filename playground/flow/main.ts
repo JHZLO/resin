@@ -16,6 +16,7 @@ import { AS_IS, type FlowScene, flowScene, lineKeys, ownName, viewScene } from "
 import { sceneSvg } from "../../src/flow/svg.ts";
 import { hasMarks, isIn } from "../../src/flow/versions.ts";
 import type { SvgLook } from "../../src/svg.ts";
+import { editorEdge } from "../edge.ts";
 import { createEditor } from "../editor.ts";
 import { fileName, saveFile, svgToPng } from "../files.ts";
 import { Gallery } from "../gallery.ts";
@@ -1057,14 +1058,16 @@ byId("plan-menu").addEventListener("click", (e) => {
 
 // ---- the view ----
 
+const docks = document.querySelector<HTMLElement>(".docks")!;
 function syncInset(): void {
   const row = view() === null ? 0 : 46;
-  board.view.inset = phone.matches ? { top: 72 + row, right: 20, bottom: 144, left: 20 } : { top: 76 + row, right: 44, bottom: 96, left: 44 };
+  board.view.inset = phone.matches ? { top: 72 + row, right: 20, bottom: 144, left: 20 } : { top: 76 + row, right: 44, bottom: 44 + docks.offsetHeight, left: 44 };
 }
-phone.addEventListener("change", () => {
+// A narrow board has its docks in two rows
+new ResizeObserver(() => {
   syncInset();
   if (board.view.fitted) board.view.fit();
-});
+}).observe(docks);
 syncInset();
 byId("zoom-in").addEventListener("click", () => board.view.zoomBy(1.25, undefined, undefined, true));
 byId("zoom-out").addEventListener("click", () => board.view.zoomBy(0.8, undefined, undefined, true));
@@ -1072,12 +1075,13 @@ byId("zoom-level").addEventListener("click", () => board.view.actualSize());
 byId("zoom-fit").addEventListener("click", () => board.view.fit(true));
 
 const work = byId("work");
+editorEdge();
 const EDITOR_STORE = "resin.flow.editor";
 const folded = (): boolean => work.classList.contains("is-folded");
 function fold(hide: boolean, animate = true): void {
   work.classList.toggle("is-moving", animate);
   window.setTimeout(() => work.classList.remove("is-moving"), 650);
-  const had = byId("source").contains(document.activeElement);
+  const had = document.activeElement?.closest("#source, #pane-edge");
   work.classList.toggle("is-folded", hide);
   byId("source").toggleAttribute("inert", hide);
   byId("editor-show").hidden = !hide;

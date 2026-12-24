@@ -77,7 +77,7 @@ p { margin: 0; }
 .menu-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 1.4; }
 .menu-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; line-height: 1.4; color: var(--g-t2); }
 /* ---- the panes ---- */
-body { --pane: min(420px, 34vw); }
+:is(.pane-source, .pane-edge, .pane-board, .toast) { --pane: clamp(320px, 34vw, 420px); }
 .work { position: fixed; inset: 0; }
 .pane-board { position: absolute; inset: 0; }
 .work:not(.is-folded) > .pane-board { left: calc(var(--pane) + 14px); }
@@ -115,14 +115,14 @@ body { --pane: min(420px, 34vw); }
 .problem-where { font: 12px/1.6 var(--font-mono); color: var(--g-t3); font-variant-numeric: tabular-nums; }
 .problem.is-error .problem-where { color: var(--danger); }
 .problem-hint { grid-column: 2; color: var(--g-t2); }
-.status { display: flex; align-items: center; gap: 12px; height: 34px; padding: 0 14px; border-top: 1px solid var(--g-hair); font-size: 11.5px; color: var(--g-t3); }
+.status { display: flex; align-items: center; gap: 12px; height: 34px; padding: 0 14px; border-top: 1px solid var(--g-hair); font-size: 11.5px; color: var(--g-t3); white-space: nowrap; }
 .status-problems { display: inline-flex; align-items: center; gap: 7px; height: 22px; padding: 0 6px; border-radius: 6px; font-size: 11.5px; color: var(--g-t2); }
 .status-problems::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--g-ok); }
 .status-problems[data-state="ok"] { cursor: default; }
 .status-problems[data-state="warning"]::before { background: var(--g-warn); }
 .status-problems[data-state="error"] { color: var(--danger); }
 .status-problems[data-state="error"]::before { background: var(--danger); }
-.stats { margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.stats { overflow: hidden; margin-left: auto; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 
 /* ---- the board ---- */
 .viewport { cursor: default; }
@@ -237,8 +237,10 @@ path.fl-size { fill: none; stroke: transparent; stroke-width: calc(12px * var(--
 @media (pointer: coarse) { .fl-write { --k: .8125; width: calc(var(--w) / .8125); } .fl-write textarea { font-size: 16px; line-height: 22.15px; } }
 
 /* ---- what floats over the board ---- */
-.docks { position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 14px); translate: -50% 0; z-index: 6; display: flex; align-items: flex-end; gap: 10px; }
-.dock { position: relative; display: flex; align-items: center; gap: 2px; height: 52px; padding: 0 7px; border-radius: 18px; }
+/* a narrow board has the shapes in the lowest row */
+.docks { position: absolute; left: 14px; right: 14px; bottom: calc(env(safe-area-inset-bottom, 0px) + 14px); z-index: 6; container-type: inline-size; display: flex; flex-wrap: wrap-reverse; justify-content: center; gap: 8px 10px; pointer-events: none; }
+.docks-rest { display: flex; align-items: flex-end; gap: 10px; }
+.dock { pointer-events: auto; position: relative; display: flex; align-items: center; gap: 2px; height: 52px; padding: 0 7px; border-radius: 18px; }
 .dock button { position: relative; display: inline-flex; align-items: center; justify-content: center; min-width: 38px; height: 40px; padding: 0 8px; border-radius: 11px; color: var(--g-t2); transition: color .15s, transform .35s var(--g-spring); }
 .dock button svg { width: 18px; height: 18px; }
 .dock button:disabled { color: var(--g-t3); opacity: .55; cursor: default; }
@@ -332,20 +334,18 @@ path.fl-size { fill: none; stroke: transparent; stroke-width: calc(12px * var(--
 }
 
 /* narrower: the zoom goes first, it has the wheel and two fingers */
-@media (max-width: 1180px) { .work:not(.is-folded) .zoom :is(#zoom-in, #zoom-out, #zoom-level) { display: none; } }
+@container (max-width: 780px) { .zoom :is(#zoom-in, #zoom-out, #zoom-level) { display: none; } }
 @media (max-width: 1000px) {
   .tools button { min-width: 46px; }
 }
 @media (max-width: 700px) {
-  body { --pane: calc(100% - 20px); }
-  .pane-source { left: 10px; right: 10px; bottom: 10px; }
+  .pane-source { left: 10px; right: 10px; bottom: 10px; width: auto; }
   .work:not(.is-folded) > .pane-board { left: 0; }
   .work:not(.is-folded) :is(.docks, .views, .isle) { display: none; }
-  .docks { bottom: calc(env(safe-area-inset-bottom, 0px) + 10px); flex-wrap: wrap; justify-content: center; gap: 8px; width: calc(100% - 20px); }
-  .tools { order: 3; }
+  .docks { left: 10px; right: 10px; bottom: calc(env(safe-area-inset-bottom, 0px) + 10px); }
+  .docks, .docks-rest { gap: 8px; }
   .tools button { min-width: 50px; }
   .dock:not(.tools) { height: 44px; border-radius: 15px; }
   .dock:not(.tools) button { height: 34px; }
-  .zoom :is(#zoom-in, #zoom-out, #zoom-level) { display: none; }
   .work:not(.is-folded) ~ .toast { left: 50%; }
 }

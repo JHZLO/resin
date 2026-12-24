@@ -7,6 +7,7 @@ import shopExample from "../examples/shop.erd";
 import { type CardPart, type Diagnostic, type Model, type SqlDdl, type SqlDialect, type SvgLook, type SvgResult, CARD_PARTS, SQL_DIALECTS, compile, diff, format, fromSql, looksLikeSql, parse, toSql } from "../src/index.ts";
 import { Documents, type LocalDocument } from "./documents.ts";
 import { AnalysisClient } from "./analysis-client.ts";
+import { edge, editorEdge } from "./edge.ts";
 import { RenderClient } from "./render-client.ts";
 import { fileName, readFile, saveFile, svgToPng } from "./files.ts";
 import { Gallery, type Item } from "./gallery.ts";
@@ -568,7 +569,7 @@ function revealEl(row: Element | null, animate = true): void {
 
 // ---- the side panel's width, and the canvas it leaves ----
 
-const zoomFloat = viewport.querySelector<HTMLElement>(".float.zoom")!;
+const docks = viewport.querySelector<HTMLElement>(".docks")!;
 const viewFloat = viewport.querySelector<HTMLElement>(".float.view")!;
 const relatedFloat = byId("related-pill");
 const resizer = byId("inspector-resize");
@@ -586,7 +587,7 @@ const panelMax = (): number => Math.max(PANEL_MIN, diagramPanel.clientWidth - 12
 /** The width goes on the two elements that use it, not on the panel: a variable on the panel would
  *  restyle the whole drawing on every move of a drag. CSS caps it at the canvas's own width */
 function applyPanelWidth(): void {
-  for (const el of [inspector, zoomFloat]) el.style.setProperty("--ins-w", `${panelWidth}px`);
+  for (const el of [inspector, docks]) el.style.setProperty("--ins-w", `${panelWidth}px`);
   resizer.setAttribute("aria-valuenow", String(panelWidth));
   resizer.setAttribute("aria-valuemin", String(PANEL_MIN));
   resizer.setAttribute("aria-valuemax", String(Math.round(panelMax())));
@@ -614,35 +615,8 @@ function fitFloats(): void {
   // Names and loaded fonts change control widths even when the canvas stays the same size.
 }
 
-// The panel's left edge: drag it, or use the arrow keys when it has focus
-resizer.addEventListener("pointerdown", (e) => {
-  if (e.button !== 0) return;
-  e.preventDefault();
-  resizer.setPointerCapture(e.pointerId);
-  resizer.classList.add("is-dragging");
-  document.body.classList.add("is-resizing");
-  const startX = e.clientX;
-  const startWidth = inspector.offsetWidth;
-  const move = (m: PointerEvent) => setPanelWidth(startWidth + (startX - m.clientX));
-  const up = () => {
-    resizer.removeEventListener("pointermove", move);
-    resizer.removeEventListener("pointerup", up);
-    resizer.removeEventListener("pointercancel", up);
-    resizer.classList.remove("is-dragging");
-    document.body.classList.remove("is-resizing");
-    setPanelWidth(panelWidth, true);
-  };
-  resizer.addEventListener("pointermove", move);
-  resizer.addEventListener("pointerup", up);
-  resizer.addEventListener("pointercancel", up);
-});
-resizer.addEventListener("keydown", (e) => {
-  if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-  e.preventDefault();
-  setPanelWidth(panelWidth + (e.key === "ArrowLeft" ? 24 : -24), true);
-});
 // A double-click on the edge goes back to the default width
-resizer.addEventListener("dblclick", () => setPanelWidth(560, true));
+edge(resizer, -1, () => inspector.offsetWidth, setPanelWidth, () => setPanelWidth(560, true));
 // A resized canvas changes what the panel covers: re-check the floating controls and the popover
 new ResizeObserver(() => {
   fitFloats();
@@ -651,6 +625,10 @@ new ResizeObserver(() => {
 const controlResize = new ResizeObserver(fitFloats);
 controlResize.observe(viewFloat);
 controlResize.observe(relatedFloat);
+// The docks take two rows on a narrow canvas: the minimap and the SQL sheet stand above them
+new ResizeObserver(() => {
+  for (const el of [byId("minimap"), inspector]) el.style.setProperty("--docks", `${docks.offsetHeight}px`);
+}).observe(docks);
 applyPanelWidth();
 
 /** Under its row, or above it when there is no room below; hidden while the row is out of view.
@@ -1344,29 +1322,8 @@ document.addEventListener("pointerdown", (e) => {
 // The canvas follows the theme
 themeButton(byId("theme"), () => render());
 
-// Splitter between the panes
 const work = byId("work");
-const splitter = byId("splitter");
-splitter.addEventListener("pointerdown", (e) => {
-  splitter.setPointerCapture(e.pointerId);
-  const onMove = (m: PointerEvent) => {
-    const r = work.getBoundingClientRect();
-    const pct = Math.min(75, Math.max(20, ((m.clientX - r.left) / r.width) * 100));
-    work.style.setProperty("--split", `${pct}%`);
-  };
-  const onUp = () => {
-    splitter.removeEventListener("pointermove", onMove);
-    splitter.removeEventListener("pointerup", onUp);
-  };
-  splitter.addEventListener("pointermove", onMove);
-  splitter.addEventListener("pointerup", onUp);
-});
-splitter.addEventListener("keydown", (e) => {
-  if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-  const current = parseFloat(getComputedStyle(work).getPropertyValue("--split")) || 42;
-  const next = Math.min(75, Math.max(20, current + (e.key === "ArrowLeft" ? -2 : 2)));
-  work.style.setProperty("--split", `${next}%`);
-});
+editorEdge();
 
 // Folding the source pane away, for a wide diagram. Remembered between visits
 const EDITOR_STORE = "resin.editor";
@@ -1377,8 +1334,8 @@ function fold(hide: boolean, animate = true): void {
     work.classList.add("is-moving");
     window.setTimeout(() => work.classList.remove("is-moving"), 650);
   }
-  // Focus inside the pane would be lost when it goes inert: hand it to the button that brings it back
-  const hadFocus = byId("source").contains(document.activeElement);
+  // Focus in the pane or on its edge would be lost with them: hand it to the button that brings them back
+  const hadFocus = document.activeElement?.closest("#source, #pane-edge");
   work.classList.toggle("is-folded", hide);
   byId("source").toggleAttribute("inert", hide);
   byId("editor-show").hidden = !hide || state.reading === true;
