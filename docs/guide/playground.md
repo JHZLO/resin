@@ -2,7 +2,13 @@
 
 The [playground](https://jhzlo.github.io/resin/playground/) is an editor on the left and the diagram on the right. Source changes are compiled and checked in a background worker. Problems show up in the editor and in a list under it, and the diagram keeps the last valid drawing until the source compiles again.
 
-Flowcharts have [a page of their own](#flowcharts), one click away in the header.
+Flowcharts have [a page of their own](#flowcharts). Both pages have the same header.
+
+## ERD and Flowchart
+
+The switch in the header says which kind of diagram you are on. Press the other kind to go to its page, or drag the pill onto it.
+
+Press the kind you are on, and the switch opens into its files. From there the other kind shows its files too, without leaving the diagram you have open. Press one to open it on its own page, or start a new one there, empty or from an example. A file is renamed, duplicated and deleted on the page of its own kind. Esc, or a press outside, closes the files.
 
 ## Large diagrams
 
@@ -18,7 +24,7 @@ After a paste the same line says how many tables were converted. Review import o
 
 ## Documents and recovery
 
-Press the document's name, in the header, to see every document of this browser as a card with a small drawing, the one that changed last first. Press a card to open it, and use its buttons to rename, duplicate or delete it. Right after you delete one, Undo brings it back with its history, and so does Ctrl or Cmd + Z while the cards are open.
+Press the document's name, or [ERD](#erd-and-flowchart) next to it, to see every document of this browser as a card with a small drawing, the one that changed last first. Press a card to open it, and use its buttons to rename, duplicate or delete it. Right after you delete one, Undo brings it back with its history, and so does Ctrl or Cmd + Z while the cards are open.
 
 A new document starts there too: empty, from an example, or from an `.erd` or `.sql` file, which you pick with Open a file or drop on the cards. An `.sql` file opens together with [its import](#importing-and-updating-ddl). An example or a shared link never replaces a document. It becomes a document of its own.
 
@@ -182,7 +188,7 @@ Undo and redo cover both sides: a drag on the board, a change of direction and a
 
 ### Keeping and sharing
 
-Flowcharts are kept in this browser, apart from the schemas. Press the flowchart's name to see all of them as cards, each with a small drawing, the one that changed last first. Press a card to open it, and use its buttons to rename, duplicate or delete it. Right after you delete one, Undo brings it back, and so does Ctrl or Cmd + Z. A new one starts there too, empty or from an example. Browser storage is not a backup: export the source of what you need to keep.
+Flowcharts are kept in this browser, apart from the schemas. Press the flowchart's name, or [Flowchart](#erd-and-flowchart) next to it, to see all of them as cards, each with a small drawing, the one that changed last first. Press a card to open it, and use its buttons to rename, duplicate or delete it. Right after you delete one, Undo brings it back, and so does Ctrl or Cmd + Z. A new one starts there too, empty or from an example. Browser storage is not a backup: export the source of what you need to keep.
 
 Share copies a link that carries the whole flowchart, and anyone with the link can read it. Export saves a PNG, an SVG (plain, light or dark) or the source as a `.flow` file, and copies the SVG.
 
