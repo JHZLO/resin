@@ -115,7 +115,7 @@ test("keeps the colors when the flow is laid out again, and in a plan", async ({
   await color(page, "Purple").click();
   // The text says how the shape changes, and its color once
   await expect.poll(() => code(page)).toContain('- step pay "Pay"\n+ choice pay "Pay"');
-  expect(await code(page)).toContain("colors {\n  pay  purple\n}");
+  await expect.poll(() => code(page)).toContain("colors {\n  pay  purple\n}");
   await expect.poll(() => edge(page, "pay")).toBe("purple");
   await expect(node(page, "pay").locator(".fl-badge")).toBeVisible();
 });
