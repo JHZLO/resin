@@ -2,6 +2,8 @@
 
 The [playground](https://jhzlo.github.io/resin/playground/) is an editor on the left and the diagram on the right. Source changes are compiled and checked in a background worker. Problems show up in the editor and in a list under it, and the diagram keeps the last valid drawing until the source compiles again.
 
+Drag the editor's right edge to make it wider or narrower. Both pages of the playground keep the width, and a double-click on the edge resets it.
+
 Flowcharts have [a page of their own](#flowcharts). Both pages have the same header.
 
 ## ERD and Flowchart
@@ -142,7 +144,7 @@ SQL DDL, at the end of the Export menu, shows the document as SQL in the side pa
 | Arrow keys, Enter, Esc | In the documents: go from card to card, open one, close them |
 | Ctrl or Cmd + Z, in the documents, right after deleting one | Bring it back |
 | Ctrl or Cmd + Z, right after pasting SQL | Undo the conversion, keeping the SQL as pasted |
-| Arrow keys on the divider | Resize the editor |
+| Left or Right on the editor's edge | Resize the editor |
 
 ## Flowcharts
 
@@ -206,3 +208,4 @@ Share copies a link that carries the whole flowchart, and anyone with the link c
 | Ctrl or Cmd + Z | Undo; with Shift, redo |
 | Esc | Stop what is under way, or clear the selection |
 | Ctrl or Cmd + `\` | Hide or show the editor |
+| Left or Right on the editor's edge | Resize the editor |

@@ -20,6 +20,7 @@ the grammar; the parser then points old syntax at its new form.
 
 ### Fixed
 
+- The editor is resized by its right edge again, now on the page for flowcharts too. The controls at the bottom of a narrow board move into two rows instead of off the screen.
 - A document that is only for reading no longer leaves the editor closed in the documents you open after it.
 - The switch to flowcharts in the landing page's playground no longer opens the flowcharts saved in the browser: like the rest of that playground, it forgets what you try.
 
