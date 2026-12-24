@@ -153,7 +153,8 @@ SQL DDL, at the end of the Export menu, shows the document as SQL in the side pa
 ### Drawing
 
 - **Add a shape**: drag it out of the dock, or click it there and then click the board. Double-click the board for a step.
-- **Connect**: hover over a shape and pull one of its four dots onto another shape. Pull it onto the empty board to make a new step there, or press the dot for the next step. In a service that is selected, click the shape first: until then the edges of the service take the place of the dots.
+- **Connect**: hover over a shape and pull one of its dots onto another shape. Pull it onto the empty board to make a new step there, or press the dot for the next step. A side where an arrow arrives has no dot, as long as another side has one. In a service that is selected, click the shape first: until then the edges of the service take the place of the dots.
+- **Reconnect**: drag an arrow by its head onto another shape. To lead its start elsewhere, click the arrow first, then drag the ring at that end. Dropped on the empty board, it goes back. On a touch screen, tap the arrow before you drag either end.
 - **Write**: double-click a shape, or select it and press Enter. Shift + Enter starts a new line in a shape, which the text keeps as `\n`. A connection takes a label the same way, on one line.
 - **Keep going**: with a shape selected, Tab adds the next step and lets you write it.
 - **Select several**: hold Shift and drag around them.
