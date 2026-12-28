@@ -166,6 +166,7 @@ describe("lintFlow", () => {
     expect(lintFlow(parseFlow(source).doc)[0].hint).toBe('add the answer: `b -> d "no"`');
     expect(lintFlow(parseFlow(source.replace("yes", "네")).doc)[0].hint).toBe('add the answer: `b -> d "아니오"`');
     expect(lintFlow(parseFlow(source.replace("b ~> d", "b ~> d fail")).doc)[1].hint).toBe('add the answer: `b ~> d fail "no"`');
+    expect(lintFlow(parseFlow('choice 승인\nend c\n`승인` -> c "예"\n`승인` -> c'.replace("choice 승인", "choice `승인`")).doc).find((d) => d.rule === "choice-label")!.hint).toBe('add the answer: `승인` -> c "아니오"');
   });
 
   it("no-way-in: a shape nothing leads to, other than a start", () => {
