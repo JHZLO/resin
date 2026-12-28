@@ -164,6 +164,7 @@ Use Up or Down to choose, Tab or Enter to accept, and Esc to close the list. Aft
 
 - **Add a shape**: drag it out of the dock, or click it there and then click the board. Double-click the board for a step.
 - **Connect**: hover over a shape and pull one of its dots onto another shape. Pull it onto the empty board to make a new step there, or press the dot for the next step. A side where an arrow arrives has no dot, as long as another side has one. In a service that is selected, click the shape first: until then the edges of the service take the place of the dots.
+- **Insert a shape** by placing it on an arrow. You can also drag a single shape with no connections onto the arrow. When the arrow lights up, let go. Both halves keep the arrow style. The first keeps the label and outcome. With automatic layout, the flow makes room and the shape joins the service the two ends share.
 - **Reconnect**: drag an arrow by its head onto another shape. To lead its start elsewhere, click the arrow first, then drag the ring at that end. Dropped on the empty board, it goes back. It also goes back if a connection in that direction already has the same arrow and label. Different labels can share a route. On a touch screen, tap the arrow before you drag either end.
 - **Write**: double-click a shape, or select it and press Enter. Shift + Enter starts a new line in a shape, which the text keeps as `\n`. A connection takes a label the same way, on one line. If the label is off the screen, the board brings it into view when you start writing.
 - **Keep going**: with a shape selected, Tab adds the next step and lets you write it.
@@ -231,6 +232,7 @@ Press `?` on the board or click **Keyboard shortcuts** next to Fit to see the ke
 | Keys | Action |
 |---|---|
 | 1 to 5 | Take a start, step, choice, store or end; the next click places it |
+| 1 to 5, then Enter | Insert the chosen shape into the selected arrow |
 | 6 | Take a service; drag to draw its area, or click for one of the usual size |
 | V | Return to Select |
 | Shift + click | Add a shape to the selection or take it out |

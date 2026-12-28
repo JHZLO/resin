@@ -72,7 +72,7 @@ export interface BoardEvents {
   /** The shapes were taken so far away from the rest of their service that they are no part of it */
   leave(names: string[]): void;
   /** The gesture is over; `into` is the service the shapes were dropped on, when it is not theirs */
-  moved(names: string[], into: string | null): void;
+  moved(names: string[], into: string | null, line: string | null): void;
   /** An area has another size; `names` are the shapes outside every service that it now covers */
   resized(service: string, names: string[]): void;
   /** The gesture was given up: everything goes back to where it was */
@@ -85,7 +85,7 @@ export interface BoardEvents {
   reconnect(key: string, end: "from" | "to", name: string): void;
   /** A connector was led to a shape in the other half: nothing is connected */
   across(): void;
-  place(kind: NodeKind, at: FlowPoint, service: string | null, half: string): void;
+  place(kind: NodeKind, at: FlowPoint, service: string | null, half: string, line: string | null, animate: boolean): void;
   /** The tool for a service has made an area; `names` are the shapes outside every service that it covers */
   enclose(area: FlowRect, names: string[], half: string): void;
   rename(target: Part): void;
@@ -747,9 +747,8 @@ export class Board {
       });
     }
 
-    const line = this.selection.line === null || this.locked || this.gesture ? undefined : this.lines.get(this.selection.line);
+    const line = this.selection.line === null || this.locked || this.gesture || this.tool ? undefined : this.lines.get(this.selection.line);
     const near = this.gesture || this.tool || this.locked || this.writing || !this.pointer.inside ? null : this.endAt(this.under, this.at());
-    for (const v of this.lines.values()) v.g.classList.toggle("is-near", v === near?.v);
     for (const [{ g, hit }, v, end] of [[this.ends.from, line, "from"], [this.ends.to, line, "to"], [this.ends.near, near?.v === line ? undefined : near?.v, "to"]] as const) {
       const on = v !== undefined && !v.line.gone;
       g.classList.toggle("is-on", on);
@@ -764,6 +763,12 @@ export class Board {
       const into = Math.min(END, (Math.abs(dx) > 0.5 ? w : h) / inv / 4);
       const r = Math.min(END, (into + Math.hypot(q.x - p.x, q.y - p.y) / inv / 2) / 2);
       set(hit, { r: r1(r), cx: r1(dx * (into - r)), cy: r1(dy * (into - r)) });
+    }
+
+    const target = this.targetLine();
+    for (const v of this.lines.values()) {
+      v.g.classList.toggle("is-near", v === near?.v);
+      v.g.classList.toggle("is-target", v.line.key === target);
     }
 
     const g = this.gesture;
@@ -873,6 +878,27 @@ export class Board {
     if (from < to && !chosen) return null;
     return handle || Math.min(from, to) <= END_NEAR ? { v, end: from < to ? "from" : "to" } : null;
   }
+  /** A shape on its own can go into an arrow. Keep the arrows in place while it moves. */
+  get looseShape(): string | null {
+    if (this.selection.shapes.size !== 1) return null;
+    const [name] = this.selection.shapes;
+    if (this.shapes.get(name)?.shape.gone || this.scene.lines.some((l) => !l.gone && (l.from === name || l.to === name))) return null;
+    return name;
+  }
+
+  /** Pointer capture sends moves to the board or the dock. Look through the shape in hand to the same
+   *  hit path or label a tap would select. */
+  private targetLine(): string | null {
+    const g = this.gesture;
+    const moving = g?.kind === "move" && g.begun ? this.looseShape : null;
+    if (!this.pointer.inside || this.locked || (!moving && (!this.tool || this.tool === "service"))) return null;
+    const { left, top } = this.view.viewport.getBoundingClientRect();
+    const over = document.elementFromPoint(left + this.pointer.x, top + this.pointer.y);
+    const line = this.lines.get(over?.closest<SVGGElement>(".fl-line")?.dataset.key ?? "")?.line;
+    if (!line || line.gone || (moving && halfOf(line.key) !== halfOf(moving))) return null;
+    return line.key;
+  }
+
   /** The half of `both` a place is in. Of two over each other the lower one begins with its title */
   private halfAt({ x, y }: FlowPoint): string {
     const { halves, titles, bounds } = this.scene;
@@ -1090,6 +1116,7 @@ export class Board {
   setTool(tool: Tool | null): void {
     this.tool = tool;
     for (const v of this.shapes.values()) v.g.classList.remove("is-target");
+    for (const v of this.lines.values()) v.g.classList.remove("is-target");
     this.view.viewport.classList.toggle("is-placing", tool !== null);
     this.wake();
   }
@@ -1363,10 +1390,11 @@ export class Board {
     if (g?.kind === "move") this.moveTo();
     else if (g?.kind === "size") this.sizeTo();
     else if (g?.kind === "wire") this.paintWire(g, now);
+    const target = g?.kind === "move" ? this.targetLine() : null;
     this.release();
     this.letGo(g, now, still() ? null : spring(now, ...SETTLE));
     if (g?.kind === "move") {
-      if (g.begun) this.on.moved(g.names, g.into);
+      if (g.begun) this.on.moved(g.names, g.into, target);
     } else if (g?.kind === "size") {
       if (g.begun) this.on.resized(g.service, g.joins);
     } else if (g?.kind === "wire") {
@@ -1394,8 +1422,13 @@ export class Board {
     this.sow({ at: p, points: null, half: this.halfAt(p) });
     this.put(this.tool, p);
   }
-  private put(kind: NodeKind, p: FlowPoint): void {
-    this.on.place(kind, { x: snap(p.x), y: snap(p.y) }, this.areaAt(p), this.halfAt(p));
+  placeOnLine(kind: NodeKind, key: string): void {
+    const line = this.lines.get(key)?.line;
+    if (line && !line.gone) this.put(kind, part(line.points, 0.5).at(-1)!, key, false);
+  }
+  private put(kind: NodeKind, p: FlowPoint, line = this.targetLine(), animate = true): void {
+    const half = line ? halfOf(line) : this.halfAt(p);
+    this.on.place(kind, { x: snap(p.x), y: snap(p.y) }, this.areaAt(p, half), half, line, animate);
   }
 
   private enclose(from: FlowPoint | null): void {
@@ -1450,7 +1483,7 @@ export class Board {
     this.guides.setAttribute("d", "");
     this.band.removeAttribute("width");
     for (const v of this.shapes.values()) v.g.classList.remove("is-target");
-    for (const v of this.lines.values()) v.g.classList.remove("is-lifted");
+    for (const v of this.lines.values()) v.g.classList.remove("is-lifted", "is-target");
   }
 
   /** Let shapes and an area go: what they are off their places is what is left of the motion */

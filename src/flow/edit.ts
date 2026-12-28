@@ -204,16 +204,19 @@ export function connect(source: string, { from, to, async = false, label = null 
   }
   // After the connections that already leave the shape, so its ways out stay together
   const like = last(doc.connections.filter((c) => c.from.text === from)) ?? last(doc.connections);
-  const mark = tracked ? "to-be" : null;
-  const start = like ? startLike(doc, like, mark) : mark ? 3 : 1;
-  const head = pad(written(from), like ? like.arrow.col - bare(like).col + start : 0, start);
-  const target = written(to);
-  const at = start + head.length + 3;
-  const line = `${lead(start, mark)}${head}${async ? "~>" : "->"} ${label ? pad(target, tailColumn(doc.connections, start), at) + quote(label) : target}`;
+  const line = connectionLine(doc, like, tracked ? "to-be" : null, { from, to, async, label });
   if (like) text.insertAfter(like.span.line, line);
   else if (firstLook(doc)) text.insertAfter(firstLook(doc)! - 1, line, "");
   else append(text, [line]);
   return text.toString();
+}
+
+function connectionLine(doc: FlowDocument, like: FlowConnection | undefined, mark: FlowVersion | null, { from, to, async, label }: NewConnection): string {
+  const start = like ? startLike(doc, like, mark) : mark ? 3 : 1;
+  const head = pad(written(from), like ? like.arrow.col - bare(like).col + start : 0, start);
+  const target = written(to);
+  const at = start + head.length + 3;
+  return `${lead(start, mark)}${head}${async ? "~>" : "->"} ${label ? pad(target, tailColumn(doc.connections, start), at) + quote(label) : target}`;
 }
 
 /** What a line has after its names: what it says, and in front of that what the answer means */
@@ -394,6 +397,21 @@ export const reconnect = (source: string, index: number, end: "from" | "to", nam
     text.rename(c[end], name);
     return text.toString();
   });
+
+/** Put a loose shape into a connection. The answer and the comment stay with the way out of the first shape. */
+export function splitConnection(source: string, index: number, name: string, label: string | null, tracked = false): string {
+  const next = editConnection(source, index, tracked, (source, c, doc) => {
+    const version = edited(tracked);
+    if (!doc.nodes.some((n) => n.name.text === name && isIn(n.mark, version))) return source;
+    const versions = versionsOf(doc);
+    if (doc.connections.some((l) => (l.from.text === name || l.to.text === name) && versions(l).includes(version))) return source;
+    const text = new Text(source);
+    text.rename(c.to, name);
+    text.insertAfter(c.span.line, connectionLine(doc, c, c.mark?.version ?? null, { from: name, to: c.to.text, async: c.async, label }));
+    return text.toString();
+  });
+  return next !== source && source.includes("\r\n") ? next.replace(/\r?\n/g, "\r\n") : next;
+}
 
 /** Remove connections by their place, and shapes with every connection, color and position they have. In a
  *  tracked edit what is in both versions stays as is */

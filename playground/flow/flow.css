@@ -141,12 +141,12 @@ p { margin: 0; }
 .viewport[data-gesture="move"], .viewport[data-gesture="move"] * { cursor: grabbing; }
 .fl-node { cursor: pointer; }
 .fl-node.is-selected { cursor: grab; }
-.is-placing :is(.fl-node, .fl-line, .fl-service) { cursor: crosshair; pointer-events: none; }
+.is-placing :is(.fl-node, .fl-line, .fl-service) { cursor: crosshair; }
 .fl-body { transform-box: fill-box; }
 .fl-shape { transition: stroke .14s ease; }
 .fl-node { filter: drop-shadow(0 1px 1px color-mix(in srgb, var(--fl-shadow) 45%, transparent)); }
 /* hover is a hint, selecting is a ring just outside the shape's own edge */
-@media (hover: hover) and (pointer: fine) { .viewport:not([data-gesture]) .fl-node:not(.is-solid, .is-selected, [data-change], [data-color]):hover .fl-shape { stroke: var(--fl-line); } }
+@media (hover: hover) and (pointer: fine) { .viewport:not([data-gesture], .is-placing) .fl-node:not(.is-solid, .is-selected, [data-change], [data-color]):hover .fl-shape { stroke: var(--fl-line); } }
 .fl-node:where(:not([data-color])).is-cued .fl-shape { stroke: var(--fl-line); stroke-width: 1.8; }
 .fl-node:where(:not([data-color])).is-selected .fl-shape { stroke: var(--accent); stroke-width: 2; }
 /* a color of its own stays to be seen: a strong edge says selected */
@@ -156,7 +156,7 @@ p { margin: 0; }
 .is-plan .fl-node:where(:not([data-color])).is-selected .fl-shape { stroke: var(--fl-hue, var(--fl-text)); stroke-width: 3.2; }
 .is-plan .fl-node:where(:not([data-color])).is-solid.is-selected .fl-shape { stroke: var(--fl-hue, var(--fl-line)); }
 .fl-node.is-target .fl-shape { stroke: var(--accent); stroke-width: 2; stroke-dasharray: none; }
-.fl-node.is-lifted { filter: drop-shadow(0 calc(8px * var(--inv, 1)) calc(10px * var(--inv, 1)) var(--fl-shadow)); }
+.fl-node.is-lifted { pointer-events: none; filter: drop-shadow(0 calc(8px * var(--inv, 1)) calc(10px * var(--inv, 1)) var(--fl-shadow)); }
 .fl-node.is-writing .fl-text, .fl-line.is-writing .fl-label, .fl-service.is-writing .fl-area-name { visibility: hidden; }
 .fl-flag { fill: var(--g-warn); stroke: var(--fl-stage); stroke-width: 2; animation: fade .2s ease; }
 
@@ -178,23 +178,23 @@ p { margin: 0; }
 .fl-head { fill: var(--fl-line); stroke: var(--fl-line); stroke-width: 1; stroke-linejoin: round; pointer-events: none; transition: fill .14s ease, stroke .14s ease; }
 .fl-label { fill: var(--fl-muted); stroke: var(--fl-stage); stroke-width: 4; stroke-linejoin: round; paint-order: stroke; transition: fill .14s ease; }
 .fl-label[data-hue] { fill: var(--fl-hue); }
-@media (hover: hover) and (pointer: fine) { .viewport:not([data-gesture]) .fl-line:not(.is-selected):hover :is(.fl-stroke, .fl-head) { stroke: var(--fl-text); } .viewport:not([data-gesture]) .fl-line:not(.is-selected):hover .fl-head { fill: var(--fl-text); } }
+@media (hover: hover) and (pointer: fine) { .viewport:not([data-gesture], .is-placing) .fl-line:not(.is-selected):hover :is(.fl-stroke, .fl-head) { stroke: var(--fl-text); } .viewport:not([data-gesture], .is-placing) .fl-line:not(.is-selected):hover .fl-head { fill: var(--fl-text); } }
 .fl-line:is(.is-cued, .is-near) :is(.fl-stroke, .fl-head) { stroke: var(--fl-text); }
 .fl-line:is(.is-cued, .is-near) .fl-head { fill: var(--fl-text); }
-.fl-line.is-selected :is(.fl-stroke, .fl-head) { stroke: var(--accent); }
-.fl-line.is-selected .fl-stroke { stroke-width: 2; }
-.fl-line.is-selected .fl-head { fill: var(--accent); }
-.is-plan .fl-line.is-selected :is(.fl-stroke, .fl-head) { stroke: var(--fl-text); }
-.is-plan .fl-line.is-selected .fl-head { fill: var(--fl-text); }
-.fl-line.is-selected[data-hue] :is(.fl-stroke, .fl-head) { stroke: var(--fl-hue); }
-.fl-line.is-selected[data-hue] .fl-head { fill: var(--fl-hue); }
-:is(.is-plan .fl-line, .fl-line[data-hue]).is-selected .fl-stroke { stroke-width: 2.8; }
+.fl-line:is(.is-selected, .is-target) :is(.fl-stroke, .fl-head) { stroke: var(--accent); }
+.fl-line:is(.is-selected, .is-target) .fl-stroke { stroke-width: 2; }
+.fl-line:is(.is-selected, .is-target) .fl-head { fill: var(--accent); }
+.is-plan .fl-line:is(.is-selected, .is-target) :is(.fl-stroke, .fl-head) { stroke: var(--fl-text); }
+.is-plan .fl-line:is(.is-selected, .is-target) .fl-head { fill: var(--fl-text); }
+.fl-line:is(.is-selected, .is-target)[data-hue] :is(.fl-stroke, .fl-head) { stroke: var(--fl-hue); }
+.fl-line:is(.is-selected, .is-target)[data-hue] .fl-head { fill: var(--fl-hue); }
+:is(.is-plan .fl-line, .fl-line[data-hue]):is(.is-selected, .is-target) .fl-stroke { stroke-width: 2.8; }
 .fl-line.is-lifted { opacity: .25; }
 
 .fl-area { transition: stroke .14s ease, fill .14s ease; }
 .fl-area-name { cursor: pointer; }
 .fl-service.is-selected, .fl-service.is-selected .fl-area-name { cursor: grab; }
-@media (hover: hover) and (pointer: fine) { .viewport:not([data-gesture]) .fl-service:not(.is-selected):hover .fl-area { stroke: var(--fl-line); } }
+@media (hover: hover) and (pointer: fine) { .viewport:not([data-gesture], .is-placing) .fl-service:not(.is-selected):hover .fl-area { stroke: var(--fl-line); } }
 .fl-service.is-cued .fl-area { stroke: var(--fl-line); }
 .fl-service.is-selected .fl-area { stroke: var(--accent); stroke-width: calc(2px * var(--inv, 1)); }
 .is-plan .fl-service.is-selected .fl-area { stroke: var(--fl-text); }

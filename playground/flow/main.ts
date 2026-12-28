@@ -9,7 +9,7 @@ import { EditorView } from "@codemirror/view";
 import checkout from "../../examples/checkout.flow";
 import refund from "../../examples/refund.flow";
 import type { Diagnostic } from "../../src/diagnostics.ts";
-import { addService, addShape, changesBetween, clearLayout, connect, freeServiceName, keepVersion, moveToService, nameFrom, place, reconnect, remove, removeService, renameService, renameShape, restore, setAsync, setColor, setConnectionLabel, setKind, setLabel, setOutcome } from "../../src/flow/edit.ts";
+import { addService, addShape, changesBetween, clearLayout, connect, freeServiceName, keepVersion, moveToService, nameFrom, place, reconnect, remove, removeService, renameService, renameShape, restore, setAsync, setColor, setConnectionLabel, setKind, setLabel, setOutcome, splitConnection } from "../../src/flow/edit.ts";
 import { LABEL_WIDTH, STEP, beside, layoutFlow, movedService, placeFlow, snapEdge, suggestedAnswer, wrapWidth } from "../../src/flow/geometry.ts";
 import { type CompileFlowResult, type Direction, type FlowChange, type FlowLink, type FlowModel, type FlowNode, type FlowPoint, type FlowRect, type FlowVersion, type FlowView, NODE_KINDS, type NodeKind, compileFlow, diffFlowMarkdown, flowVersion, lintFlow } from "../../src/flow/index.ts";
 import { AS_IS, type FlowScene, flowScene, halfOf, headingRoom, lineKeys, ownName, shifted, standOf, viewScene } from "../../src/flow/scene.ts";
@@ -244,18 +244,18 @@ function draw(options: Draw = {}): void {
     toast("Could not lay the flowchart out. Change it to try again.");
   });
 }
-/** The shapes under the hand, by their names in the text */
-let held: ReadonlySet<string> | null = null;
+/** A drag writes positions right away. Remember whether it started in an automatic layout. */
+let held: { names: ReadonlySet<string>; auto: boolean } | null = null;
 /** How long it took to lead every connector, in milliseconds */
 let effort = 0;
 /** In a large flowchart that takes longer than a frame has: while shapes are moved only their own
  *  connectors are led anew, and the others make way once the shapes are let go */
-const spared = (): boolean => held !== null && effort > 8;
+const spared = (): boolean => held !== null && (effort > 8 || board.looseShape !== null);
 function sceneOf(model: FlowModel, fresh = false, half = hand()): FlowScene {
   const what = view() ?? "changes";
   // Under the hand nothing else moves; then the other half makes room
   const hold = fresh ? undefined : { halves: board.scene.halves, half: held ? null : half };
-  if (spared()) return viewScene(model, at, file.direction, what, new Map(board.scene.lines.flatMap((l) => ([l.from, l.to].some((n) => held!.has(ownName(n))) ? [] : [[l.key, l.points] as const]))), hold);
+  if (spared()) return viewScene(model, at, file.direction, what, new Map(board.scene.lines.flatMap((l) => ([l.from, l.to].some((n) => held!.names.has(ownName(n))) ? [] : [[l.key, l.points] as const]))), hold);
   const start = performance.now();
   const scene = viewScene(model, at, file.direction, what, undefined, hold);
   effort = performance.now() - start;
@@ -409,8 +409,8 @@ function placed(text: string, positions: Iterable<[string, FlowPoint]>, areas?: 
 const inText = <T extends FlowPoint>(p: T, half: string): T => shifted(p, standOf(board.scene, half), -1);
 
 /** What a connection out of a shape says before anyone has said it: the answers of a choice */
-function answer(from: string): string | null {
-  if (shapeOf(from)?.kind !== "choice") return null;
+function answer(from: string, kind = shapeOf(from)?.kind): string | null {
+  if (kind !== "choice") return null;
   const exits = shown.get(halfOf(from))!.connections.filter((c) => c.from === ownName(from) && c.change?.kind !== "removed");
   if (exits.length > 1 || exits[0]?.label === null) return null;
   return suggestedAnswer(compiled.doc, exits[0]?.label ?? null);
@@ -427,7 +427,7 @@ const board = new Board(byId("viewport"), byId("content"), {
   },
   move(positions, areas, begins) {
     const own = <T extends FlowPoint>(places: Map<string, T>) => new Map([...places].map(([name, p]) => [ownName(name), inText(p, halfOf(name))]));
-    held = new Set([...positions.keys()].map(ownName));
+    if (begins) held = { names: new Set([...positions.keys()].map(ownName)), auto: !compiled.model?.placed };
     drawing = true;
     apply(placed(source(), own(positions), own(areas)), { join: !begins, quiet: true });
     drawing = false;
@@ -437,7 +437,20 @@ const board = new Board(byId("viewport"), byId("content"), {
     apply(moveToService(source(), names.map(ownName), null, tracked()), { join: true, quiet: true });
     drawing = false;
   },
-  moved(names, into) {
+  moved(names, into, line) {
+    const link = line && linkOf(line);
+    if (link) {
+      const [name] = names;
+      const half = halfOf(name);
+      const auto = held?.auto;
+      held = null;
+      const text = splitConnection(auto ? clearLayout(source()) : source(), link.index, ownName(name), answer(name), tracked(half));
+      const own = shapeOf(name)?.service ?? null;
+      const service = auto ? sharedService(link, half) : into ? ownName(into) : own;
+      const next = service === own ? text : moveToService(text, [ownName(name)], service, tracked(half));
+      apply(next, { half, join: true });
+      return say(`${labelOf(name)} inserted between ${labelOf(link.from + half)} and ${labelOf(link.to + half)}`);
+    }
     putDown(names, into);
     say(into !== null ? `Moved into ${ownName(into)}` : "Moved");
   },
@@ -472,11 +485,19 @@ const board = new Board(byId("viewport"), byId("content"), {
     apply(next, { half, then: () => selectLine(from, to, link.index) });
   },
   across: () => toast("A connection joins two shapes of one version"),
-  place(kind, spot, service, half) {
-    const added = addShape(source(), kind, { service: service && ownName(service), tracked: tracked(half) });
-    setTool(null);
-    apply(placed(added.source, [[added.name, inText(spot, half)]]), { half, then: () => writeNew(added.name + half) });
-    say(`${KIND_NAMES[kind]} added`);
+  place(kind, spot, service, half, line, animate) {
+    const link = line && linkOf(line);
+    const auto = link && !compiled.model?.placed;
+    const added = addShape(source(), kind, { service: auto ? sharedService(link, half) : service && ownName(service), tracked: tracked(half) });
+    const name = added.name + half;
+    const text = link ? splitConnection(added.source, link.index, added.name, answer(name, kind), tracked(half)) : added.source;
+    setTool(null, animate);
+    if (auto) {
+      writing = { shape: name, fresh: true };
+      writer.ready();
+    }
+    apply(auto ? text : placed(text, [[added.name, inText(spot, half)]]), { animate, half, then: () => writeNew(name) });
+    say(link ? `${KIND_NAMES[kind]} inserted between ${labelOf(link.from + half)} and ${labelOf(link.to + half)}` : `${KIND_NAMES[kind]} added`);
   },
   enclose: (area, names, half) => enclose(inText(area, half), names, half),
   rename: (part) => write(part),
@@ -487,6 +508,11 @@ const board = new Board(byId("viewport"), byId("content"), {
 });
 /** The board is being drawn from inside one of its own gestures */
 let drawing = false;
+
+function sharedService(link: FlowLink, half: string): string | null {
+  const service = shapeOf(link.from + half)?.service;
+  return service && service === shapeOf(link.to + half)?.service ? service : null;
+}
 
 /** The end of a gesture that has moved or resized something. The shapes come into a service, or stay in theirs */
 function putDown(names: string[], into: string | null): void {
@@ -978,7 +1004,7 @@ function setTool(kind: Tool | null, animate = true): void {
   if (kind && board.locked) return;
   tool = kind;
   board.setTool(kind);
-  if (kind) board.select({ shapes: new Set(), line: null });
+  if (kind && (kind === "service" || !board.selection.line)) board.select({ shapes: new Set(), line: null });
   for (const b of tools.querySelectorAll<HTMLElement>("[data-tool]")) b.setAttribute("aria-pressed", String(b.dataset.tool === (kind ?? "")));
   toolPill.to(toolButton(kind), animate);
   bar.place();
@@ -1019,7 +1045,7 @@ tools.addEventListener("click", (e) => {
   const b = (e.target as Element).closest<HTMLElement>("[data-tool]");
   if (!b) return;
   const kind = (b.dataset.tool || null) as Tool | null;
-  // From the keyboard there is no pointer to place it with: it goes to the middle
+  // From the keyboard there is no pointer to place it with
   if (kind && e.detail === 0 && e.isTrusted) return placeInMiddle(kind);
   setTool(kind === tool ? null : kind);
 });
@@ -1042,7 +1068,7 @@ function enclose(area: FlowRect, names: string[], half: string, animate = true):
   say(names.length ? `Service added around ${many(names.length, "shape")}` : "Service added");
 }
 
-/** In `both` it is there to be */
+/** Without a selected arrow, in `both` it is there to be */
 function placeInMiddle(kind: Tool): void {
   const model = compiled.model;
   if (!model || board.locked) return;
@@ -1054,6 +1080,7 @@ function placeInMiddle(kind: Tool): void {
     const [left, top] = w ? [x - standOf(scene, AS_IS).x, y + h - standOf(scene, "").y + 48] : [middle.x - PLOT.w / 2, middle.y - PLOT.h / 2];
     return enclose({ x: snapEdge(left), y: snapEdge(top), ...PLOT }, [], "", false);
   }
+  if (board.selection.line) return board.placeOnLine(kind, board.selection.line);
   const spot = model.shapes.length ? beside(model, at, { kind, label: "" }, null, file.direction) : middle;
   const added = addShape(source(), kind, { tracked: tracked("") });
   setTool(null, false);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type TextChange, addShape, changesBetween, clearLayout, connect, keepVersion, moveToService, nameFrom, place, reconnect, remove, removeService, renameService, renameShape, restore, setAsync, setColor, setConnectionLabel, setKind, setLabel, setOutcome } from "./edit.ts";
+import { type TextChange, addShape, changesBetween, clearLayout, connect, keepVersion, moveToService, nameFrom, place, reconnect, remove, removeService, renameService, renameShape, restore, setAsync, setColor, setConnectionLabel, setKind, setLabel, setOutcome, splitConnection } from "./edit.ts";
 import { type FlowModel, NODE_KINDS, OUTCOMES, SHAPE_COLORS, compileFlow, flowVersion } from "./index.ts";
 
 const flow = `%% A small shop
@@ -53,6 +53,49 @@ describe("adding", () => {
     expect(connect(flow, { from: "cart", to: "pay" })).toBe(flow);
     const silent = 'step a\na -> a ""\n';
     expect(connect(silent, { from: "a", to: "a" })).toBe(silent);
+  });
+});
+
+describe("putting a shape into an arrow", () => {
+  const shapes = "start a\nstep m\nend b\n";
+
+  it("keeps the answer and comment on the chosen arrow in a chain, and carries the dashes on", () => {
+    const before = 'choice a\nstep b\nend c\nservice shop { step `check stock` }\na -> b pass "yes"\na ~> b fail "no"  %% ask later\nb -> c\n';
+    const next = splitConnection(before, 1, "check stock", null);
+    expect(next).toBe(before.replace('b fail "no"  %% ask later', '`check stock` fail "no"  %% ask later\n`check stock` ~> b'));
+    compiles(next);
+  });
+
+  it("opens a loop and gives a new choice only its own answer", () => {
+    const before = 'step `try again`\nchoice ok\n`try again`->`try again`pass "retry"';
+    const next = splitConnection(before, 0, "ok", "yes");
+    expect(next).toMatch(/`try again`->ok pass "retry"\nok +-> `try again` +"yes"$/);
+    compiles(next);
+  });
+
+  it("keeps the original in a plan, including the line endings", () => {
+    const before = (shapes + 'a -> b pass "paid" %% order\n').replace(/\n/g, "\r\n");
+    const next = splitConnection(before, 0, "m", null, true);
+    expect(next).toBe(before.replace('a -> b pass "paid" %% order', '- a -> b pass "paid"\r\n+ a -> m pass "paid" %% order\r\n+ m -> b'));
+    compiles(next);
+    expect(flowVersion(compileFlow(next).model!, "as-is")).toEqual(compileFlow(before).model);
+  });
+
+  it("splits only the version the arrow belongs to, including marks implied by an end", () => {
+    const plan = shapes + '- a -> b "old"\n+ a -> b "new"\n';
+    expect(splitConnection(plan, 1, "m", null, true)).toBe(shapes + '- a -> b "old"\n+ a -> m "new"\n+ m -> b\n');
+    expect(splitConnection(plan, 0, "m", null)).toBe(shapes + '- a -> m "old"\n- m -> b\n+ a -> b "new"\n');
+    const added = shapes.replace("end b", "+ end b");
+    expect(splitConnection(added + "a -> b", 0, "m", null, true)).toBe(added + "+ a -> m\n+ m -> b");
+    expect(splitConnection(shapes + "a -> b", 0, "m", null)).toBe(shapes + "a -> m\nm -> b");
+  });
+
+  it("leaves missing, removed and already connected parts alone", () => {
+    const source = shapes + "a -> b\n";
+    for (const name of ["a", "b", "unknown"]) expect(splitConnection(source, 0, name, null, true)).toBe(source);
+    for (const before of [shapes + "- a -> b", source.replace("end b", "- end b"), source.replace("step m", "- step m")])
+      expect(splitConnection(before, 0, "m", null, true)).toBe(before);
+    expect(splitConnection(source, 1, "m", null)).toBe(source);
   });
 });
 
