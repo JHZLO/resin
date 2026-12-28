@@ -5,7 +5,7 @@
 // the sides of two shapes with one middle line up as well.
 
 import { type ElkLike, sansW } from "../svg.ts";
-import type { Outcome } from "./ast.ts";
+import type { FlowDocument, Outcome } from "./ast.ts";
 import type { FlowLink, FlowModel, FlowPoint, FlowShape } from "./model.ts";
 
 /** Positions snap to this. The dots of the board are two steps apart */
@@ -108,10 +108,12 @@ function moveCaption(shape: ToPlace, both: boolean, limit: number): FlowBox["mov
   return { full, text };
 }
 
+export const wrapWidth = (kind: FlowShape["kind"]): number => kind === "choice" ? 116 : kind === "store" ? 148 : 172;
+
 /** A shape's size from its kind and what it says, also before when the shape holds both */
 export function sizeOf(shape: ToPlace, moved = false): Pick<FlowBox, "w" | "h" | "lines" | "was" | "move"> {
   const { kind, label } = shape;
-  const limit = kind === "choice" ? 116 : kind === "store" ? 148 : 172;
+  const limit = wrapWidth(kind);
   const said = (text: string) => wrap(text, limit);
   const move = moveCaption(shape, moved, limit);
   const before = shape.change?.was?.label;
@@ -162,6 +164,18 @@ const PLAIN_ANSWERS: ReadonlyMap<string, Outcome> = new Map([["yes", "pass"], ["
 /** What an answer means without a `pass` or `fail`: a plain yes or no, alone or in front of punctuation, so
  *  that "no, too late" is one and "no change" is not */
 const plainAnswer = (label: string | null): Outcome | null => PLAIN_ANSWERS.get(/^\p{L}+(?=\s*(?:$|[,.:;(]))/u.exec(label?.normalize() ?? "")?.[0].toLowerCase() ?? "") ?? null;
+
+/** The first spelling of each answer is the one to suggest. The first word decides the language. */
+export function suggestedAnswer(doc: FlowDocument, first: string | null): string | null {
+  const said = plainAnswer(first);
+  if (first && !said) return null;
+  const korean = /\p{Script=Hangul}/u;
+  const useKorean = first ? korean.test(first[0]) : doc.nodes.some((n) => korean.test(n.label?.text ?? n.name.text)) || doc.connections.some((c) => korean.test(c.label?.text ?? ""));
+  for (const [word, answer] of PLAIN_ANSWERS) {
+    if (answer === (said === "pass" ? "fail" : "pass") && korean.test(word) === useKorean) return word;
+  }
+  return null;
+}
 
 export const answerOf = (link: FlowLink): Outcome | null => link.outcome ?? plainAnswer(link.label);
 

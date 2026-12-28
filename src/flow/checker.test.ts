@@ -164,6 +164,7 @@ describe("lintFlow", () => {
       ["choice-label", "8:1+9", "a way out of `b` does not say which answer it is"],
     ]);
     expect(lintFlow(parseFlow(source).doc)[0].hint).toBe('add the answer: `b -> d "no"`');
+    expect(lintFlow(parseFlow(source.replace("yes", "네")).doc)[0].hint).toBe('add the answer: `b -> d "아니오"`');
     expect(lintFlow(parseFlow(source.replace("b ~> d", "b ~> d fail")).doc)[1].hint).toBe('add the answer: `b ~> d fail "no"`');
   });
 

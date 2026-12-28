@@ -4,6 +4,7 @@
 import type { Ident, Span } from "../ast.ts";
 import { type Diagnostic, error, sortDiagnostics, warning } from "../diagnostics.ts";
 import { FLOW_VERSIONS, type FlowConnection, type FlowDocument, type FlowVersion } from "./ast.ts";
+import { suggestedAnswer } from "./geometry.ts";
 import { hasMarks, isIn, versionOf, versionsOf } from "./versions.ts";
 
 const code = (s: string): string => `\`${s}\``;
@@ -110,8 +111,11 @@ function lintOne(doc: FlowDocument): Diagnostic[] {
     const entered = doc.connections.some((c) => c.to.text === name && c.from.text !== name);
     if (n.kind === "choice") {
       if (exits.length < 2) out.push(finding("choice-exits", `choice ${code(name)} has ${exits.length === 1 ? "only one way out" : "no way out"}`, n.name.span, "connect it to a shape for every answer"));
-      const answer = exits.some((c) => c.label?.text === "yes") ? "no" : "yes";
-      if (exits.length > 1) for (const c of exits) if (!c.label?.text) out.push(finding("choice-label", `a way out of ${code(name)} does not say which answer it is`, c.span, `add the answer: \`${c.from.text} ${c.async ? "~>" : "->"} ${c.to.text} ${c.outcome ? `${c.outcome.value} ` : ""}"${answer}"\``));
+      if (exits.length > 1 && exits.some((c) => !c.label?.text)) {
+        const first = exits.find((c) => c.label?.text)?.label?.text ?? null;
+        const answer = suggestedAnswer(doc, first) ?? "yes";
+        for (const c of exits) if (!c.label?.text) out.push(finding("choice-label", `a way out of ${code(name)} does not say which answer it is`, c.span, `add the answer: \`${c.from.text} ${c.async ? "~>" : "->"} ${c.to.text} ${c.outcome ? `${c.outcome.value} ` : ""}"${answer}"\``));
+      }
     }
     if (n.kind !== "start" && !entered) out.push(finding("no-way-in", `nothing leads to ${code(name)}`, n.name.span, "connect a shape to it, or make it a `start`"));
     if ((n.kind === "step" || n.kind === "start") && !leaves) out.push(finding("no-way-out", `${code(name)} leads nowhere`, n.name.span, "connect it to the next shape, or make it an `end`"));

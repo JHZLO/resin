@@ -165,8 +165,9 @@ Use Up or Down to choose, Tab or Enter to accept, and Esc to close the list. Aft
 - **Add a shape**: drag it out of the dock, or click it there and then click the board. Double-click the board for a step.
 - **Connect**: hover over a shape and pull one of its dots onto another shape. Pull it onto the empty board to make a new step there, or press the dot for the next step. A side where an arrow arrives has no dot, as long as another side has one. In a service that is selected, click the shape first: until then the edges of the service take the place of the dots.
 - **Reconnect**: drag an arrow by its head onto another shape. To lead its start elsewhere, click the arrow first, then drag the ring at that end. Dropped on the empty board, it goes back. It also goes back if a connection in that direction already has the same arrow and label. Different labels can share a route. On a touch screen, tap the arrow before you drag either end.
-- **Write**: double-click a shape, or select it and press Enter. Shift + Enter starts a new line in a shape, which the text keeps as `\n`. A connection takes a label the same way, on one line.
+- **Write**: double-click a shape, or select it and press Enter. Shift + Enter starts a new line in a shape, which the text keeps as `\n`. A connection takes a label the same way, on one line. If the label is off the screen, the board brings it into view when you start writing.
 - **Keep going**: with a shape selected, Tab adds the next step and lets you write it.
+- **Answer a choice** by drawing its first arrow. The page suggests `yes`, or its Korean equivalent if any shape or arrow has Korean text. If the first arrow says yes or no, the second gets the opposite in the same language.
 - **Select several**: hold Shift and drag around them.
 - **Change your mind**: press Esc while you drag, and everything goes back to where it was.
 
@@ -205,6 +206,8 @@ Share and Export keep the view you look at. The files menu has an example to sta
 
 A new flowchart is laid out for you. The first time you drag a shape or a service, the page writes a [`layout` block](flowcharts.md#layout) with the position of every shape, so the others stay where they are. Lay out again removes the block and the sizes of services. The button next to it does the same in the other direction, left to right or top to bottom. Comments stay in the document when a layout or a service goes away. Both layout buttons are disabled while the text has errors.
 
+If a layout you type or paste would put every shape out of sight, the board brings the drawing back into view. Pan or zoom while the editor updates and the board keeps your view.
+
 A drag on the board, a change of direction and a word in the text are steps in one Undo history. The Undo button in a message about an edit goes away when you edit again, undo, redo or open another file.
 
 ### Keeping and sharing
@@ -233,6 +236,7 @@ Press `?` on the board or click **Keyboard shortcuts** next to Fit to see the ke
 | Shift + click | Add a shape to the selection or take it out |
 | Shift + drag | Select shapes in an area |
 | Tab | Add the next step after the selected shape |
+| Shift + Tab | Focus the selection bar. Tab moves through its buttons. Esc closes a menu first, then returns to the selection |
 | Enter | Place a shape or service, start writing on the selection, or finish writing |
 | Shift + Enter | While you write in a shape: start a new line |
 | Arrow keys | Move the selected shapes or service; with Shift, farther; with Alt, go to the next shape instead |

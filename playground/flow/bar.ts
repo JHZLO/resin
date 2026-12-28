@@ -2,6 +2,7 @@
 // what fits the selection, stands clear of the shape's dots, and keeps out of the way of the hand.
 
 import { NODE_KINDS, type NodeKind, type Outcome, SHAPE_COLORS, type ShapeColor } from "../../src/flow/index.ts";
+import { esc } from "../../src/svg.ts";
 import type { Board, Side } from "./canvas.ts";
 import { ICONS, KIND_ICONS } from "./icons.ts";
 import { Pill } from "./pill.ts";
@@ -10,7 +11,7 @@ export const KIND_NAMES: Record<NodeKind, string> = { start: "Start", step: "Ste
 
 /** What the bar is about */
 export type Subject =
-  | { is: "shapes"; count: number; /** Of the one shape selected */ kind: NodeKind | null; /** undefined: not all in one */ service: string | null | undefined; /** undefined: not all in one */ color: ShapeColor | null | undefined; services: readonly { name: string; description: string | null }[]; note: string | null; back: Back }
+  | { is: "shapes"; count: number; /** Of the one shape selected */ kind: NodeKind | null; /** undefined: not all in one */ service: string | null | undefined; /** undefined: not all in one */ color: ShapeColor | null | undefined; services: readonly { name: string; description: string | null }[]; note: string | null; pending: boolean; back: Back }
   | { is: "line"; async: boolean; outcome: Outcome | null; back: Back }
   | { is: "service"; /** The shapes in it */ count: number; /** Its area has a size of its own */ sized: boolean; back: Back };
 
@@ -48,6 +49,8 @@ export function walk(items: readonly HTMLElement[], e: KeyboardEvent): boolean {
   return true;
 }
 
+export const adviceMarkup = (text: string): string => esc(text).replace(/`([^`]+)`/g, "<code>$1</code>");
+
 /** What a bar's button opens under it */
 type Menu = "service" | "color";
 
@@ -63,6 +66,7 @@ export class Bar {
   private subject: Subject | null = null;
   private pill: Pill | null = null;
   private opened: Menu | null = null;
+  private fromBoard = false;
   private swatches: Pill | null = null;
   private drawn = "";
   private size = { w: 0, h: 0 };
@@ -78,6 +82,9 @@ export class Bar {
     this.inner = box.querySelector(".ctx-row")!;
     this.menu = box.querySelector(".menu")!;
     this.note = box.querySelector(".ctx-note")!;
+    this.box.addEventListener("focusout", (e) => {
+      if (!this.box.contains(e.relatedTarget as Node | null)) this.fromBoard = false;
+    });
     this.inner.addEventListener("click", (e) => {
       const b = (e.target as Element).closest("button");
       this.press(b);
@@ -115,9 +122,19 @@ export class Bar {
     else if (b.dataset.do === "service" || b.dataset.do === "color") this.openMenu(this.opened === b.dataset.do ? null : b.dataset.do);
   }
 
-  /** While a menu is open Escape closes it before anything else, and the arrows walk through it, also from the board */
+  /** Escape leaves a menu first, then the bar, then the selection. */
   key(e: KeyboardEvent): boolean {
-    if (!this.opened) return false;
+    const { viewport } = this.board.view;
+    if (!this.opened) {
+      if (this.box.hidden) return false;
+      if (e.key === "Tab" && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && (e.target === viewport || e.target === document.body)) {
+        this.inner.querySelector("button")!.focus({ preventScroll: true });
+        this.fromBoard = true;
+      } else if (e.key === "Escape" && this.fromBoard) viewport.focus({ preventScroll: true });
+      else return false;
+      e.preventDefault();
+      return true;
+    }
     if (e.key === "Escape") this.openMenu(null, this.box.contains(document.activeElement));
     else if (!walk([...this.menu.querySelectorAll("button")], e)) return false;
     e.preventDefault();
@@ -213,6 +230,7 @@ export class Bar {
       const area = button('data-do="write"', "Name (Enter)", ICONS.text) + button('data-do="fit"', "Fit to its shapes", ICONS.fit) + button('data-do="dissolve"', "Remove the area, keep its shapes", ICONS.dissolve) + button('data-do="remove"', "", ICONS.remove);
       if (gone) this.inner.innerHTML = `<span class="ctx-count"></span>${restore}`;
       else this.inner.innerHTML = shape === "service" ? area : shape === "line" ? lines + write + end : shape === "shape" ? kinds + write + color + service + end : `<span class="ctx-count"></span>${color}${service}${end}`;
+      if (shape === "shape" && !gone) this.inner.querySelector("button")!.title += " (Shift + Tab to focus the bar)";
       const row = this.inner.querySelector<HTMLElement>(".pills");
       this.pill = row && new Pill(row);
     }
@@ -232,11 +250,13 @@ export class Bar {
     if (subject.is === "line") for (const b of this.inner.querySelectorAll<HTMLElement>("[data-outcome]")) b.setAttribute("aria-pressed", String(b.dataset.outcome === subject.outcome));
     const note = subject.is === "shapes" ? subject.note : null;
     this.note.hidden = !note;
-    this.note.textContent = note ?? "";
+    this.note.innerHTML = adviceMarkup(note ?? "");
     const hidden = this.box.hidden;
     this.box.hidden = false;
     this.pill?.to(this.inner.querySelector(on), !hidden);
+    // Choose the side and the position with room for advice before it appears under the buttons.
     this.size = { w: this.box.offsetWidth, h: this.box.offsetHeight };
+    if (subject.is === "shapes" && subject.pending) this.note.hidden = true;
     this.box.hidden = hidden;
     this.place();
   }

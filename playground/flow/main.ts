@@ -10,7 +10,7 @@ import checkout from "../../examples/checkout.flow";
 import refund from "../../examples/refund.flow";
 import type { Diagnostic } from "../../src/diagnostics.ts";
 import { addService, addShape, changesBetween, clearLayout, connect, freeServiceName, keepVersion, moveToService, nameFrom, place, reconnect, remove, removeService, renameService, renameShape, restore, setAsync, setColor, setConnectionLabel, setKind, setLabel, setOutcome } from "../../src/flow/edit.ts";
-import { STEP, beside, layoutFlow, movedService, placeFlow, snapEdge } from "../../src/flow/geometry.ts";
+import { STEP, beside, layoutFlow, movedService, placeFlow, snapEdge, suggestedAnswer, wrapWidth } from "../../src/flow/geometry.ts";
 import { type CompileFlowResult, type Direction, type FlowChange, type FlowLink, type FlowModel, type FlowNode, type FlowPoint, type FlowRect, type FlowVersion, type FlowView, NODE_KINDS, type NodeKind, compileFlow, diffFlowMarkdown, flowVersion, lintFlow } from "../../src/flow/index.ts";
 import { AS_IS, type FlowScene, flowScene, halfOf, headingRoom, lineKeys, ownName, shifted, standOf, viewScene } from "../../src/flow/scene.ts";
 import { sceneSvg } from "../../src/flow/svg.ts";
@@ -26,7 +26,7 @@ import { RenderClient } from "../render-client.ts";
 import { pack, unpack } from "../share.ts";
 import { showStars } from "../stars.ts";
 import { isDark, themeButton } from "../theme.ts";
-import { type Back, Bar, KIND_NAMES, walk } from "./bar.ts";
+import { type Back, Bar, KIND_NAMES, adviceMarkup, walk } from "./bar.ts";
 import { Board, PLOT, type Part, type Selection, type ShowOptions, type Side, type Tool } from "./canvas.ts";
 import { completions } from "./completion.ts";
 import { type FlowFile, FlowFiles, viewOf } from "./documents.ts";
@@ -198,7 +198,8 @@ function draw(options: Draw = {}): void {
     const refit = options.fit === "always" || (options.fit === "typed" && (first || (!model.placed && board.view.fitted)));
     board.show(sceneOf(model, refit, options.half), file.direction, options);
     const drawn = board.scene.shapes.length + board.scene.areas.length;
-    if (refit && drawn) board.overview(options.animate !== false && !first);
+    const outside = options.fit === "typed" && model.placed && board.scene.shapes.length > 0 && !board.hasShapeInView();
+    if ((refit || outside) && drawn) board.overview(options.animate !== false && !first);
     else if (refit) board.view.actualSize(false);
     else if (!held) board.keepBoth(options.animate !== false);
     first &&= !model.shapes.length;
@@ -209,6 +210,10 @@ function draw(options: Draw = {}): void {
     options.then?.();
     if (mine === turn) writer.rest();
     if (!board.busy) point({ on: selectedLines(board.selection) });
+    if (!typing && editor.view.hasFocus) {
+      const { doc, selection } = editor.view.state;
+      cue(doc.lineAt(selection.main.head).number);
+    }
     syncBar();
   };
   // Another view of the same flow, or the same one again
@@ -251,6 +256,7 @@ let typing = 0;
 /** `typed`: someone is writing. A line is wrong until it is finished, so an error is told only after a
  *  pause; editing on the board is off at once, and on again at once */
 function read(text: string, typed = false): void {
+  clearTimeout(typing);
   typing = 0;
   compiled = compileFlow(text);
   compiledText = text;
@@ -290,18 +296,19 @@ function onText(text: string): void {
   edit = null;
   file.source = text;
   save();
-  clearTimeout(typing);
   if (how) {
     read(text);
     return draw(how);
   }
   // While someone types the board waits for a short pause: half a word is not a shape
-  typing = window.setTimeout(readTyped, 120);
-}
-function readTyped(): void {
+  const { x, y, scale } = board.view;
   clearTimeout(typing);
+  typing = window.setTimeout(() => readTyped(board.busy || x !== board.view.x || y !== board.view.y || scale !== board.view.scale), 120);
+}
+/** `moved`: the view is where someone has just put it */
+function readTyped(moved = false): void {
   read(file.source, true);
-  draw({ fit: "typed" });
+  draw({ fit: moved ? undefined : "typed" });
 }
 
 /** Change the text from the board. `join`: one step to undo, together with the change before it.
@@ -390,8 +397,9 @@ const inText = <T extends FlowPoint>(p: T, half: string): T => shifted(p, standO
 /** What a connection out of a shape says before anyone has said it: the answers of a choice */
 function answer(from: string): string | null {
   if (shapeOf(from)?.kind !== "choice") return null;
-  const said = new Set(shown.get(halfOf(from))!.connections.filter((c) => c.from === ownName(from) && c.change?.kind !== "removed").map((c) => c.label));
-  return said.size === 0 ? "yes" : said.size === 1 && said.has("yes") ? "no" : null;
+  const exits = shown.get(halfOf(from))!.connections.filter((c) => c.from === ownName(from) && c.change?.kind !== "removed");
+  if (exits.length > 1 || exits[0]?.label === null) return null;
+  return suggestedAnswer(compiled.doc, exits[0]?.label ?? null);
 }
 
 // ---- the board ----
@@ -553,8 +561,6 @@ function preview(text: string): void {
   board.show(both ? sceneOf(next) : flowScene(next, at, file.direction), file.direction);
 }
 
-const WRAP: Record<NodeKind, number> = { start: 172, step: 172, choice: 116, store: 148, end: 172 };
-
 function write(part: Part, fresh = false): void {
   if (board.locked) return;
   writing = { ...part, fresh };
@@ -563,12 +569,13 @@ function write(part: Part, fresh = false): void {
     if (!s || s.gone) return;
     const label = nodeOf(s.name)?.label?.text ?? "";
     board.reveal(s.name);
-    // A little room to spare, but not in a choice: there the text would reach its edges
-    writer.start({ at: { x: s.x, y: s.y + (s.kind === "store" ? 7 : 0) }, width: WRAP[s.kind] + (s.kind === "choice" ? 0 : 8), text: label, hint: KIND_NAMES[s.kind], label: `Text of the ${s.kind} shape`, look: s.kind === "start" ? "solid" : "shape" });
+    writer.start({ at: { x: s.x, y: s.y + (s.kind === "store" ? 7 : 0) }, width: wrapWidth(s.kind), text: label, hint: KIND_NAMES[s.kind], label: `Text of the ${s.kind} shape`, look: s.kind === "start" ? "solid" : "shape" });
   } else if ("line" in part) {
     const l = board.scene.lines.find((line) => line.key === part.line);
     if (!l || l.gone) return;
-    writer.start({ at: l.at, width: 160, text: linkOf(part.line)?.label ?? "", hint: "Label", label: "Label of the connection", look: "line" });
+    const width = 160;
+    board.revealLabel(l.at, width);
+    writer.start({ at: l.at, width, text: linkOf(part.line)?.label ?? "", hint: "Label", label: "Label of the connection", look: "line" });
   } else {
     const a = board.scene.areas.find((area) => area.name === part.service);
     if (!a) return;
@@ -717,7 +724,6 @@ function removeSelected(animate: boolean): void {
 }
 
 const many = (n: number, what: string): string => `${n} ${what}${n === 1 ? "" : "s"}`;
-const plain = (message: string): string => message.replace(/`/g, "");
 
 function syncBar(): void {
   const { shapes, line, service } = board.selection;
@@ -734,13 +740,13 @@ function syncBar(): void {
   const services = new Set(picked.map((s) => s.service));
   const name = only();
   const own = name === null ? undefined : nodeOf(name);
-  const note = own && inView(told, hand()).find((d) => d.span.line === own.name.span.line)?.hint;
+  const advice = own && inView(findings, hand()).find((d) => d.span.line === own.name.span.line);
   // Both edits the projected shape. Only the whole model knows the other service.
   const whole = name && view() === "both" ? compiled.model?.shapes.find((s) => s.name === ownName(name)) : picked[0];
   const move = whole && movedService(whole);
   const change = move ? whole.change : picked[0].change;
   const details = picked.length === 1 ? change?.details.filter((d) => !d.startsWith("text ")).join(", ") : "";
-  const hint = move ? [details, note].filter(Boolean).join(". ") : note || details || "";
+  const hint = move ? [details, advice?.hint].filter(Boolean).join(". ") : advice?.hint || details || "";
   bar.show({
     is: "shapes",
     count: picked.length,
@@ -748,7 +754,8 @@ function syncBar(): void {
     service: services.size === 1 ? picked[0].service : undefined,
     color: picked.every((s) => s.color === picked[0].color) ? picked[0].color : undefined,
     services: compiled.model?.services ?? [],
-    note: plain(hint.replace(/^./, (c) => c.toUpperCase())) || null,
+    note: hint.replace(/^./, (c) => c.toUpperCase()) || null,
+    pending: !!advice && !told.includes(advice),
     back: backOf(board.scene.shapes.filter((s) => shapes.has(s.name))),
   });
 }
@@ -835,8 +842,9 @@ function syncStatus(): void {
       return s;
     });
     where.textContent = `${d.span.line}:${d.span.col}`;
-    what.textContent = plain(d.message);
-    hint.textContent = plain(d.hint ?? "");
+    what.innerHTML = adviceMarkup(d.message);
+    // A spelling suggestion must include the backticks to type.
+    hint.textContent = d.hint ?? "";
     b.append(where, what, ...(d.hint ? [hint] : []));
     b.addEventListener("click", () => editor.focusAt(d.span.line, d.span.col));
     item.append(b);
@@ -861,7 +869,7 @@ byId("isle").addEventListener("click", goToProblem);
 
 const editor = createEditor(byId("editor"), file.source, onText, (line, col) => {
   byId("cursor-pos").textContent = `Ln ${line}, Col ${col}`;
-  if (byId("editor").contains(document.activeElement)) cue(line);
+  if (byId("editor").contains(document.activeElement) && !typing) cue(line);
 }, undefined, { ...FLOW, language: [FLOW.language, directions, completions(() => compiledText === file.source ? compiled.doc : null)] });
 
 /** Point at what the cursor is on */
@@ -1084,7 +1092,7 @@ document.addEventListener("keydown", (e) => {
     if (!folded()) editor.view.focus();
     return;
   }
-  if (e.isComposing || target.closest("input, textarea, select, .cm-editor")) return;
+  if (boardPane.inert || e.isComposing || target.closest("input, textarea, select, .cm-editor")) return;
   const help = e.key === "?" && !phone.matches && !e.metaKey && !e.ctrlKey && !e.altKey && !target.closest(".menu:not(#shortcuts)");
   if (help || (e.key === "Escape" && !shortcuts.hidden)) {
     e.preventDefault();
@@ -1236,11 +1244,17 @@ const work = byId("work");
 editorEdge();
 const EDITOR_STORE = "resin.flow.editor";
 const folded = (): boolean => work.classList.contains("is-folded");
+const boardPane = work.querySelector<HTMLElement>(".pane-board")!;
+function coverBoard(): void {
+  boardPane.inert = phone.matches && !folded();
+}
+phone.addEventListener("change", coverBoard);
 function fold(hide: boolean, animate = true): void {
   work.classList.toggle("is-moving", animate);
   window.setTimeout(() => work.classList.remove("is-moving"), 650);
   const had = document.activeElement?.closest("#source, #pane-edge");
   work.classList.toggle("is-folded", hide);
+  coverBoard();
   byId("source").toggleAttribute("inert", hide);
   byId("editor-show").hidden = !hide;
   if (hide && had) byId("editor-show").focus();
@@ -1264,6 +1278,7 @@ byId("editor-show").addEventListener("click", () => {
   }
   // On a phone the board comes first: there is no room for both
   if (saved === "hidden" || (phone.matches && saved !== "shown")) fold(true, false);
+  else coverBoard();
 }
 
 // ---- menus ----
@@ -1300,7 +1315,6 @@ function open(next: FlowFile, choose = false): void {
   if (board.busy) board.cancel();
   flush();
   dismissEditUndo();
-  clearTimeout(typing);
   turn++;
   client.cancel();
   laid = null;

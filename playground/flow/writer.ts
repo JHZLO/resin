@@ -1,7 +1,9 @@
 // Writing on the board: a text field that stands exactly where the text it changes is, with its type
 // and its place, so a shape seems to be written on directly.
 
+import { wrap } from "../../src/flow/geometry.ts";
 import type { FlowPoint } from "../../src/flow/index.ts";
+import { SANS } from "../../src/svg.ts";
 
 /** How writing ended. "tab" goes on to the next shape */
 export type Ending = "enter" | "tab" | "blur" | "escape";
@@ -20,6 +22,20 @@ export interface Page {
   align?: "left";
 }
 
+/** Map a position between the original and wrapped text. A break can replace a space or split a word. */
+function offset(from: string, to: string, at: number): number {
+  if (at === from.length) return to.length;
+  let i = 0, j = 0;
+  while (i < at && j < to.length) {
+    if (from[i] === to[j] || (/\s/.test(from[i]) && /\s/.test(to[j]))) {
+      i++;
+      j++;
+    } else if (/\s/.test(from[i])) i++;
+    else j++;
+  }
+  return j;
+}
+
 export class Writer {
   private readonly box = document.createElement("label");
   private readonly field = document.createElement("textarea");
@@ -32,6 +48,9 @@ export class Writer {
   /** The text can have lines of its own */
   private lines = true;
   private shift = false;
+  private width = 0;
+  private readonly rows = document.createElement("span");
+  private wrapped = "";
 
   constructor(content: HTMLElement, input: (text: string) => void, done: (text: string, how: Ending) => void) {
     this.input = input;
@@ -39,9 +58,27 @@ export class Writer {
     this.box.className = "fl-write";
     this.box.hidden = true;
     this.field.rows = 1;
+    this.box.style.fontFamily = SANS;
+    this.rows.className = "fl-rows";
+    this.rows.setAttribute("aria-hidden", "true");
+    this.rows.hidden = true;
+    this.field.addEventListener("selectionchange", () => this.mark());
+    this.field.addEventListener("click", (e) => {
+      if (this.rows.hidden || e.detail !== 1 || this.field.selectionStart !== this.field.selectionEnd) return;
+      // The browser may have put the clicked word on another line in the field.
+      this.rows.style.pointerEvents = "auto";
+      const hit = document.caretPositionFromPoint?.(e.clientX, e.clientY);
+      this.rows.style.pointerEvents = "";
+      if (!hit || !this.rows.contains(hit.offsetNode)) return;
+      const before = document.createRange();
+      before.selectNodeContents(this.rows);
+      before.setEnd(hit.offsetNode, hit.offset);
+      const at = offset(this.wrapped, this.field.value, before.toString().length);
+      this.field.setSelectionRange(at, at);
+    });
     this.field.spellcheck = false;
     this.field.setAttribute("autocomplete", "off");
-    this.box.append(this.field);
+    this.box.append(this.field, this.rows);
     content.append(this.box);
     this.field.addEventListener("input", () => {
       this.grow();
@@ -99,6 +136,7 @@ export class Writer {
     this.box.dataset.align = page.align ?? "center";
     this.box.style.left = `${page.at.x}px`;
     this.box.style.top = `${page.at.y}px`;
+    this.width = page.width;
     this.box.style.setProperty("--w", `${page.width}px`);
     const typed = early !== null && this.field.value !== "";
     if (!typed) this.field.value = page.text;
@@ -138,7 +176,30 @@ export class Writer {
   }
 
   private grow(): void {
-    this.field.style.height = "0";
-    this.field.style.height = `${this.field.scrollHeight}px`;
+    // A proportional font cannot reproduce the drawing's line breaks at any one width.
+    // Leave the original text, undo and composition to the field and show the drawing's lines.
+    this.rows.hidden = true;
+    if (!this.lines || this.early) {
+      this.field.style.height = "0";
+      this.field.style.height = `${this.field.scrollHeight}px`;
+      return;
+    }
+    const lines = wrap(this.field.value, this.width);
+    this.field.style.height = `${lines.length}lh`;
+    if (lines.length === 1 && this.field.scrollHeight <= this.field.clientHeight + 1) return;
+    this.rows.hidden = false;
+    this.wrapped = lines.join("\n");
+    this.mark();
+  }
+
+  private mark(): void {
+    if (this.rows.hidden) return;
+    const { value, selectionStart, selectionEnd } = this.field;
+    const text = this.wrapped;
+    const start = offset(value, text, selectionStart);
+    const end = selectionEnd === selectionStart ? start : offset(value, text, selectionEnd);
+    const mark = document.createElement("span");
+    mark.textContent = text.slice(start, end);
+    this.rows.replaceChildren(text.slice(0, start), mark, text.slice(end));
   }
 }

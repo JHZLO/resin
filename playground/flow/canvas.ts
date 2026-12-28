@@ -163,7 +163,7 @@ type Gesture =
   | { kind: "move"; names: string[]; start: Map<string, FlowPoint>; grabbed: string | null; /** What goes from one place on the grid to the next */ origin: FlowPoint; /** Its area is what was grabbed */ service: string | null; given: FlowRect | null; /** Where the area was that the shapes are in */ home: Edges | null; from: FlowPoint; last: FlowPoint; begun: boolean; into: string | null }
   | { kind: "size"; service: string; /** The edges that move, by their place in `Edges` */ sides: number[]; start: Edges; from: FlowPoint; last: Edges; begun: boolean; joins: string[] }
   | { kind: "wire"; from: string; to: string | null; at: FlowPoint; ghost: boolean; /** Let go, a new shape comes here */ open: boolean; /** Over a shape of the other half */ across: boolean; key?: string; end?: "from" | "to"; other?: string }
-  | { kind: "marquee"; from: FlowPoint; kept: ReadonlySet<string> }
+  | { kind: "marquee"; from: FlowPoint; kept: Selection }
   | { kind: "place"; from: FlowPoint };
 
 const SVG = "http://www.w3.org/2000/svg";
@@ -943,6 +943,16 @@ export class Board {
     return { box: this.onScreen([line.at.x - half, top, line.at.x + half, bottom]), sides: at.horizontal ? [3, 1] : [0, 2, 3, 1] };
   }
 
+  hasShapeInView(): boolean {
+    const { viewport, inset } = this.view;
+    const right = viewport.clientWidth - inset.right;
+    const bottom = viewport.clientHeight - inset.bottom;
+    return this.scene.shapes.some(({ x, y, w, h }) => {
+      const [l, t, r, b] = this.onScreen([x - w / 2, y - h / 2, x + w / 2, y + h / 2]);
+      return r > inset.left && b > inset.top && l < right && t < bottom;
+    });
+  }
+
   /** Show all of the flowchart, or its start when all of it would be too small to read */
   overview(animate: boolean): void {
     const { view, direction } = this;
@@ -995,6 +1005,9 @@ export class Board {
   reveal(name: string, animate = true): void {
     const s = this.scene.shapes.find((shape) => shape.name === name);
     if (s) this.bring([s.x - s.w / 2, s.y - s.h / 2, s.x + s.w / 2, s.y + s.h / 2], animate);
+  }
+  revealLabel({ x, y }: FlowPoint, width: number): void {
+    this.bring([x - width / 2, y - 10, x + width / 2, y + 10], true);
   }
   revealArea(service: string): void {
     const a = this.scene.areas.find((area) => area.name === service);
@@ -1172,7 +1185,7 @@ export class Board {
       }
       return this.begin({ kind: "move", names, start, grabbed, origin, service, given: service === null ? null : this.givenTo(service), home: own ? edgesOf(own.area) : null, from: taken, last: origin, begun: false, into: null });
     }
-    if (this.press.shift) return this.begin({ kind: "marquee", from, kept: this.selection.shapes });
+    if (this.press.shift) return this.begin({ kind: "marquee", from, kept: this.selection });
     return false;
   }
 
@@ -1203,7 +1216,7 @@ export class Board {
       set(this.band, { x, y, width: w, height: h });
       const half = this.halfAt(g.from);
       const inside = this.scene.shapes.filter((s) => halfOf(s.name) === half && s.x + s.w / 2 > x && s.x - s.w / 2 < x + w && s.y + s.h / 2 > y && s.y - s.h / 2 < y + h).map((s) => s.name);
-      const shapes = new Set([...g.kept, ...inside]);
+      const shapes = new Set([...g.kept.shapes, ...inside]);
       if (shapes.size !== this.selection.shapes.size || [...shapes].some((n) => !this.selection.shapes.has(n))) this.select({ shapes, line: null });
     }
     this.wake();
@@ -1417,6 +1430,7 @@ export class Board {
     this.letGo(g, now, still() ? null : tween(now, LAYOUT_MS));
     if ((g.kind === "move" || g.kind === "size") && g.begun) this.on.unmove();
     if (g.kind === "wire") this.putBack(g.key, now);
+    if (g.kind === "marquee") this.select(g.kept);
     this.on.frame(false);
     this.wake();
     return true;

@@ -62,7 +62,8 @@ area       = "service" name NUMBER "," NUMBER NUMBER "," NUMBER
 | `end` | where the flow stops | heavy pill |
 
 The string is what the shape says. Without one it says its name. Long text wraps by itself, and `\n`
-starts a new line where the writer wants one.
+starts a new line where the writer wants one. Automatic wrapping breaks at spaces, or inside a
+word that cannot fit on a line of its own. Only explicit line breaks are part of the string.
 
 ### 4.2 Connections
 
@@ -81,6 +82,10 @@ A plain yes or no needs neither: without one of the two words, yes is drawn as `
 These are the strings `yes`, `예` and `네`, and `no`, `아니오` and `아니요`, in either case, alone or
 followed by `,` `.` `:` `;` or `(`. A word that is written wins, because `yes` is good news after
 "Payment accepted?" and bad news after "Anything missing?". The model keeps what is written.
+
+On the board, the first arrow from a choice starts with `yes`, in Korean if a shape or arrow
+has Korean text. After a plain yes or no the second arrow starts with the opposite in the same
+language. The suggestions are editable labels.
 
 Connections are written outside services, because most of what matters in them crosses a border.
 
