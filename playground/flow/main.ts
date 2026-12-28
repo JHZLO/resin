@@ -1425,8 +1425,8 @@ function syncViews(): void {
   changeSteps.hidden = !changes.length || (now !== "changes" && now !== "both");
   if (now === null) return;
   for (const b of views.querySelectorAll<HTMLElement>("[data-view]")) b.setAttribute("aria-pressed", String(b.dataset.view === now));
-  // Reserve both numbers so the chevrons stay under the pointer.
-  changeCount.style.minWidth = changeSteps.hidden ? "" : `calc(${2 * String(changes.length).length}ch + 1.5em)`;
+  // Every count it can show keeps its room, so the arrows stay under the pointer in any font.
+  changeCount.dataset.room = changeSteps.hidden ? "" : changes.map((_, i) => `${i + 1} of ${changes.length}`).join("\n");
   syncCount(-1);
   viewPill.to(views.querySelector(`[data-view="${now}"]`), !had);
 }

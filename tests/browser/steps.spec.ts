@@ -156,9 +156,11 @@ test("keeps both arrows still through two digits on a phone", async ({ page }) =
   await expect(page.locator("#change-count")).toHaveText("13 of 13");
   expect(await inBoard(page.locator(".fl-node.is-selected"))).toBe(true);
   expect(await positions()).toEqual(before);
-  await next(page).click();
-  await expect(page.locator("#change-count")).toHaveText("1 of 13");
-  expect(await positions()).toEqual(before);
+  for (let i = 1; i <= 13; i++) {
+    await next(page).click();
+    await expect(page.locator("#change-count")).toHaveText(`${i} of 13`);
+    expect(await positions()).toEqual(before);
+  }
 });
 
 test("only steps when changes are shown and the board has the keys", async ({ page }) => {

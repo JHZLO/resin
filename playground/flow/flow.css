@@ -319,6 +319,7 @@ path.fl-size { fill: none; stroke: transparent; stroke-width: calc(12px * var(--
 .views-row button[aria-pressed="true"] { color: var(--g-text); }
 .views-row b { font-weight: 500; font-variant-numeric: tabular-nums; color: var(--g-t2); text-align: center; }
 .views-row b:empty { display: none; }
+.views-row b::after { content: attr(data-room); display: block; height: 0; overflow: hidden; visibility: hidden; white-space: pre; }
 #change-steps { display: flex; gap: 1px; }
 #change-steps button, #plan-more { padding: 0 7px; }
 .views-row button:disabled { opacity: .45; cursor: default; }
