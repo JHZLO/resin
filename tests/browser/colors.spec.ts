@@ -107,6 +107,8 @@ test("keeps the colors when the flow is laid out again, and in a plan", async ({
   await open(page, `${flow}\ncolors {\n  pay  blue\n}\n\nlayout {\n  cart  0,0\n  pay   0,300\n  done  300,300\n}\n`);
   await page.locator("#tidy").click();
   await expect.poll(() => code(page)).toBe(`${flow}\ncolors {\n  pay  blue\n}\n`);
+  // The bar moves along with its shape when the layout lands
+  await expect(node(page, "pay")).not.toHaveAttribute("transform", "translate(0 300)");
 
   await page.locator("#plan").click();
   await node(page, "pay").click();
