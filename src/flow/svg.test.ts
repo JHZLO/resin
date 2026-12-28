@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import ELK from "elkjs";
 import { describe, expect, it } from "vitest";
-import { LABEL_HALF, LABEL_PAD, labelWidth } from "./geometry.ts";
+import { LABEL_HALF, LABEL_PAD, labelSize } from "./geometry.ts";
 import { type FlowSvgOptions, NODE_KINDS, SHAPE_COLORS, compileFlow, diffFlow, toFlowSvg } from "./index.ts";
 import { HEAD, labelBox } from "./scene.ts";
 import { sceneSvg, strokes } from "./svg.ts";
@@ -309,7 +309,7 @@ describe("strokes", () => {
         expect(Math.hypot(q.x - p.x, q.y - p.y)).toBeGreaterThan(HEAD);
         expect((q.x - p.x) * (x - q.x) + (q.y - p.y) * (y - q.y)).toBeGreaterThan(0);
         expect(strokes(l.points, l.label ? [labelBox(l)] : []).length).toBeGreaterThan(0);
-        for (const s of scene.shapes) expect(Math.abs(s.x - l.at.x) >= (s.w + labelWidth(l)) / 2 || Math.abs(s.y - l.at.y) >= s.h / 2 + LABEL_HALF).toBe(true);
+        for (const s of scene.shapes) expect(Math.abs(s.x - l.at.x) >= (s.w + labelSize(l).w) / 2 || Math.abs(s.y - l.at.y) >= s.h / 2 + LABEL_HALF).toBe(true);
       }
     }
   });
@@ -331,7 +331,7 @@ describe("strokes", () => {
         expect(Math.hypot(tip.x - end.x, tip.y - end.y)).toBeCloseTo(HEAD - 1);
         if (!l.label) expect(parts).toHaveLength(1);
         else {
-          const [hw, hh] = l.at.horizontal ? [labelWidth(l) / 2 + LABEL_PAD, 0.5] : [0.5, LABEL_HALF];
+          const [hw, hh] = l.at.horizontal ? [labelSize(l).w / 2 + LABEL_PAD, 0.5] : [0.5, LABEL_HALF];
           for (const part of parts)
             part.slice(1).forEach((q, i) => {
               const p = part[i];

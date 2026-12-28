@@ -20,7 +20,7 @@ The npm package reads flowcharts from version 1.1.0 on, and `\n` in their text a
 
 ## Shapes
 
-A shape is its kind, its name and, in double quotes, what it says. Without a string it says its name. Long text wraps by itself; `\n` starts a new line where you want one, as in `end done "Call them back\nand close the case"`. What an arrow or a service says stays on one line.
+A shape is its kind, its name and, in double quotes, what it says. Without a string it says its name. Long text wraps by itself; `\n` starts a new line where you want one, as in `end done "Call them back\nand close the case"`. What an arrow or a service says stays on one line in the document.
 
 | Kind | Means | Drawn as |
 |---|---|---|
@@ -395,7 +395,7 @@ In a document with [marks](#as-is-and-to-be) the rules look at each version as a
 
 A flowchart has the looks of a schema: `graphite`, with no background, and the whiteboard, `light` or `dark`. [Plain SVG files](svg.md#looks) use the reader's light or dark setting for the ink. A shape is as large as its text needs, and long text wraps.
 
-Connectors run at right angles around the shapes. Arrows of different colors or kinds try to use separate sides. They meet the middle of a side. On a busy step they can stand just apart there.
+Connectors run at right angles around the shapes. Arrows of different colors or kinds try to use separate sides. They meet the middle of a side. On a busy shape they can stand just apart there.
 
 What an arrow says stands in a gap in its line. On a short arrow the words can stand beside it. Long text wraps in the drawing and stays on one line in the document. Any line that passes under the words leaves a gap. The same rules draw a flow laid out for you and one laid out by hand. The same document always gives the same SVG.
 

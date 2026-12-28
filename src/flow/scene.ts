@@ -6,9 +6,9 @@ import type { ChangeKind } from "../diff.ts";
 import { sansW } from "../svg.ts";
 import type { FlowVersion, NodeKind, Outcome, ShapeColor } from "./ast.ts";
 import { flowVersion } from "./diff.ts";
-import { AREA, type Direction, type FlowBox, LABEL_PAD, STEP, answerOf, labelSize, movedService, saidBefore, serviceWidth, sizeOf, withAnswers } from "./geometry.ts";
+import { AREA, type Direction, type FlowBox, LABEL_PAD, STEP, answerOf, diamond, labelSize, movedService, saidBefore, serviceWidth, sizeOf, withAnswers } from "./geometry.ts";
 import type { FlowModel, FlowPoint, FlowRect } from "./model.ts";
-import { HEAD, type RouteArea, type RouteBox, routeLinks, routeMore } from "./route.ts";
+import { HEAD, SPLIT, type RouteArea, type RouteBox, routeLinks, routeMore } from "./route.ts";
 
 /** What a drawing shows of a flow that holds two versions: one of them, the two next to each other, or
  *  over each other with what differs marked */
@@ -227,7 +227,16 @@ export function flowScene(model: FlowModel, at: ReadonlyMap<string, FlowPoint>, 
 
 const marked = ({ change }: { change?: { kind: ChangeKind } }): Marked => ({ change: change?.kind ?? null, gone: change?.kind === "removed" });
 
-const boxOf = (s: Pick<SceneShape, "x" | "y" | "w" | "h" | "kind">): RouteBox => ({ x: s.x, y: s.y, w: s.w, h: s.h, choice: s.kind === "choice", step: s.kind === "step" });
+const boxOf = (s: Pick<SceneShape, "x" | "y" | "w" | "h" | "kind">): RouteBox => ({ x: s.x, y: s.y, w: s.w, h: s.h, choice: s.kind === "choice", inset: insetOf(s) });
+
+function insetOf({ kind, w, h }: Pick<SceneShape, "w" | "h" | "kind">): [number, number] {
+  if (kind === "choice") {
+    const { x, y } = diamond(w, h);
+    return [w / 2 - x * (1 - SPLIT / y), h / 2 - y * (1 - SPLIT / x)];
+  }
+  // The round ends of a start and an end
+  return kind === "start" || kind === "end" ? [h / 2 - Math.sqrt((h / 2) ** 2 - SPLIT ** 2), 0] : [0, 0];
+}
 
 /** The widest clear stretch of the heading. A smaller area can be entirely inside a larger one:
  *  in that case it keeps its heading and the one underneath makes way. */
@@ -352,7 +361,8 @@ function labelSpot(line: SceneLine, lines: readonly SceneLine[], early: boolean,
     const axis = horizontal ? "y" : "x";
     const half = (horizontal ? h : w) / 2;
     spot[axis] += sign * (half + 6);
-    for (let hit = hits(spot); hit; hit = hits(spot)) spot[axis] = hit[axis] + sign * ((horizontal ? hit.h : hit.w) / 2 + half + 6);
+    // At most once around each: far enough out a coordinate no longer changes by adding to it
+    for (let hit = hits(spot), n = taken.length; hit && n > 0; hit = hits(spot), n--) spot[axis] = hit[axis] + sign * ((horizontal ? hit.h : hit.w) / 2 + half + 6);
     return spot;
   };
   const [a, b] = [beside(-1), beside(1)];

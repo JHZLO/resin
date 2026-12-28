@@ -10,7 +10,8 @@ async function open(page: Page, source: string) {
 test("keeps the words beside a short arrow on the board", async ({ page }) => {
   await open(page, 'step check "Check"\nstep send "Send"\ncheck -> send "approved"\nlayout {\n  check 0,0\n  send 156,0\n}');
   await expect(page.locator(".fl-label")).toHaveText("approved");
-  const label = (await page.locator(".fl-label").boundingBox())!;
+  // Playwright misplaces SVG text in WebKit, so the page measures it
+  const label = await page.locator(".fl-label").evaluate(el => el.getBoundingClientRect().toJSON());
   for (const part of await page.locator(".fl-shape, .fl-head").all()) {
     const box = (await part.boundingBox())!;
     expect(label.y + label.height <= box.y || label.y >= box.y + box.height).toBe(true);
@@ -25,7 +26,7 @@ test("wraps only the drawing of a long label and leaves the words between the st
   await expect(label.locator("tspan").first()).toBeVisible();
   expect((await label.locator("tspan").allTextContents()).join(" ")).toBe(text);
   const [check, send] = await page.locator(".fl-shape").evaluateAll(shapes => shapes.map(s => s.getBoundingClientRect().toJSON()));
-  const box = (await label.boundingBox())!;
+  const box = await label.evaluate(el => el.getBoundingClientRect().toJSON());
   expect(box.x).toBeGreaterThan(check.right);
   expect(box.x + box.width).toBeLessThan(send.left);
   await expect(page.locator(".cm-line", { hasText: text })).toHaveCount(1);

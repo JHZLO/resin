@@ -48,16 +48,20 @@ describe("flowScene", () => {
       it("draws connectors at right angles, from side to side, through no shape", async () => {
         const scene = await sceneOf(FLOWS[name], direction);
         const shape = new Map(scene.shapes.map((s) => [s.name, s]));
-        const sides = (n: string) => {
-          const { x, y, w, h } = shape.get(n)!;
-          return [{ x: x + w / 2, y }, { x: x - w / 2, y }, { x, y: y + h / 2 }, { x, y: y - h / 2 }];
+        const meets = (n: string, p: FlowPoint) => {
+          const { x, y, w, h, kind } = shape.get(n)!;
+          const [across, along] = [Math.abs(p.x - x) / (w / 2), Math.abs(p.y - y) / (h / 2)];
+          // The middle of a side, or a little off it on the outline
+          return across + along === 1 || (kind === "choice" ? Math.abs(across + along - 1) < 0.1 : Math.max(across, along) === 1);
         };
         for (const l of scene.lines) {
-          expect(sides(l.from), l.key).toContainEqual(l.points[0]);
-          expect(sides(l.to), l.key).toContainEqual(l.points[l.points.length - 1]);
+          expect(meets(l.from, l.points[0]), l.key).toBe(true);
+          expect(meets(l.to, l.points[l.points.length - 1]), l.key).toBe(true);
           for (const s of stretches(l)) {
             expect((s[0].x === s[1].x) !== (s[0].y === s[1].y), l.key).toBe(true);
-            expect(scene.shapes.filter((o) => overlap(thin(s), o)).map((o) => o.name), l.key).toEqual([]);
+            // Off its tips a choice is narrower than its box
+            const solid = scene.shapes.map((o) => (o.kind === "choice" && [l.from, l.to].includes(o.name) ? { ...o, w: o.w / 2, h: o.h / 2 } : o));
+            expect(solid.filter((o) => overlap(thin(s), o)).map((o) => o.name), l.key).toEqual([]);
           }
         }
       });
@@ -153,6 +157,48 @@ describe("flowScene", () => {
       const ends = lines.flatMap((l) => l.to === "c" ? [l.points.at(-1)!] : l.from === "c" ? [l.points[0]] : []);
       expect(new Set(ends.map((p) => JSON.stringify(p))).size).toBe(5);
     }
+  });
+
+  it("keeps the answer straight ahead straight, when a nearer one turns off", async () => {
+    const { model } = compileFlow(`start asked "Refund asked"
+choice ok "Within 30 days?"
+service desk {
+- step approve "Wait for the manager"
+- step pay "Transfer it by hand"
+}
+service payments {
++ step pay "Refund the card"
+}
+end refused "Refused"
+asked -> ok
+ok -> refused "no"
+- ok -> approve "yes"
+- approve -> pay
++ ok -> pay "yes"`);
+    const { lines } = viewScene(model!, await layoutFlow(model!, new ELK(), "right"), "right", "to-be");
+    expect(lines.find((l) => l.to === "pay")!.points).toHaveLength(2);
+  });
+
+  it("finds a place for words however far out the shapes stand", async () => {
+    const { model } = compileFlow('step a\nstep b\na -> b "sent"\nlayout {\n  a 100000000000000000000,0\n  b 100000000000000000000,10\n}');
+    expect(flowScene(model!, await layoutFlow(model!, new ELK(), "right"), "right").lines).toHaveLength(1);
+  });
+
+  it("gives a loop ends of its own beside the other connections of its shape", async () => {
+    for (const kind of ["start", "step", "choice", "store"]) for (const direction of DIRECTIONS) {
+      const { lines } = await sceneOf(`step a\n${kind} b\nstore log\nend z\na -> b\nb ~> log\nb -> z "yes"\nb -> b "no"`, direction);
+      const loop = lines.find((l) => l.from === l.to)!;
+      const others = lines.filter((l) => l !== loop).flatMap((l) => [l.points[0], l.points.at(-1)!]);
+      for (const end of [loop.points[0], loop.points.at(-1)!]) expect(others, `${kind} ${direction}`).not.toContainEqual(end);
+    }
+  });
+
+  it("turns a loop farther out when a line passes close to its shape", async () => {
+    const { lines } = await sceneOf('start asked "Refund asked"\nstore log\nend done\nstep pay\nstep send\nasked -> log "yes"\nasked -> done\nlog ~> pay\nasked -> send "yes"\nsend -> send\ndone -> pay "yes"\ndone -> log\nlayout {\n  asked 12,12\n  log 288,12\n  done 528,0\n  pay 24,192\n  send 276,192\n}');
+    const loop = lines.find((l) => l.from === l.to)!;
+    const passing = lines.find((l) => l.from === "done" && l.to === "pay")!;
+    const low = (l: SceneLine) => Math.max(...l.points.map((p) => p.y));
+    expect(low(loop)).not.toBe(low(passing));
   });
 
   it("tells apart the connections between the same two shapes", async () => {

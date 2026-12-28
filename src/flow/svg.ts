@@ -5,7 +5,7 @@
 import type { ChangeKind } from "../diff.ts";
 import { CARD_RADIUS, type ElkLike, GRID_STEP, type Ink, SANS, STANDALONE_STYLE, type SvgLook, areaInk, diffInk, esc, fill, inkOf, stageOf, stageSvg, stroke } from "../svg.ts";
 import type { NodeKind, ShapeColor } from "./ast.ts";
-import { type Direction, FONT, LABEL_GAP, LABEL_PAD, LINE, headingWidth, labelSize, layoutFlow, shorten } from "./geometry.ts";
+import { type Direction, FONT, LABEL_GAP, LABEL_PAD, LINE, diamond, headingWidth, labelSize, layoutFlow, shorten } from "./geometry.ts";
 import type { FlowModel, FlowPoint } from "./model.ts";
 import { type FlowScene, type FlowView, HEAD, type Hue, type LabelBox, type SceneArea, type SceneLine, type SceneShape, cut, headingRoom, labelBox, ownName, viewScene } from "./scene.ts";
 
@@ -42,14 +42,12 @@ const f = (v: number): number => Math.round(v * 10) / 10;
 
 /** The outline of a shape around its own middle */
 export function outline(kind: NodeKind, w: number, h: number): string {
-  let [x, y] = [w / 2, h / 2];
   if (kind === "choice") {
-    // Rounding takes the tips off, so the sides start a little farther out: connectors end at the tips
-    const cut = 9 / Math.hypot(x, y);
-    [x, y] = [x / (1 - cut / 2), y / (1 - cut / 2)];
+    const { x, y, cut } = diamond(w, h);
     const [cx, cy] = [f(x * cut), f(y * cut)];
     return `M${-cx} ${f(-y + cy)}Q0 ${f(-y)} ${cx} ${f(-y + cy)}L${f(x - cx)} ${-cy}Q${f(x)} 0 ${f(x - cx)} ${cy}L${cx} ${f(y - cy)}Q0 ${f(y)} ${-cx} ${f(y - cy)}L${f(-x + cx)} ${cy}Q${f(-x)} 0 ${f(-x + cx)} ${-cy}Z`;
   }
+  const [x, y] = [w / 2, h / 2];
   if (kind === "store") return `M${-x} ${f(-y + LID)}A${x} ${LID} 0 0 1 ${x} ${f(-y + LID)}V${f(y - LID)}A${x} ${LID} 0 0 1 ${-x} ${f(y - LID)}Z`;
   const r = kind === "step" ? CARD_RADIUS : y;
   return `M${f(-x + r)} ${f(-y)}H${f(x - r)}A${r} ${r} 0 0 1 ${f(x)} ${f(-y + r)}V${f(y - r)}A${r} ${r} 0 0 1 ${f(x - r)} ${f(y)}H${f(-x + r)}A${r} ${r} 0 0 1 ${f(-x)} ${f(y - r)}V${f(-y + r)}A${r} ${r} 0 0 1 ${f(-x + r)} ${f(-y)}Z`;

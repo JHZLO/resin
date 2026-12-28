@@ -131,6 +131,14 @@ export function sizeOf(shape: ToPlace, moved = false): Pick<FlowBox, "w" | "h" |
   return { w: Math.max(96, wide(tw + 40)), h: th + 22, ...text };
 }
 
+/** How far the sides of a choice reach. Rounding takes the tips off, so they start a little farther out:
+ *  connectors end at the tips */
+export function diamond(w: number, h: number): { x: number; y: number; cut: number } {
+  const [x, y] = [w / 2, h / 2];
+  const cut = 9 / Math.hypot(x, y);
+  return { x: x / (1 - cut / 2), y: y / (1 - cut / 2), cut };
+}
+
 /** Changes wraps both texts in the new kind. The old outline can still be wider or taller. */
 function layoutSize(shape: ToPlace): Pick<FlowBox, "w" | "h"> {
   const size = sizeOf(shape);
@@ -149,16 +157,16 @@ interface Label {
   was?: string | null;
 }
 
+/** The longest label on one line */
+export const LABEL_WIDTH = 192;
 /** A long label wraps only in the drawing. Keep the old words on their own rows for the strike. */
 export function labelSize({ label, was }: Label): { w: number; h: number; rows?: { text: string; before: boolean }[] } {
   const w = (was ? sansW(was, 12) : 0) + (was && label ? LABEL_GAP : 0) + (label ? sansW(label, 12) : 0);
-  if (w <= 192) return { w, h: 2 * LABEL_HALF };
+  if (w <= LABEL_WIDTH) return { w, h: 2 * LABEL_HALF };
   const lines = (value: string | null | undefined, before: boolean) => value ? wrap(value, 132, 12).map((text) => ({ text, before })) : [];
   const rows = [...lines(was, true), ...lines(label, false)];
   return { w: rows.reduce((m, r) => Math.max(m, sansW(r.text, 12)), 0), h: 2 * LABEL_HALF + (rows.length - 1) * LINE, rows };
 }
-
-export const labelWidth = (line: Label): number => labelSize(line).w;
 
 const PLAIN_ANSWERS: ReadonlyMap<string, Outcome> = new Map([["yes", "pass"], ["예", "pass"], ["네", "pass"], ["no", "fail"], ["아니오", "fail"], ["아니요", "fail"]]);
 /** What an answer means without a `pass` or `fail`: a plain yes or no, alone or in front of punctuation, so

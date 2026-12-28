@@ -205,7 +205,7 @@ The middles of shapes laid out for you stand on a 12 unit grid. A shape's size f
 says. Shapes whose middles line up are joined by a straight line when there is room for the arrowhead.
 
 Connectors run at right angles around the shapes. They meet the middle of a side and prefer separate
-sides for different colors, changes or dash patterns. When all four sides of a step are taken, two
+sides for different colors, changes or dash patterns. When all four sides of a shape are taken, two
 arrows can meet a side just apart. Moving a shape changes the connectors at that shape and those
 that have to make way for it.
 
