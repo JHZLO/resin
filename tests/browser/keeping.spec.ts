@@ -308,6 +308,34 @@ for (const kind of ["flow", "erd"]) test(`shows Not saved on a phone without los
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
 });
 
+test("a flowchart comes into view when another view is chosen before it is drawn", async ({ page }) => {
+  await page.addInitScript(() => {
+    const send = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (...args: unknown[]) { setTimeout(() => Reflect.apply(send, this, args), 400); };
+  });
+  await open(page);
+  await page.evaluate(() => { for (const button of ["#plan", '[data-view="to-be"]']) document.querySelector<HTMLElement>(button)!.click(); });
+  await expect(shape(page)).toBeVisible();
+  const [board, pay] = [(await page.locator("#viewport").boundingBox())!, (await shape(page).boundingBox())!];
+  expect(Math.abs(pay.y + pay.height / 2 - board.y - board.height / 2)).toBeLessThan(100);
+});
+
+test("a layout under way does not move the view under the hand", async ({ page }) => {
+  await open(page);
+  await expect(shape(page)).toBeVisible();
+  await slowLayouts(page);
+  const view = () => page.locator("#content").evaluate(el => el.style.transform);
+  const [before, pay] = [await view(), (await shape(page).boundingBox())!];
+  const [x, y] = [pay.x + pay.width / 2, pay.y + pay.height / 2];
+  await page.mouse.move(x, y);
+  await page.locator("#direction").evaluate((button: HTMLElement) => button.click());
+  await page.mouse.down();
+  await page.mouse.move(x + 60, y + 80, { steps: 4 });
+  await page.mouse.up();
+  expect(await code(page)).toContain("layout");
+  expect(await view()).toBe(before);
+});
+
 test("undo and redo bring back the plan view even past the last mark", async ({ page }) => {
   await open(page);
   await page.locator("#plan").click();

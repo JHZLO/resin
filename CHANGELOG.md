@@ -42,6 +42,7 @@ the grammar; the parser then points old syntax at its new form.
 - Undo in a message goes away with the next edit, so it never undoes something else. Undo after finishing a plan brings back the view as well.
 - Text wraps the same way while you write on a shape and after it, and the bar over a selection no longer moves under the pointer when advice appears. Esc brings back the selection from before a Shift drag.
 - The playground no longer exports an old drawing of a flowchart while its text has an error. It asks you to repair the text first.
+- A flowchart comes into view when you choose another view of its plan before it is drawn. Before, it could end up behind the header.
 - One missing or extra brace in a flowchart is one error, with the place to repair, not one for every line after it.
 - Comparing flowcharts shows a service that lost all its shapes. Removing a service or the layout keeps the comments in it, and an arrow led onto a connection that is there already leaves the drawing as it was.
 - `resin` writes all of a long drawing or error when its output goes to another program.

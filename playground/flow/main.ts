@@ -190,16 +190,23 @@ async function layout(model: FlowModel): Promise<Map<string, FlowPoint> | null> 
   }
 }
 
+/** The fit that a layout under way still owes. The layout that takes its place owes it too, but shapes
+ *  that have their places do not: they may be under the hand */
+let due: Draw["fit"];
 function draw(options: Draw = {}): void {
   const { model } = compiled;
   if (!model) return;
+  if (model.placed) due = undefined;
+  if (due !== "always") due = options.fit ?? due;
+  const fit = due;
   const show = (positions: Map<string, FlowPoint>) => {
+    due = undefined;
     at = positions;
     laid = { model, direction: file.direction };
-    const refit = options.fit === "always" || (options.fit === "typed" && (first || (!model.placed && board.view.fitted)));
+    const refit = fit === "always" || (fit === "typed" && (first || (!model.placed && board.view.fitted)));
     board.show(sceneOf(model, refit, options.half), file.direction, options);
     const drawn = board.scene.shapes.length + board.scene.areas.length;
-    const outside = options.fit === "typed" && model.placed && board.scene.shapes.length > 0 && !board.hasShapeInView();
+    const outside = fit === "typed" && model.placed && board.scene.shapes.length > 0 && !board.hasShapeInView();
     if ((refit || outside) && drawn) board.overview(options.animate !== false && !first);
     else if (refit) board.view.actualSize(false);
     else if (!held) board.keepBoth(options.animate !== false);
