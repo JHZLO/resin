@@ -259,6 +259,10 @@ async function run(): Promise<number> {
   return print(source, compile(source), lint, draw);
 }
 
+// Whoever reads may have enough before the end, as `head` does
+process.stdout.on("error", (error: NodeJS.ErrnoException) => {
+  if (error.code !== "EPIPE") throw error;
+});
 try {
   // Let Node finish writing both streams before it exits, even with a slow reader.
   process.exitCode = await run();

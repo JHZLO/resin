@@ -299,6 +299,13 @@ describe("flowcharts on the command line", () => {
     expect(names(result.stdout)).toHaveLength(800);
   });
 
+  it("ends quietly when the reader has enough", () => {
+    const many = join(dir, "enough.flow");
+    writeFileSync(many, Array.from({ length: 800 }, (_, i) => `step n${i} "Send the refund confirmation number ${i}"\n`).join(""));
+    const result = spawnSync("sh", ["-c", '("$0" "$1" "$2"; echo "exit $?" >&2) | head -c 10', process.execPath, cli, many], { encoding: "utf8" });
+    expect(result.stderr).toBe("exit 0\n");
+  });
+
   it("lists what changes between the two versions, and between two files", () => {
     const own = run(plan, "--markdown");
     expect([own.status, own.stderr]).toEqual([0, ""]);
