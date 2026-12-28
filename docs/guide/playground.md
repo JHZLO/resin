@@ -197,6 +197,7 @@ Click an area, anywhere between its shapes, to select it.
 Press the plan button, next to the direction, to plan a change to the flow. From then on the flow [as it is](flowcharts.md#as-is-and-to-be) stays, and what you edit on the board is the flow as it is to be: a shape you add is marked `+`, one you delete stays as `-`, and one you change is kept as it was next to what it becomes. The text shows the same marks; what you type there you mark yourself.
 
 - **Look at it** with the buttons over the board: As is, To be, Both next to each other, or Changes, over each other with what differs marked. An edit in To be or Changes is part of the plan. An edit in As is changes an unmarked line in both versions. If an arrow has separate `-` and `+` lines, As is edits the `-` line even when both say the same thing.
+- **Step through the changes** in Changes or Both with the arrows beside the count. The board selects each change in reading order and brings it into view. Pick a change yourself to continue from there. After the last one you return to the first. In Both, each change counts once. The board visits removals under As is and the rest under To be.
 - **Edit them side by side**: in Both, each drawing is edited as the version it shows, so a shape you add under To be is marked `+`, and one you add under As is comes into both. A shape has one position for the two versions: move it in one drawing, and it moves in the other. A connection joins shapes of one version, and a selection is of one version too.
 - **Take a change back**: select what changed and press the arrow in its bar.
 - **Finish**: the menu at the end of the buttons copies the changes as Markdown, makes what is to be the flow, or drops the changes. Undo brings back the marks and the view you chose. Undo the first change too and you can still edit the plan.
@@ -235,6 +236,7 @@ Press `?` on the board or click **Keyboard shortcuts** next to Fit to see the ke
 | 1 to 5, then Enter | Insert the chosen shape into the selected arrow |
 | 6 | Take a service; drag to draw its area, or click for one of the usual size |
 | V | Return to Select |
+| N / Shift + N | Go to the next or previous change in Changes or Both |
 | Shift + click | Add a shape to the selection or take it out |
 | Shift + drag | Select shapes in an area |
 | Tab | Add the next step after the selected shape |

@@ -92,6 +92,10 @@
         <button type="button" data-view="to-be" title="The flow as it is to be">To be</button>
         <button type="button" data-view="both" title="The two next to each other">Both</button>
         <button type="button" data-view="changes" title="Over each other, with what differs marked">Changes<b id="change-count"></b></button>
+        <span id="change-steps" hidden>
+          <button type="button" data-step="-1" aria-label="Previous change" title="Previous change (Shift + N)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
+          <button type="button" data-step="1" aria-label="Next change" title="Next change (N)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+        </span>
         <span class="sep" aria-hidden="true"></span>
         <button type="button" id="plan-more" aria-label="Finish the plan" title="Finish the plan" aria-haspopup="menu" aria-expanded="false" aria-controls="plan-menu"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="18.5" cy="12" r="1.7"/></svg></button>
       </div>
@@ -143,6 +147,8 @@
             <p>Move the selection<kbd>Arrows</kbd></p>
             <p>Move farther<kbd>Shift + arrows</kbd></p>
             <p>Go to another shape<kbd>Alt + arrows</kbd></p>
+            <p>Next change<kbd>N</kbd></p>
+            <p>Previous change<kbd>Shift + N</kbd></p>
             <p>Go to the selection bar<kbd>Shift + Tab</kbd></p>
             <h3>Edit</h3>
             <p>Start or finish writing<kbd>Enter</kbd></p>

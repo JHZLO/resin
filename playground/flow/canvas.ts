@@ -65,7 +65,7 @@ export type Part = { shape: string } | { line: string } | { service: string };
  *  of the board: in `both` a part has its half behind its name, and where nothing has a name yet the half
  *  comes along */
 export interface BoardEvents {
-  select(selection: Selection): void;
+  select(selection: Selection, animate: boolean): void;
   /** Shapes are being moved, or an area gets another size or place. The first call of a gesture says so;
    *  the page then shows the new scene */
   move(positions: Map<string, FlowPoint>, areas: Map<string, FlowRect>, first: boolean): void;
@@ -1028,12 +1028,12 @@ export class Board {
   }
 
   /** Bring a shape into view when it is not, moving no farther than needed */
-  reveal(name: string, animate = true): void {
+  reveal(name: string, animate = true, fit = false): void {
     const s = this.scene.shapes.find((shape) => shape.name === name);
-    if (s) this.bring([s.x - s.w / 2, s.y - s.h / 2, s.x + s.w / 2, s.y + s.h / 2], animate);
+    if (s) this.bring([s.x - s.w / 2, s.y - s.h / 2, s.x + s.w / 2, s.y + s.h / 2], animate, fit);
   }
-  revealLabel({ x, y }: FlowPoint, width: number): void {
-    this.bring([x - width / 2, y - 10, x + width / 2, y + 10], true);
+  revealLabel({ x, y, w, h }: LabelBox, animate = true, fit = false): void {
+    this.bring([x - w / 2, y - h / 2, x + w / 2, y + h / 2], animate, fit);
   }
   revealArea(service: string): void {
     const a = this.scene.areas.find((area) => area.name === service);
@@ -1048,17 +1048,38 @@ export class Board {
     if ([[l, t], [r, b]].every(([x, y]) => viewport.contains(document.elementFromPoint(left + x, top + y)))) return;
     this.bring([x, y, x + EMPTY[0], y + EMPTY[1]], true);
   }
-  private bring(edges: Edges, animate: boolean): void {
+  private bring(edges: Edges, animate: boolean, fit = false): void {
     // On its way to where all of it fits, the view shows this in a moment
-    if (this.gliding) return;
+    if (this.gliding && this.view.fitted) {
+      if (fit && !animate) {
+        this.gliding = null;
+        this.view.fit();
+      }
+      return;
+    }
     const { viewport, inset } = this.view;
+    if (fit) {
+      const [x, y, right, bottom] = edges;
+      const width = Math.max(1, viewport.clientWidth - inset.left - inset.right);
+      const height = Math.max(1, viewport.clientHeight - inset.top - inset.bottom);
+      const scale = Math.min(width / (right - x), height / (bottom - y));
+      if (scale < this.view.scale) {
+        this.view.scale = scale;
+        return this.view.centerOn((x + right - (inset.left - inset.right) / scale) / 2, (y + bottom - (inset.top - inset.bottom) / scale) / 2, 0, animate);
+      }
+    }
     const [l, t, r, b] = this.onScreen(edges);
     // A shape that sticks out comes in with some room around it; one that touches the edge may stay
     const pad = 28;
-    const over = (lo: number, hi: number, min: number, max: number) => (lo < min - 1 ? min + pad - lo : hi > max + 1 ? max - pad - hi : 0);
+    const over = (lo: number, hi: number, min: number, max: number) => {
+      const room = fit ? Math.min(pad, Math.max(0, max - min - (hi - lo))) : pad;
+      return lo < min - 1 ? min + room - lo : hi > max + 1 ? max - room - hi : 0;
+    };
     const dx = over(l, r, inset.left, viewport.clientWidth - inset.right);
     const dy = over(t, b, inset.top, viewport.clientHeight - inset.bottom);
     if (dx || dy) this.pan(dx, dy, animate);
+    // A key can land inside the destination of a pan that is still on its way there.
+    else if (fit && !animate) this.view.put(this.view.x, this.view.y, this.view.scale);
   }
 
   private pan(dx: number, dy: number, animate: boolean): void {
@@ -1068,7 +1089,7 @@ export class Board {
 
   // ---- selection ----
 
-  select(selection: Selection): void {
+  select(selection: Selection, animate = true): void {
     // An edit is of one version, so in `both` the last shape says which half is selected
     const half = halfOf([...selection.shapes].pop() ?? "");
     if ([...selection.shapes].some((n) => halfOf(n) !== half)) selection = { ...selection, shapes: new Set([...selection.shapes].filter((n) => halfOf(n) === half)) };
@@ -1080,7 +1101,7 @@ export class Board {
     for (const [name, v] of this.areas) v.g.classList.toggle("is-selected", name === selection.service);
     this.view.viewport.classList.toggle("has-selection", selection.shapes.size > 0 || selection.line !== null || Boolean(selection.service));
     this.wake();
-    this.on.select(selection);
+    this.on.select(selection, animate);
   }
 
   /** Point at what the cursor in the text is on */

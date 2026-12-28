@@ -79,7 +79,7 @@ p { margin: 0; }
 /* ---- the panes ---- */
 :is(.pane-source, .pane-edge, .pane-board, .toast) { --pane: clamp(320px, 34vw, 420px); }
 .work { position: fixed; inset: 0; }
-.pane-board { position: absolute; inset: 0; }
+.pane-board { position: absolute; inset: 0; container-type: inline-size; }
 .work:not(.is-folded) > .pane-board { left: calc(var(--pane) + 14px); }
 .viewport { position: absolute; inset: 0; overflow: hidden; background-color: var(--fl-stage); touch-action: none; outline: none; user-select: none; -webkit-user-select: none; }
 .viewport.is-grid { background-image: radial-gradient(circle, var(--rz-grid-dot) 0.75px, transparent 1.25px); background-size: var(--rz-grid-size, 24px) var(--rz-grid-size, 24px); background-position: var(--rz-grid-x, -12px) var(--rz-grid-y, -12px); transition: background-size var(--rz-grid-ms, 0ms) var(--ease-out), background-position var(--rz-grid-ms, 0ms) var(--ease-out); }
@@ -294,6 +294,7 @@ path.fl-size { fill: none; stroke: transparent; stroke-width: calc(12px * var(--
 .ctx.is-open { z-index: 7; }
 .ctx.is-gliding { transition: transform 200ms var(--ease-out); }
 .ctx-in { border-radius: 14px; transform-origin: bottom center; transition: opacity .14s ease, transform .2s var(--ease-out); }
+.ctx.is-instant .ctx-in { transition: none; }
 .ctx.is-below .ctx-in { transform-origin: top center; }
 @starting-style { .ctx-in { opacity: 0; transform: scale(.97) translateY(4px); } }
 .ctx-row, .views-row, .pills { position: relative; display: flex; align-items: center; gap: 1px; }
@@ -316,10 +317,15 @@ path.fl-size { fill: none; stroke: transparent; stroke-width: calc(12px * var(--
 .views-row button { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px; border-radius: 9px; color: var(--g-t2); font-size: 13px; white-space: nowrap; transition: color .15s; }
 .views-row button svg { width: 16px; height: 16px; }
 .views-row button[aria-pressed="true"] { color: var(--g-text); }
-.views-row b { font-weight: 500; font-variant-numeric: tabular-nums; color: var(--g-t2); }
+.views-row b { font-weight: 500; font-variant-numeric: tabular-nums; color: var(--g-t2); text-align: center; }
 .views-row b:empty { display: none; }
-#plan-more { padding: 0 7px; }
-#plan-more:disabled { opacity: .45; cursor: default; }
+#change-steps { display: flex; gap: 1px; }
+#change-steps button, #plan-more { padding: 0 7px; }
+.views-row button:disabled { opacity: .45; cursor: default; }
+@container (max-width: 440px) {
+  .views-row button[data-view] { padding: 0 6px; gap: 4px; }
+  .views-row .sep { margin: 0 2px; }
+}
 #plan-more[aria-expanded="true"] { background: var(--g-hair); color: var(--g-text); }
 @media (hover: hover) and (pointer: fine) { .views-row button:hover { color: var(--g-text); } }
 .is-plan .isle { top: calc(env(safe-area-inset-top, 0px) + 110px); }

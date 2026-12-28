@@ -11,8 +11,8 @@ export const KIND_NAMES: Record<NodeKind, string> = { start: "Start", step: "Ste
 
 /** What the bar is about */
 export type Subject =
-  | { is: "shapes"; count: number; /** Of the one shape selected */ kind: NodeKind | null; /** undefined: not all in one */ service: string | null | undefined; /** undefined: not all in one */ color: ShapeColor | null | undefined; services: readonly { name: string; description: string | null }[]; note: string | null; pending: boolean; back: Back }
-  | { is: "line"; async: boolean; outcome: Outcome | null; back: Back }
+  | { is: "shapes"; count: number; /** Of the one shape selected */ kind: NodeKind | null; /** undefined: not all in one */ service: string | null | undefined; /** undefined: not all in one */ color: ShapeColor | null | undefined; services: readonly { name: string; description: string | null }[]; note: string; advice?: string; pending: boolean; back: Back }
+  | { is: "line"; async: boolean; outcome: Outcome | null; note: string; back: Back }
   | { is: "service"; /** The shapes in it */ count: number; /** Its area has a size of its own */ sized: boolean; back: Back };
 
 /** What can be taken back to how it is: some of it ("changed"), or all of it because it is gone ("gone") */
@@ -210,9 +210,10 @@ export class Bar {
   }
 
   /** Show the bar for a selection, or put it away with null */
-  show(subject: Subject | null): void {
+  show(subject: Subject | null, animate = true): void {
     this.subject = subject;
     if (!subject) return this.place();
+    this.box.classList.toggle("is-instant", !animate);
     const button = (attrs: string, label: string, icon: string, text = "") => `<button type="button" ${attrs} aria-label="${label}" title="${label}">${icon}${text}</button>`;
     // The same row stays for the same kind of selection, so its highlight can glide
     const shape = subject.is !== "shapes" ? subject.is : subject.kind ? "shape" : "shapes";
@@ -247,15 +248,20 @@ export class Bar {
     const on = subject.is === "line" ? `[data-async="${subject.async}"]` : subject.is === "shapes" ? `[data-kind="${subject.kind}"]` : "none";
     for (const b of this.inner.querySelectorAll<HTMLElement>("[data-kind], [data-async]")) b.setAttribute("aria-pressed", String(b.matches(on)));
     if (subject.is === "line") for (const b of this.inner.querySelectorAll<HTMLElement>("[data-outcome]")) b.setAttribute("aria-pressed", String(b.dataset.outcome === subject.outcome));
-    const note = subject.is === "shapes" ? subject.note : null;
-    this.note.hidden = !note;
-    this.note.innerHTML = adviceMarkup(note ?? "");
+    const note = subject.is === "service" ? "" : subject.note.replace(/^./, (c) => c.toUpperCase());
+    const advice = subject.is === "shapes" && subject.advice;
+    this.note.hidden = !note && !advice;
+    this.note.textContent = note;
+    if (advice) this.note.insertAdjacentHTML("beforeend", (note ? ". " : "") + adviceMarkup(advice.replace(/^./, (c) => c.toUpperCase())));
     const hidden = this.box.hidden;
     this.box.hidden = false;
-    this.pill?.to(this.inner.querySelector(on), !hidden);
+    this.pill?.to(this.inner.querySelector(on), animate && !hidden);
     // Choose the side and the position with room for advice before it appears under the buttons.
     this.size = { w: this.box.offsetWidth, h: this.box.offsetHeight };
-    if (subject.is === "shapes" && subject.pending) this.note.hidden = true;
+    if (subject.is === "shapes" && subject.pending) {
+      this.note.hidden = !note;
+      this.note.textContent = note;
+    }
     this.box.hidden = hidden;
     this.place();
   }

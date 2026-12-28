@@ -7,7 +7,7 @@ import { sansW } from "../svg.ts";
 import type { FlowVersion, NodeKind, Outcome, ShapeColor } from "./ast.ts";
 import { flowVersion } from "./diff.ts";
 import { AREA, type Direction, type FlowBox, LABEL_PAD, STEP, answerOf, diamond, labelSize, movedService, saidBefore, serviceWidth, sizeOf, withAnswers } from "./geometry.ts";
-import type { FlowModel, FlowPoint, FlowRect } from "./model.ts";
+import type { FlowLink, FlowModel, FlowPoint, FlowRect, FlowShape } from "./model.ts";
 import { HEAD, SPLIT, type RouteArea, type RouteBox, routeLinks, routeMore } from "./route.ts";
 
 /** What a drawing shows of a flow that holds two versions: one of them, the two next to each other, or
@@ -96,6 +96,19 @@ export interface FlowScene {
 }
 
 export { HEAD };
+
+/** Read the shared layout in either view. An arrow comes halfway between its ends, even when
+ *  the two drawings route it differently. */
+export function changeOrder(changes: readonly (FlowShape | FlowLink)[], at: ReadonlyMap<string, FlowPoint>, direction: Direction): (FlowShape | FlowLink)[] {
+  const middle = (part: FlowShape | FlowLink) => {
+    if ("name" in part) return at.get(part.name)!;
+    const a = at.get(part.from)!, b = at.get(part.to)!;
+    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  };
+  return changes.map((part) => ({ part, ...middle(part) }))
+    .sort((a, b) => direction === "right" ? a.x - b.x || a.y - b.y : a.y - b.y || a.x - b.x)
+    .map(({ part }) => part);
+}
 
 /** What each connector is known by: the shapes it joins, and which one between those two it is */
 export function lineKeys(connections: readonly { from: string; to: string }[]): string[] {

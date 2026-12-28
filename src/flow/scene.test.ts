@@ -6,7 +6,7 @@ import { sansW } from "../svg.ts";
 import { type Direction, LINE, labelSize, layoutFlow } from "./geometry.ts";
 import { compileFlow } from "./index.ts";
 import type { FlowPoint } from "./model.ts";
-import { AS_IS, FLOW_VIEWS, type FlowScene, type FlowView, type SceneLine, flowScene, halfOf, lineKeys, ownName, routeTo, shifted, standOf, viewScene } from "./scene.ts";
+import { AS_IS, FLOW_VIEWS, type FlowScene, type FlowView, type SceneLine, changeOrder, flowScene, halfOf, lineKeys, ownName, routeTo, shifted, standOf, viewScene } from "./scene.ts";
 
 const elk = new ELK();
 const DIRECTIONS: readonly Direction[] = ["right", "down"];
@@ -41,6 +41,18 @@ const FLOWS: Record<string, string> = {
   "more than one connection": 'step a\nchoice b\nstep c\na -> b "first"\na -> b "second"\na ~> b "third"\nb -> a "back"\nb -> c "yes"\nb -> c "no"\nb -> b "one"\nb -> b "two"',
   "services that lead back": 'service s "Where it starts" {\n  start a\n  end z\n}\nservice t {\n  step b\n  store c\n}\nstep d\na -> b "go"\nb ~> c "saved"\nb -> d\nd -> z "finished"',
 };
+
+it("reads changes along the chosen direction, including arrows, ties and a loop", () => {
+  const source = ["%% Orders", "service shop { + end done }", "service desk { - step `check it` }", "+ start cart", "+ cart -> done", "- `check it` -> `check it`"].join("\r\n");
+  const { model, diagnostics } = compileFlow(source);
+  expect(model, JSON.stringify(diagnostics)).not.toBeNull();
+  const changes = [...model!.shapes, ...model!.connections];
+  const at = new Map([["cart", { x: 0, y: 0 }], ["done", { x: 240, y: 0 }], ["check it", { x: 0, y: 120 }]]);
+  const read = (direction: Direction) => changeOrder(changes, at, direction).map((p) => "name" in p ? p.name : `${p.from} to ${p.to}`);
+  expect(read("right")).toEqual(["cart", "check it", "check it to check it", "cart to done", "done"]);
+  expect(read("down")).toEqual(["cart", "cart to done", "done", "check it", "check it to check it"]);
+  expect(changes[0]).toBe(model!.shapes[0]);
+});
 
 describe("flowScene", () => {
   for (const direction of DIRECTIONS)
