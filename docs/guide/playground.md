@@ -236,7 +236,7 @@ Press `?` on the board or click **Keyboard shortcuts** next to Fit to see the ke
 | Shift + click | Add a shape to the selection or take it out |
 | Shift + drag | Select shapes in an area |
 | Tab | Add the next step after the selected shape |
-| Shift + Tab | Focus the selection bar. Tab moves through its buttons. Esc closes a menu first, then returns to the selection |
+| Shift + Tab | Focus the selection bar. Tab moves through its buttons, in Safari Option + Tab. Esc closes a menu first, then returns to the selection |
 | Enter | Place a shape or service, start writing on the selection, or finish writing |
 | Shift + Enter | While you write in a shape: start a new line |
 | Arrow keys | Move the selected shapes or service; with Shift, farther; with Alt, go to the next shape instead |

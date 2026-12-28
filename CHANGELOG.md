@@ -12,6 +12,10 @@ the grammar; the parser then points old syntax at its new form.
 - What a shape of a flowchart says can have lines of its own: `\n` in its text starts a new one, and so does Shift + Enter while you write on the board. A backslash before an `n` that is meant as one is now written `\\n`.
 - A color for the edge of a shape in a flowchart: the ring in the bar over a selection picks one of eight, for one shape or for several. It is kept in a new `colors` block at the end of the document, apart from the flow and from the layout. See [Colors](https://jhzlo.github.io/resin/docs/flowcharts/#colors).
 - Service, a tool in the dock of the flowchart page: drag over the board to draw the area of a new service, and the shapes it covers come into it, except those that are in one already. Until now a service was only made from the bar over selected shapes.
+- Open a file in the flowcharts, for `.flow` and text files: from the cards, or dropped on the cards or the board. Each file becomes a flowchart in the browser, and the last one opens. See [Keeping and sharing](https://jhzlo.github.io/resin/docs/playground/#keeping-and-sharing).
+- Double-click the name in the header, or press F2 on it, to rename the open file. On both pages of the playground.
+- Suggestions while you write a flowchart in the editor: shapes, names, colors and answers. Ctrl + Space opens the list before you type. See [Writing a flowchart](https://jhzlo.github.io/resin/docs/playground/#writing-a-flowchart).
+- The list of shortcuts of the flowchart board, with `?` or the keyboard beside Fit. Shift + Tab goes from the board to the bar over the selection.
 
 ### Changed
 
@@ -21,6 +25,9 @@ the grammar; the parser then points old syntax at its new form.
 - On the board of a flowchart, a side of a shape where an arrow arrives has no dot, as long as another side has one. The selected arrow is drawn over the others.
 - The playground's recovery history is a tab of Explore, called History, and is also opened by Earlier versions under the documents. Copy reading link is in the Export menu.
 - The [landing page](https://jhzlo.github.io/resin/) shows flowcharts beside ERDs, with a demo that writes one and plans a change in it. The README is shorter and shows both.
+- Long text on an arrow of a flowchart wraps in the drawing. The document keeps it on one line.
+- A second arrow out of a choice is offered the opposite answer in the language of the first, such as `아니오` after `예`.
+- The Export menu says how a plain SVG gets its colors: a transparent background, and light or dark with the system.
 
 ### Fixed
 
@@ -28,6 +35,16 @@ the grammar; the parser then points old syntax at its new form.
 - A document that is only for reading no longer leaves the editor closed in the documents you open after it.
 - Dragging the end of an arrow in a flowchart leads that arrow to another shape. Before, the dot of the shape lay over it and started a new arrow, or the shape itself moved. The arrowhead can be dragged without selecting the arrow first. See [Drawing](https://jhzlo.github.io/resin/docs/playground/#drawing).
 - The switch to flowcharts in the landing page's playground no longer opens the flowcharts saved in the browser: like the rest of that playground, it forgets what you try.
+- Arrows of a flowchart that say different things no longer lie over each other, also when one comes back to its own shape. Every arrow keeps its head and stays off the text of the others, however close the shapes are.
+- A long name of a service stays inside its area, with the full name when you point at it. A shape that gets smaller in a plan keeps room for its old size.
+- Both and Changes say when an arrow goes from a good answer to a bad one or back, and when a shape moves to another service.
+- What you are still writing on a shape is kept when you open another file, export or close the tab. Two tabs with the same flowchart follow each other, and an edit in both at once is kept as a copy. Opening the same link twice no longer makes a second file.
+- Undo in a message goes away with the next edit, so it never undoes something else. Undo after finishing a plan brings back the view as well.
+- Text wraps the same way while you write on a shape and after it, and the bar over a selection no longer moves under the pointer when advice appears. Esc brings back the selection from before a Shift drag.
+- The playground no longer exports an old drawing of a flowchart while its text has an error. It asks you to repair the text first.
+- One missing or extra brace in a flowchart is one error, with the place to repair, not one for every line after it.
+- Comparing flowcharts shows a service that lost all its shapes. Removing a service or the layout keeps the comments in it, and an arrow led onto a connection that is there already leaves the drawing as it was.
+- `resin` writes all of a long drawing or error when its output goes to another program.
 
 ## [1.1.0] - 2026-12-24
 

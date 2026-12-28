@@ -36,7 +36,7 @@ npx resin shop.erd > shop.svg
 npx resin shop.erd --look dark > shop.dark.svg
 ```
 
-By default the SVG has no background, so it reads on light and dark pages alike. [Command line](cli.md) lists every option.
+By default the SVG has a transparent background, and its ink follows the reader's light or dark setting. [Command line](cli.md) lists every option.
 
 ## When something is wrong
 
