@@ -56,7 +56,7 @@ schema.erd:8:27: error: referenced table `customer` is not in this document
 
 ## Flowcharts
 
-A flowchart is reported on in the same format. Its errors and warnings are listed with [its checks](flowcharts.md#checks).
+A flowchart is reported on in the same format. Its errors and warnings are listed with [its checks](flowcharts.md#checks). If a `service`, `colors` or `layout` block is missing its closing `}`, the parser reports it once and resumes at the first statement outside the block.
 
 ## Old syntax
 

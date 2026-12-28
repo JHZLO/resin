@@ -155,8 +155,14 @@ Two documents compare by what each is to be: the older one is then as is, the ne
 
 ## 5. Diagnostics
 
-Errors stop the drawing.
+Errors stop the drawing. The parser reports independent syntax errors together. When there is a syntax
+error, checks on the meaning of the document do not run.
 
+If a block has no closing `}`, the parser resumes at the first statement that belongs outside it.
+The error points there, or to the block header if the file ends first. A connection in a closed
+service still has its own error.
+
+- a missing or extra brace, with a hint on where to add or remove it
 - a line that is not a statement, with a hint for the statements it looks like
 - two shapes, or two services, with one name; two shapes only when they share a version
 - a connection to a name that is not a shape

@@ -28,6 +28,7 @@ import { showStars } from "../stars.ts";
 import { isDark, themeButton } from "../theme.ts";
 import { type Back, Bar, KIND_NAMES, walk } from "./bar.ts";
 import { Board, PLOT, type Part, type Selection, type ShowOptions, type Side, type Tool } from "./canvas.ts";
+import { completions } from "./completion.ts";
 import { type FlowFile, FlowFiles, viewOf } from "./documents.ts";
 import { ICONS, KIND_ICONS } from "./icons.ts";
 import { FLOW, type Marks, mark } from "./language.ts";
@@ -108,6 +109,7 @@ interface Draw extends ShowOptions {
 const client = new RenderClient();
 /** Its model holds both versions of a flow with marks */
 let compiled: CompileFlowResult = compileFlow("");
+let compiledText = "";
 /** The model as the board shows it: one version, or both over each other. In `both` there is one for each
  *  half, by the end of the names in it */
 let shown: ReadonlyMap<string, FlowModel> = new Map();
@@ -220,6 +222,7 @@ let typing = 0;
  *  pause; editing on the board is off at once, and on again at once */
 function read(text: string, typed = false): void {
   compiled = compileFlow(text);
+  compiledText = text;
   if (compiled.model || first) marked = hasMarks(compiled.doc);
   findings = compiled.model ? lintFlow(compiled.doc) : [];
   waitToTell();
@@ -819,7 +822,7 @@ byId("isle").addEventListener("click", goToProblem);
 const editor = createEditor(byId("editor"), file.source, onText, (line, col) => {
   byId("cursor-pos").textContent = `Ln ${line}, Col ${col}`;
   if (byId("editor").contains(document.activeElement)) cue(line);
-}, undefined, { ...FLOW, language: [FLOW.language, directions] });
+}, undefined, { ...FLOW, language: [FLOW.language, directions, completions(() => compiledText === file.source ? compiled.doc : null)] });
 
 /** Point at what the cursor is on */
 function cue(line: number | null): void {

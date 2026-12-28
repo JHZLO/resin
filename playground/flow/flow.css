@@ -98,6 +98,14 @@ p { margin: 0; }
 .editor .cm-content { padding: 14px 0 32px !important; }
 .editor .cm-line { padding: 0 16px 0 8px !important; }
 .editor .cm-gutters { color: var(--g-t3) !important; }
+#editor .cm-tooltip-autocomplete { border: 1px solid var(--g-hair2); border-radius: 14px; background: var(--panel); box-shadow: var(--chrome); }
+#editor .cm-tooltip-autocomplete > ul { padding: 5px; min-width: 170px; max-width: min(280px, 75vw); max-height: 250px; font: 13px/1.4 var(--font-mono); scrollbar-width: thin; }
+#editor .cm-tooltip-autocomplete li { display: flex; align-items: center; gap: 16px; padding: 6px 10px; border-radius: 9px; line-height: 1.4; color: var(--g-text); }
+#editor .cm-tooltip-autocomplete li[aria-selected] { background: var(--control-on); }
+@media (hover: hover) and (pointer: fine) { #editor .cm-tooltip-autocomplete li:not([aria-selected]):hover { background: var(--g-hair); } }
+#editor .cm-completionLabel { overflow: hidden; text-overflow: ellipsis; }
+#editor .cm-completionMatchedText { text-decoration: none; font-weight: 600; }
+#editor .cm-completionDetail { margin-left: auto; color: var(--g-t2); font: 12px/1.4 var(--font-body); }
 /* the lines of what is selected on the board; a line the board has just written lights up and settles */
 .editor .cm-line.cm-is-on { background-color: var(--g-hair); }
 /* a line that is in one version only; as an image, so the two above show on it */

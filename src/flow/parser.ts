@@ -26,10 +26,18 @@ class Parser {
   readonly diagnostics: Diagnostic[] = [];
   private pos = 0;
   private readonly tokens: Token[];
+  private readonly unclosed: Set<Token>;
   private readonly doc: FlowDocument = { nodes: [], connections: [], services: [], colors: null, layout: null };
 
   constructor(tokens: Token[]) {
     this.tokens = tokens;
+    // A connection inside a closed service is a mistake. In an unclosed one it tells us where to resume.
+    const open: Token[] = [];
+    for (const t of tokens) {
+      if (t.kind === "lbrace") open.push(t);
+      if (t.kind === "rbrace") open.pop();
+    }
+    this.unclosed = new Set(open);
   }
 
   // ---- token helpers ----
@@ -49,13 +57,21 @@ class Parser {
     return this.at("arrow", offset) || this.at("tildeArrow", offset);
   }
   /** A line that starts with this keyword. `start -> pay` starts with a name, whatever it is called */
-  private atWord(word: string): boolean {
-    const t = this.peek();
-    return t.kind === "ident" && !t.quoted && t.value === word && !this.atArrow(1);
+  private atWord(word: string, offset = 0): boolean {
+    const t = this.peek(offset);
+    return t.kind === "ident" && !t.quoted && t.value === word && !this.atArrow(offset + 1);
   }
-  /** `colors {` or `layout {` */
+  /** Is there another closing brace before a new block or connection? */
+  private closingAhead(offset: number): boolean {
+    for (let i = this.pos + offset; i < this.tokens.length; i++) {
+      const t = this.tokens[i];
+      if (t.kind === "rbrace") return true;
+      if (t.kind === "lbrace" || t.kind === "arrow" || t.kind === "tildeArrow") break;
+    }
+    return false;
+  }
   private atBlock(word: string): boolean {
-    return this.atWord(word) && this.at("lbrace", 1);
+    return this.atWord(word) && (this.at("lbrace", 1) || (this.at("newline", 1) && (this.at("lbrace", 2) || this.closingAhead(2))));
   }
   private atKind(): boolean {
     return NODE_KINDS.some((kind) => this.atWord(kind));
@@ -68,7 +84,7 @@ class Parser {
   private skipLine(): void {
     for (let depth = 0; !this.at("eof") && (depth > 0 || (!this.at("newline") && !this.at("rbrace"))); ) {
       const t = this.next();
-      if (t.kind === "lbrace") depth++;
+      if (t.kind === "lbrace" && !this.unclosed.has(t)) depth++;
       else if (t.kind === "rbrace") depth--;
     }
   }
@@ -97,23 +113,70 @@ class Parser {
   }
   private endOfStatement(hint?: string): void {
     if (this.at("newline") || this.at("eof") || this.at("rbrace")) return;
+    if (this.at("lbrace")) this.fail("unexpected `{`", this.peek().span, "remove the extra `{`");
     this.fail(`unexpected ${describe(this.peek())}`, this.peek().span, hint ?? "one statement per line");
   }
-  /** Read statements up to the closing brace, which it returns; null when the document ends first */
-  private block(statement: () => void): Span | null {
+  /** A statement that cannot belong to an unclosed block. Names can be keywords: `step red` can be a color. */
+  private outside(block: string): boolean {
+    const marked = this.at("plus") || this.at("minus");
+    if (this.atArrow(marked ? 2 : 1) || this.atBlock("colors") || this.atBlock("layout")) return true;
+    if (this.atWord("service") && this.at("lbrace", this.at("string", 2) ? 3 : 2)) return true;
+    if (block === "service") return false;
+    if (marked) return true;
+    if (!this.atKind() || !this.at("ident", 1)) return false;
+    return block !== "colors" || this.at("string", 2) || !this.isColor(1);
+  }
+  private isColor(offset: number): boolean {
+    const t = this.peek(offset);
+    return t.kind === "ident" && !t.quoted && SHAPE_COLORS.some((color) => color === t.value);
+  }
+  /** A color or position between two closing braces still belongs to the block. */
+  private moreEntries(block: string): boolean {
+    if (block === "service") return false;
+    let i = 1;
+    while (this.at("newline", i)) i++;
+    if (!this.at("ident", i)) return false;
+    const area = this.atWord("service", i) && this.at("ident", i + 1);
+    const entry = block === "colors" ? this.isColor(i + 1) : this.at("number", i + (area ? 2 : 1));
+    return entry && this.closingAhead(i);
+  }
+  private block(kw: Token, statement: () => void, service?: Ident): Span | null {
+    if (this.at("newline") && this.at("lbrace", 1)) {
+      this.next();
+      this.diagnostics.push(error("unexpected `{`", this.peek().span, "move `{` to the end of the previous line"));
+    }
+    const missing = this.at("newline") && this.closingAhead(1);
+    if (missing) this.diagnostics.push(error("expected `{`, found end of line", this.peek().span, "add `{` at the end of this line"));
+    const unclosed = !missing && this.unclosed.has(this.expect("lbrace", "`{`"));
     for (;;) {
       this.skipNewlines();
-      if (this.at("rbrace")) return this.next().span;
-      if (this.at("eof")) return null;
-      this.line(statement);
+      if (this.at("rbrace")) {
+        if (!this.moreEntries(kw.value)) return this.next().span;
+        this.diagnostics.push(error("unexpected `}`", this.next().span, "remove the extra `}`"));
+        continue;
+      }
+      if (this.at("eof") || (unclosed && this.outside(kw.value))) {
+        const block = service ? `service \`${service.text}\`` : describe(kw);
+        const message = `${block} is missing its closing \`}\``;
+        this.diagnostics.push(this.at("eof")
+          ? error(message, service?.span ?? kw.span, "add `}` at the end of the block")
+          : error(message, this.peek().span, "insert `}` before this line"));
+        return null;
+      }
+      if (unclosed && this.at("lbrace")) {
+        this.diagnostics.push(error("unexpected `{`", this.next().span, "remove the extra `{`"));
+        continue;
+      }
+      this.line(statement, unclosed);
     }
   }
-  private line(statement: () => void): void {
+  private line(statement: () => void, unclosed = false): void {
     try {
       statement();
     } catch (e) {
       if (!(e instanceof LineError)) throw e;
-      this.skipLine();
+      if (unclosed && this.at("lbrace")) this.next();
+      else this.skipLine();
     }
   }
 
@@ -148,9 +211,11 @@ class Parser {
     else if (this.atKind()) this.shape(null, mark);
     else if (t.kind === "ident") this.connection(mark);
     else {
-      this.diagnostics.push(error(`unexpected ${describe(t)}`, t.span, t.kind === "rbrace" ? "there is no block to close here" : STATEMENTS));
-      if (t.kind === "rbrace") this.next();
-      this.skipLine();
+      if (t.kind === "rbrace") {
+        this.diagnostics.push(error("unexpected `}`", this.next().span, "remove `}` because there is no block to close here"));
+        return;
+      }
+      this.fail(`unexpected ${describe(t)}`, t.span, t.kind === "lbrace" ? "remove `{` or start a block with `service name`, `colors` or `layout`" : STATEMENTS);
     }
   }
 
@@ -184,10 +249,9 @@ class Parser {
 
   private service(): void {
     const kw = this.next();
-    const name = this.name("a service name");
+    const name = this.name("a service name", "write `service name {`");
     const description = this.at("string") ? this.next().value : null;
-    this.expect("lbrace", "`{`");
-    const close = this.block(() => {
+    const close = this.block(kw, () => {
       const mark = this.mark();
       if (this.atKind()) return this.shape(name, mark);
       const t = this.peek();
@@ -198,8 +262,7 @@ class Parser {
       if (t.kind === "ident" && this.atArrow(1)) this.fail("connections are written outside services", t.span, `move it below the closing \`}\` of \`${name.text}\``);
       if (t.kind === "ident" && this.at("ident", 1)) this.fail(`unknown kind of shape \`${t.value}\``, t.span, `a shape is ${KIND_LIST}`);
       this.fail(`expected a shape in service \`${name.text}\`, found ${describe(t)}`, t.span, `a shape is ${KIND_LIST}`);
-    });
-    if (!close) this.diagnostics.push(error(`service \`${name.text}\` is missing its closing \`}\``, name.span));
+    }, name);
     const service: FlowService = { name, description, span: kw.span, close: close ?? name.span };
     this.doc.services.push(service);
     if (close) this.endOfStatement();
@@ -207,9 +270,8 @@ class Parser {
 
   private colors(): void {
     const kw = this.next();
-    this.next(); // {
     const entries: FlowColor[] = [];
-    const close = this.block(() => {
+    const close = this.block(kw, () => {
       const hint = "write `name color`, a shape and the color of its edge";
       const name = this.name("the name of a shape", hint);
       const t = this.expect("ident", `a color for \`${name.text}\``, hint);
@@ -217,7 +279,6 @@ class Parser {
       this.endOfStatement();
       entries.push({ name, color, at: t.span, span: join(name.span, t.span) });
     });
-    if (!close) this.diagnostics.push(error("`colors` is missing its closing `}`", kw.span));
     if (this.doc.colors) this.diagnostics.push(error("a document has one `colors`", kw.span, `the first one is on line ${this.doc.colors.span.line}`));
     else this.doc.colors = { entries, span: kw.span, close: close ?? kw.span };
     if (close) this.endOfStatement();
@@ -225,7 +286,6 @@ class Parser {
 
   private layout(): void {
     const kw = this.next();
-    this.next(); // {
     const positions: FlowPosition[] = [];
     const areas: FlowArea[] = [];
     const point = (hint: string) => {
@@ -233,7 +293,7 @@ class Parser {
       this.expect("comma", "`,` between x and y", hint);
       return [x, this.expect("number", "the y coordinate", hint)] as const;
     };
-    const close = this.block(() => {
+    const close = this.block(kw, () => {
       if (this.atWord("service") && this.at("ident", 1)) {
         const hint = "write `service name x,y width,height`, the top left corner and the size of its area";
         const word = this.next();
@@ -252,7 +312,6 @@ class Parser {
       this.endOfStatement();
       positions.push({ name, x: Number(x.value), y: Number(y.value), at: join(x.span, y.span), span: join(name.span, y.span) });
     });
-    if (!close) this.diagnostics.push(error("`layout` is missing its closing `}`", kw.span));
     const layout: FlowLayout = { positions, areas, span: kw.span, close: close ?? kw.span };
     if (this.doc.layout) this.diagnostics.push(error("a document has one `layout`", kw.span, `the first one is on line ${this.doc.layout.span.line}`));
     else this.doc.layout = layout;

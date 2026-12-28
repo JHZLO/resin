@@ -152,6 +152,14 @@ SQL DDL, at the end of the Export menu, shows the document as SQL in the side pa
 
 [The flowchart page](https://jhzlo.github.io/resin/playground/flow/) has the text on the left and a board on the right, and both are one [flowchart](flowcharts.md). What you draw is written as text, and what you write is drawn. While the text has an error, the board keeps the last valid drawing and waits.
 
+### Writing a flowchart
+
+Start a word to see suggestions, or press Ctrl + Space to open the list before typing. At the start of a line the editor offers shape kinds, `service`, `colors`, `layout` and the names of your shapes. Inside a service it offers shape kinds.
+
+After `->` or `~>`, choose a shape by name. Type the name without backticks and the editor adds them when needed. After the target, type `p` for `pass` or `f` for `fail`. In `layout` and `colors` the list offers shape names, then the eight colors after a name in `colors`.
+
+Use Up or Down to choose, Tab or Enter to accept, and Esc to close the list. After a complete word such as the target in `cart -> pay`, Enter starts a new line. Suggestions stay out of quoted text and comments.
+
 ### Drawing
 
 - **Add a shape**: drag it out of the dock, or click it there and then click the board. Double-click the board for a step.

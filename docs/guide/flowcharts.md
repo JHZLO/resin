@@ -339,6 +339,8 @@ checkout.flow:7:13: error: no shape is called `acepted`
 | ``unknown kind of shape `x` `` | A shape is `start`, `step`, `choice`, `store` or `end` |
 | ``duplicate shape `x` ``, ``duplicate service `x` `` | Give each shape, and each service, its own name. To replace a shape, mark the old line `-` and the new one `+` |
 | `a connection joins two shapes` | Write the next arrow on its own line |
+| ``service `s` is missing its closing `}` ``, `` `colors` is missing its closing `}` ``, `` `layout` is missing its closing `}` `` | Add `}` before the indicated line, or at the end if the error points to the block header |
+| ``unexpected `}` ``, ``unexpected `{` `` | Remove the extra brace or give the block a header |
 | `connections are written outside services` | Move it below the service's closing `}` |
 | `services cannot be nested` | Close the outer service before opening another |
 | `` `a -> b` is in neither version `` | One of its shapes is only as is and the other only to be. Connect it to a shape of its own version |

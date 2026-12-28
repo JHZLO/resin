@@ -139,7 +139,7 @@ describe("a line that is not a statement", () => {
     ["layout\n", "1:7+1", "expected `->` or `~>` after `layout`, found end of line", LINES],
     ['"Pay"', "1:1+5", "unexpected a string", LINES],
     ["-> pay", "1:1+2", "unexpected `->`", LINES],
-    ["}", "1:1+1", "unexpected `}`", "there is no block to close here"],
+    ["}", "1:1+1", "unexpected `}`", "remove `}` because there is no block to close here"],
   ])("%j", (source, at, message, hint) => {
     expect(wrong(source)).toEqual([[at, message, hint]]);
   });
@@ -158,12 +158,12 @@ describe("a statement that is not finished, or goes on", () => {
     ["a -> b `pass`", "1:8+6", "unexpected `pass`", AFTER],
     ["step a pass", "1:8+4", "unexpected `pass`", "one statement per line"],
     ["a -> b ~> c", "1:8+2", "a connection joins two shapes", "write the next one on its own line: `b -> ...`"],
-    ["service {\n}", "1:9+1", "expected a service name, found `{`", null],
+    ["service {\n}", "1:9+1", "expected a service name, found `{`", "write `service name {`"],
     ["service s x {\n}", "1:11+1", "expected `{`, found `x`", null],
     ["service s {\n} x", "2:3+1", "unexpected `x`", "one statement per line"],
-    ["service s {\n  step a\n", "1:9+1", "service `s` is missing its closing `}`", null],
-    ["layout {\n  a 1,2\n", "1:1+6", "`layout` is missing its closing `}`", null],
-    ["colors {\n  a red\n", "1:1+6", "`colors` is missing its closing `}`", null],
+    ["service s {\n  step a\n", "1:9+1", "service `s` is missing its closing `}`", "add `}` at the end of the block"],
+    ["layout {\n  a 1,2\n", "1:1+6", "`layout` is missing its closing `}`", "add `}` at the end of the block"],
+    ["colors {\n  a red\n", "1:1+6", "`colors` is missing its closing `}`", "add `}` at the end of the block"],
     ["colors {\n  a rot\n}", "2:5+3", "unknown color `rot`", COLORS],
     ["colors {\n  a `red`\n}", "2:5+5", "unknown color `red`", COLORS],
     ["colors {\n  a\n}", "2:4+1", "expected a color for `a`, found end of line", COLOR],
@@ -231,6 +231,82 @@ describe("what does not go into a block", () => {
 });
 
 describe("recovery", () => {
+  it.each([
+    ["colors {\n  a red\n}\n  b blue\n  c orange\n}", "3:1+1"],
+    ["layout {\n  a 1,2\n}\n  b 3,4\n  c 5,6\n}", "3:1+1"],
+    ["layout { }\n  service shop -60,0 300,120\n  a 1,2\n}", "1:10+1"],
+  ])("keeps reading entries after an extra closing brace: %j", (source, at) => {
+    expect(wrong(source)).toEqual([[at, "unexpected `}`", "remove the extra `}`"]]);
+  });
+
+  it("keeps reading a block when its opening brace is on the next line", () => {
+    expect(wrong("service s\n{\n  step a\n}")).toEqual([["2:1+1", "unexpected `{`", "move `{` to the end of the previous line"]]);
+  });
+
+  it("does not skip the rest of a block for an extra opening brace after an entry", () => {
+    const source = "layout {\n  a 1,2 {\n  b 3,4\n}";
+    expect(wrong(source)).toEqual([["2:9+1", "unexpected `{`", "remove the extra `{`"]]);
+    expect(parseFlow(source).doc.layout!.positions.map((p) => p.name.text)).toEqual(["b"]);
+  });
+
+  it.each([
+    ["service s\n  step a\n}", "1:10+1"],
+    ["colors\n  a red\n}", "1:7+1"],
+    ["layout\n  a 1,2\n}", "1:7+1"],
+  ])("reads the lines up to a stray closing brace after an unfinished block header: %j", (source, at) => {
+    expect(wrong(source)).toEqual([[at, "expected `{`, found end of line", "add `{` at the end of this line"]]);
+  });
+
+  it("does not let a stray brace take the closing brace of a service", () => {
+    const source = "service s {\n  {\n  step a\n}\nstep b";
+    expect(wrong(source)).toEqual([["2:3+1", "unexpected `{`", "remove the extra `{`"]]);
+    expect(parseFlow(source).doc.nodes.map((n) => n.service?.text)).toEqual(["s", undefined]);
+  });
+
+  it.each([
+    ["service shop {\n  start a\nend b\na -> b\nb ~> a\ncolors { b red }\nlayout { a 1,2 }", "4:1+1", "service `shop`"],
+    ["service s {\n  step a\nservice t { step b }\na -> b", "3:1+7", "service `s`"],
+    ["service s {\n  step a\n  + a ~> b\n- a -> b", "3:3+1", "service `s`"],
+    ["layout {\n  a 1,2\nstep b\nb -> a\ncolors { b red }", "3:1+4", "`layout`"],
+    ["colors {\n  a red\nstep b\nb -> a\nlayout { a 1,2 }", "3:1+4", "`colors`"],
+    ["colors {\n  step red\nlayout { step 1,2 }", "3:1+6", "`colors`"],
+    ["layout {\n  service s 1,2 3,4\nservice t { step a }", "3:1+7", "`layout`"],
+  ])("resumes outside an unclosed block at the first statement that cannot belong to it: %j", (source, at, block) => {
+    expect(wrong(source)).toEqual([[at, `${block} is missing its closing \`}\``, "insert `}` before this line"]]);
+  });
+
+  it("keeps unfinished lines on either side of a missing brace and still reads later blocks", () => {
+    const source = "service s {\n  step\n  step a\na ->\na -> b\nlayout { a 1,2 }\nchoice";
+    expect(wrong(source)).toEqual([
+      ["2:7+1", "expected a name for the step, found end of line", 'write `step name "what it says"`'],
+      ["4:1+1", "service `s` is missing its closing `}`", "insert `}` before this line"],
+      ["4:5+1", "expected the shape the connection leads to, found end of line", null],
+      ["7:7+0", "expected a name for the choice, found end of file", 'write `choice name "what it says"`'],
+    ]);
+    const { connections, layout } = parseFlow(source).doc;
+    expect(connections.map((c) => c.to.text)).toEqual(["b"]);
+    expect(layout!.positions.map((p) => p.name.text)).toEqual(["a"]);
+  });
+
+  it("does not lose the rest of the document to a stray opening brace", () => {
+    const source = "{\nstep a\nstep\nstep b";
+    expect(wrong(source)).toEqual([
+      ["1:1+1", "unexpected `{`", "remove `{` or start a block with `service name`, `colors` or `layout`"],
+      ["3:5+1", "expected a name for the step, found end of line", 'write `step name "what it says"`'],
+    ]);
+    expect(parseFlow(source).doc.nodes.map((n) => n.name.text)).toEqual(["a", "b"]);
+  });
+
+  it("keeps names that look like keywords, braces in labels and comments, and one-line blocks", () => {
+    const source = 'service s "}" { choice step "{" } %% {\nend service\nstep -> service\ncolors { step red }\nlayout { service 1,2 }';
+    const { nodes, connections, services, colors, layout } = doc(source);
+    expect(nodes.map((n) => [n.name.text, n.service?.text, n.label?.text])).toEqual([["step", "s", "{"], ["service", undefined, undefined]]);
+    expect(connections[0].to.text).toBe("service");
+    expect(services[0].description).toBe("}");
+    expect(colors!.entries[0].name.text).toBe("step");
+    expect(layout!.positions[0].name.text).toBe("service");
+  });
+
   it("reports every wrong line in one run and keeps the right ones", () => {
     const source = "step a\nstep\nfoo b\nservice s {\n  bar\n  step c\n}\na ->\na -> c\nlayout {\n  a 1\n  c 1,2\n}";
     const r = parseFlow(source);
