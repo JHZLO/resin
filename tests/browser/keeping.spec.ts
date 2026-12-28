@@ -4,7 +4,8 @@ import { encode, pack } from "../../playground/share.ts";
 
 const flow = 'step pay "Pay"\n';
 const link = async (title = "Orders", source = flow) => `/playground/flow/#flow:${await pack({ v: 1, title, source, direction: "right" })}`;
-const shape = (page: Page, name = "pay") => page.locator(`.fl-node[data-name="${name}"]`);
+// The drawing of the file before fades out beside the new one for a moment.
+const shape = (page: Page, name = "pay") => page.locator(`.fl-node:not(.is-leaving)[data-name="${name}"]`);
 const card = (page: Page, title: string) => page.locator("#files-menu .card").filter({ has: page.getByRole("button", { name: title, exact: true }) });
 const code = (page: Page) => page.evaluate(() => [...document.querySelectorAll(".cm-line")].map(line => line.textContent).join("\n"));
 const stored = (page: Page) => page.evaluate(() => Object.entries(localStorage).filter(([k]) => k.startsWith("resin.flow.file.")).map(([, v]) => JSON.parse(v) as { title: string; source: string }));
