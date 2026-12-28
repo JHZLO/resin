@@ -73,6 +73,7 @@ For a flow in two versions, mark the lines that are only in one of them. `-` is 
 ```
 
 - A shape or a connection that changes is written twice under the same name, once with `-` and once with `+`.
+- A shape that moves to another service is written in both blocks, with `-` in the one it leaves and `+` in the one it comes to. The drawing then names the move, as in "desk → team". The blocks themselves have no mark.
 - A connection of a shape that is in one version only is in that version only, and needs no mark.
 - Do not show a change with words such as "new" or "removed" in the text. The marks do that.
 
@@ -91,7 +92,7 @@ npx -y -p "@jhzlo/resin@^1.1.0" -p elkjs resin refund.flow --down --look light >
 
 If npx cannot fetch resin, check the document yourself for what `--lint` finds, make the link, and tell the user that resin has not checked it. The playground shows any problem under the editor.
 
-When labels or arrows crowd each other in the drawing, place the shapes yourself with a `layout` block at the end of the document. Each line is the middle of a shape, x to the right and y down:
+When arrows cross or labels crowd each other in the drawing, place the shapes yourself with a `layout` block at the end of the document. Each line is the middle of a shape, x to the right and y down:
 
 ```flow
 start   sent     "Form sent"
@@ -127,7 +128,7 @@ node <folder of this skill>/scripts/link.mjs refund.flow --view both --title "Re
 ## 6. Answer
 
 1. Start with the link, as a Markdown link with a short text. The address itself is long, so do not show it.
-2. Say in a few lines what the flow shows and what you left out or could not confirm. For two versions, list what changes.
+2. Say in a few lines what the flow shows and what you left out or could not confirm. For two versions, list what changes, and say that pressing N in the playground goes from one change to the next.
 3. Give the path of the `.flow` file.
 
 Everything in the document travels inside the link. Nothing is sent to a server, but anyone who gets the link can read it, so say that when the flow describes something internal.
