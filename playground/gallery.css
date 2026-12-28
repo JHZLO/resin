@@ -25,7 +25,7 @@ input.card-name { position: relative; z-index: 1; width: calc(100% + 8px); heigh
 input.card-name:focus { outline: none; }
 .corner-file input.card-name { width: 190px; min-width: 0; height: 26px; margin: 0 2px; font-weight: 500; }
 .corner-file input + .doc-pick { display: none; }
-.card-sub { margin: 0 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; line-height: 17px; color: var(--g-t2); font-variant-numeric: tabular-nums; }
+.card-sub { min-height: 1lh; margin: 0 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; line-height: 17px; color: var(--g-t2); font-variant-numeric: tabular-nums; }
 .card-acts { position: absolute; top: 6px; right: 6px; z-index: 1; display: flex; padding: 1px; border: 1px solid var(--g-hair2); border-radius: 9px; background: var(--panel); opacity: 0; transition: opacity .12s; }
 .files .card-acts button { display: grid; grid-template-columns: auto; place-items: center; width: 26px; height: 26px; padding: 0; border-radius: 7px; color: var(--g-t2); }
 .card-acts svg { width: 15px; height: 15px; }
@@ -37,6 +37,10 @@ input.card-name:focus { outline: none; }
 .examples small { font-size: 12px; color: var(--g-t2); }
 .files .files-more { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 0 auto; }
 .files .files-more button { gap: 7px; padding: 6px 9px; box-shadow: none; color: var(--g-t2); }
+.files .history-bar { flex-wrap: nowrap; padding-block: 4px; }
+.files .history-bar .files-more { flex: none; margin: 0 0 0 -9px; }
+#history-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.history-empty { grid-column: 1 / -1; padding: 20px 0; text-align: center; font-size: 13px; color: var(--g-t2); }
 .files-more svg { flex: none; width: 15px; height: 15px; }
 .files.is-over #open-file { color: var(--g-text); box-shadow: 0 0 0 2px var(--accent); }
 @media (max-width: 700px) { .files .files-more:has(#open-history) { margin-left: -9px; } }

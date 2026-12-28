@@ -18,8 +18,6 @@ interface Side {
   fresh: string;
   /** Each with the id of its button */
   examples: readonly (readonly [id: string, label: string])[];
-  /** What only its own page can do */
-  more?: string;
 }
 const SIDES: Record<Kind, Side> = {
   erd: {
@@ -30,7 +28,6 @@ const SIDES: Record<Kind, Side> = {
     files: "Documents",
     fresh: "New document",
     examples: [["new-orders", "Orders"], ["new-shop", "Shop <small>With services</small>"]],
-    more: `<button type="button" id="open-history" title="Go back to an earlier version of the open document">${svg('<path d="M4 5v5h5"/><path d="M4.6 10A8 8 0 1 1 4 13.5M12 8v4.5l3 1.8"/>')}Earlier versions</button>`,
   },
   flow: {
     name: "Flowchart",
@@ -50,12 +47,16 @@ export function header(here: Kind): string {
   const tab = (kind: Kind) => `${SIDES[kind].icon}<span${kind === here ? "" : ' class="away"'}>${SIDES[kind].label}</span>`;
   const current = ' aria-current="page" aria-haspopup="dialog" aria-expanded="false" aria-controls="files-menu"';
   const files = (kind: Kind) => {
-    const { path, files, fresh, examples, more = "" } = SIDES[kind];
+    const { path, files, fresh, examples } = SIDES[kind];
     const mine = kind === here;
     const pick = kind === "flow" ? "Open a .flow or plain text file" : "Open an .erd or .sql file";
     // On the other page the same is a link to the page that has the button
     const start = (id: string, inner: string, attributes = "") => (mine ? `<button type="button" id="${id}"${attributes}>${inner}</button>` : `<a href="${root}${path}#start:${id}"${attributes}>${inner}</a>`);
     return `<div class="files" id="${mine ? "files-menu" : "other-files"}" role="dialog" aria-label="${files}" tabindex="-1" hidden>
+      ${mine && kind === "flow" ? `<div class="examples history-bar" hidden>
+        <span class="files-more"><button type="button" id="back-to-files">${svg('<path d="m15 6-6 6 6 6"/>')}Back to files</button></span>
+        <span id="history-title"></span>
+      </div>` : ""}
       <ul class="cards">
         <li class="card">${start("new-file", `<span class="pic">${PLUS}</span>`, ` class="card-open" aria-labelledby="new-${kind}"`)}<span class="card-name" id="new-${kind}">${fresh}</span></li>
       </ul>
@@ -64,7 +65,7 @@ export function header(here: Kind): string {
         ${examples.map(([id, label]) => start(id, `<span class="pic"></span><span>${label}</span>`)).join("\n        ")}
         ${mine ? `<span class="files-more">
           <button type="button" id="open-file" title="${pick}, or drop it here">${svg('<path d="M3.5 18V6.5a2 2 0 0 1 2-2h3.6l2.2 2.5h7.2a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2Z"/>')}Open a file</button>
-          ${more}
+          <button type="button" id="open-history" title="Go back to an earlier version of the open ${kind === "flow" ? "flowchart" : "document"}">${svg('<path d="M4 5v5h5"/><path d="M4.6 10A8 8 0 1 1 4 13.5M12 8v4.5l3 1.8"/>')}Earlier versions</button>
         </span>
         <input type="file" id="file-pick" ${kind === "flow" ? 'multiple accept=".flow,text/plain"' : 'accept=".erd,.sql,text/plain"'} aria-label="${pick}" hidden>` : ""}
       </div>

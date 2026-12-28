@@ -20,7 +20,7 @@ import type { SvgLook } from "../../src/svg.ts";
 import { editorEdge } from "../edge.ts";
 import { createEditor } from "../editor.ts";
 import { fileName, pickFiles, readFile, saveFile, svgToPng } from "../files.ts";
-import { Gallery } from "../gallery.ts";
+import { Gallery, versionTime } from "../gallery.ts";
 import { Kinds } from "../kinds.ts";
 import { asked, documents } from "../others.ts";
 import { RenderClient } from "../render-client.ts";
@@ -30,7 +30,7 @@ import { isDark, themeButton } from "../theme.ts";
 import { type Back, Bar, KIND_NAMES, adviceMarkup, walk } from "./bar.ts";
 import { Board, PLOT, type Part, type Selection, type ShowOptions, type Side, type Tool } from "./canvas.ts";
 import { completions } from "./completion.ts";
-import { type FlowFile, FlowFiles, viewOf } from "./documents.ts";
+import { type FlowFile, FlowFiles, type Snapshot, viewOf } from "./documents.ts";
 import { ICONS, KIND_ICONS } from "./icons.ts";
 import { FLOW, type Marks, mark } from "./language.ts";
 import { type Drawn, key, picture } from "./picture.ts";
@@ -57,6 +57,14 @@ let undecided = !files.list().length;
 
 let saved = { ...file };
 let saveTimer = 0;
+// A drag or a new shape's label can outlast the save timer. Keep the start of the edit until it ends.
+let beforeEdit: FlowFile | null = null;
+function checkpointEdit(): void {
+  if (!beforeEdit || board.busy || writer.open) return;
+  if (beforeEdit.source !== file.source) files.checkpoint(beforeEdit, true);
+  beforeEdit = null;
+}
+
 /** Kept a moment after the last change, and at once when the page goes away */
 function save(): void {
   clearTimeout(saveTimer);
@@ -65,11 +73,13 @@ function save(): void {
   showSaveStatus();
 }
 function saveNow(): void {
+  checkpointEdit();
   if (!saveTimer) return;
   clearTimeout(saveTimer);
   saveTimer = 0;
   const next = files.update(file, saved);
   if (next !== file) {
+    beforeEdit = null;
     file = next;
     syncTitle();
     toast("Another tab changed this file. Your edits are in a copy.");
@@ -329,15 +339,16 @@ function readTyped(moved = false): void {
 
 /** Change the text from the board. `join`: one step to undo, together with the change before it.
  *  `turn`: the direction it is read in from now on */
-function apply(next: string, how: Draw & { join?: boolean; quiet?: boolean; turn?: Direction; endPlan?: boolean } = {}): void {
-  const { join, quiet, turn = file.direction, endPlan, ...options } = how;
+function apply(next: string, how: Draw & { join?: boolean; quiet?: boolean; turn?: Direction; endPlan?: boolean; version?: Snapshot } = {}): void {
+  const { join, quiet, version, turn = version?.direction ?? file.direction, endPlan, ...options } = how;
   const before = editor.getText();
-  const changes = changesBetween(before, next);
+  const changes = version && before !== next ? [{ from: 0, to: before.length, insert: next }] : changesBetween(before, next);
   const effects = turn === file.direction ? [] : [turning.of({ from: { direction: file.direction }, to: { direction: turn } })];
   if (endPlan) effects.push(turning.of({ from: { view: view()! }, to: { view: undefined } }));
+  if (version && file.view !== version.view) effects.push(turning.of({ from: { view: file.view }, to: { view: version.view } }));
   if (!changes.length && !effects.length) return draw(options);
   edit = options;
-  editor.view.dispatch(join ? { changes, userEvent: "input.type.compose" } : { changes, effects, userEvent: "input.board", annotations: isolateHistory.of("before") });
+  editor.view.dispatch(join ? { changes, userEvent: "input.type.compose" } : { changes, effects, userEvent: "input.board", annotations: isolateHistory.of(version ? "full" : "before") });
   if (quiet) return;
   point({ flash: linesOf(editor.getText(), before) });
 }
@@ -348,6 +359,11 @@ const turning = StateEffect.define<{ from: Setting; to: Setting }>();
 const settings = [
   invertedEffects.of((tr) => tr.effects.flatMap((e) => (e.is(turning) ? [turning.of({ from: e.value.to, to: e.value.from })] : []))),
   EditorView.updateListener.of((u) => {
+    if (u.docChanged) {
+      const { from, to } = u.startState.selection.main;
+      if (to && !from && to === u.startState.doc.length && u.transactions.some(tr => tr.isUserEvent("input.paste"))) files.checkpoint(file);
+      beforeEdit ??= { ...file };
+    }
     for (const e of u.transactions.flatMap((tr) => tr.effects)) {
       if (!e.is(turning)) continue;
       dismissEditUndo();
@@ -360,6 +376,7 @@ const settings = [
     const how = edit;
     edit = null;
     save();
+    look();
     syncHistory();
     draw(how);
   }),
@@ -521,6 +538,7 @@ function putDown(names: string[], into: string | null): void {
   // In `both` the other half has waited to make room
   const rest = spared() || view() === "both";
   held = null;
+  if (!saveTimer) checkpointEdit();
   if (into !== null) return apply(moveToService(source(), names.map(ownName), ownName(into), tracked()), { join: true, animate: true });
   if (rest) draw();
   const { service } = board.selection;
@@ -572,7 +590,10 @@ const writer = new Writer(
     dismissEditUndo();
     preview(text);
   },
-  (text, how) => finish(text, how),
+  (text, how) => {
+    finish(text, how);
+    if (!saveTimer) checkpointEdit();
+  },
 );
 
 /** The shape grows with its text, where it stands: the text of the document waits for the end. What the
@@ -989,6 +1010,7 @@ function tidy(direction: Direction): void {
   if (typing) readTyped();
   if (board.locked) return;
   const was = compiled.model?.placed;
+  if (was) files.checkpoint(file);
   apply(clearLayout(source()), { turn: direction, fit: "always" });
   if (was) toast("Laid out again", undoEdit);
 }
@@ -1426,6 +1448,7 @@ byId("plan-menu").addEventListener("click", (e) => {
   if (what === "copy") return void copy(diffFlowMarkdown(compiled.model), "Changes copied");
   if (!marked) return setView(null);
   const keep = what as FlowVersion;
+  files.checkpoint(file);
   apply(keepVersion(source(), keep), { endPlan: true, fit: "always" });
   toast(keep === "to-be" ? "What was to be is the flow now" : "Every change was dropped", undoEdit);
 });
@@ -1526,6 +1549,7 @@ phone.addEventListener("change", () => setShortcuts(false));
 function open(next: FlowFile, choose = false): void {
   if (board.busy) board.cancel();
   flush();
+  if (file.id !== next.id && files.has(file.id)) files.checkpoint(file);
   dismissEditUndo();
   turn++;
   client.cancel();
@@ -1596,7 +1620,7 @@ const gallery = new Gallery<Drawn, FlowFile>(byId("files-menu"), [{ source: chec
   remove(f) {
     saveNow();
     const gone = latest(f);
-    files.remove(f.id);
+    const versions = files.remove(f.id);
     const wasOpen = f.id === file.id;
     if (wasOpen) {
       const [next] = files.list();
@@ -1605,12 +1629,38 @@ const gallery = new Gallery<Drawn, FlowFile>(byId("files-menu"), [{ source: chec
     const then = file;
     toast(`Deleted ${f.title}`, { label: "Undo", run: () => {
       const restored = keep(gone);
+      files.putBack(restored.id, versions);
       if (wasOpen && file === then) open(restored);
       gallery.show(restored.id);
     } });
   },
 });
 const kinds = new Kinds([documents(), gallery]);
+byId("open-history").addEventListener("click", () => {
+  flush();
+  const now = Date.now();
+  const id = file.id;
+  const versions = files.versions(id).map((v, i) => ({ ...v, id: `version-${i}`, title: versionTime(v.at, now) }));
+  const title = `Earlier versions of ${file.title}`;
+  byId("history-title").textContent = title;
+  gallery.versions(versions, (version) => {
+    kinds.close({ focus: true });
+    if (file.id !== id) return;
+    const text = editor.view.state.toText(version.source).toString();
+    if (text === source() && file.direction === version.direction && file.view === version.view) return toast("This version is already open");
+    files.checkpoint(file);
+    undecided = false;
+    board.select({ shapes: new Set(), line: null });
+    apply(text, { version, quiet: true, fit: "always", animate: false });
+    toast("Restored an earlier version", undoEdit);
+    say(`Restored ${version.title}`);
+  });
+  say(versions.length ? `${title}. Press a card to restore it.` : "Earlier versions will appear here as you edit.");
+});
+byId("back-to-files").addEventListener("click", () => {
+  gallery.show(file.id);
+  say("Flowcharts");
+});
 pickFiles(async (picked) => {
   let next: FlowFile | undefined;
   for (const item of picked) {
@@ -1751,6 +1801,7 @@ function followFile(): void {
 }
 window.addEventListener("storage", (e) => {
   if (e.key === FlowFiles.key(file)) followFile();
+  else files.followHistory(e.key, e.newValue);
 });
 window.addEventListener("focus", followFile);
 document.addEventListener("visibilitychange", () => {

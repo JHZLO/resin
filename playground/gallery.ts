@@ -75,16 +75,24 @@ export function crop(box: Box, ratio: number): Box & { cut: "right" | "bottom" |
   };
 }
 
+const day = (d: Date, back = 0) => new Date(d.getFullYear(), d.getMonth(), d.getDate() - back).getTime();
+const date = (then: Date, today: Date) => then.toLocaleDateString("en", { month: "short", day: "numeric", year: then.getFullYear() === today.getFullYear() ? undefined : "numeric" });
+
 /** When a file last changed, from now */
 export function ago(at: number, now: number): string {
   const minutes = Math.floor((now - at) / 60_000);
   if (minutes < 1) return "Just now";
   if (minutes < 60) return `${minutes} min ago`;
   const [then, today] = [new Date(at), new Date(now)];
-  const day = (d: Date, back = 0) => new Date(d.getFullYear(), d.getMonth(), d.getDate() - back).getTime();
   if (day(then) === day(today)) return `${Math.floor(minutes / 60)} hr ago`;
   if (day(then) === day(today, 1)) return "Yesterday";
-  return then.toLocaleDateString("en", { month: "short", day: "numeric", year: then.getFullYear() === today.getFullYear() ? undefined : "numeric" });
+  return date(then, today);
+}
+
+export function versionTime(at: number, now: number): string {
+  const [then, today] = [new Date(at), new Date(now)];
+  const when = day(then) === day(today) ? "Today" : day(then) === day(today, 1) ? "Yesterday" : date(then, today);
+  return `${when} ${then.toLocaleTimeString("en", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}`;
 }
 
 function sketch({ bounds, marks }: NonNullable<Picture["drawing"]>, ratio: number, fresh: boolean): string {
@@ -136,12 +144,16 @@ export class Gallery<D, T extends Item & D> {
 
   /** To the card of the open file */
   focus(): void {
+    if (this.panel.querySelector(".history-bar:not([hidden])")) {
+      const first = this.cards.querySelector<HTMLElement>("[data-file] .card-open");
+      return (first ?? this.panel.querySelector<HTMLElement>("#back-to-files")!).focus();
+    }
     this.card("load" in this.files ? undefined : this.files.current()).focus();
   }
 
   step(way: readonly [number, number]): void {
     const active = document.activeElement;
-    const cards = [...this.panel.querySelectorAll<HTMLElement>(".card-open, .examples :is(button, a)")];
+    const cards = [...this.panel.querySelectorAll<HTMLElement>(".card-open, .examples :is(button, a)")].filter((c) => c.getClientRects().length);
     const here = cards.find((c) => c === active || (active !== null && c.parentElement!.matches(".card") && c.parentElement!.contains(active)));
     if (here) nearest(cards, here, way).focus();
     else this.focus();
@@ -153,17 +165,35 @@ export class Gallery<D, T extends Item & D> {
     void this.files.load().catch(() => []).then((files) => this.fill(files));
   }
 
-  /** The cards, after the one that makes a new file */
-  private fill(files: readonly T[], id?: string): void {
+  versions(files: readonly T[], restore: (file: T) => void): void {
+    this.fill(files, undefined, restore);
+    if (!files.length) {
+      const empty = document.createElement("li");
+      empty.className = "history-empty";
+      empty.textContent = "Earlier versions will appear here as you edit.";
+      this.cards.append(empty);
+    }
+    this.focus();
+  }
+
+  private fill(files: readonly T[], id?: string, restore?: (file: T) => void): void {
     if (this.panel.hidden) return;
+    const bar = this.panel.querySelector<HTMLElement>(".history-bar");
+    if (bar) {
+      bar.hidden = !restore;
+      this.panel.querySelector<HTMLElement>(".cards + .examples")!.hidden = !!restore;
+      (this.cards.firstElementChild as HTMLElement).hidden = !!restore;
+      if (restore) this.panel.setAttribute("aria-labelledby", "history-title");
+      else this.panel.removeAttribute("aria-labelledby");
+    }
     // What is done to a card is not another arrival of the others
-    if (id !== undefined) this.panel.classList.remove("is-arriving");
+    if (id !== undefined || restore) this.panel.classList.remove("is-arriving");
     const cards = () => [...this.cards.querySelectorAll<HTMLElement>("[data-file]")];
     // What the keyboard does lands at once
     const keyed = document.activeElement?.matches(":focus-visible");
     const before = new Map(cards().map((c) => [c.dataset.file, c.getBoundingClientRect()]));
-    this.tiles = [...this.examples];
-    this.cards.replaceChildren(this.cards.firstElementChild!, ...files.map((f, i) => this.make(f, i + 1)));
+    this.tiles = restore ? [] : [...this.examples];
+    this.cards.replaceChildren(this.cards.firstElementChild!, ...files.map((f, i) => this.make(f, i + 1, restore)));
     const used = new Set(this.tiles.map((t) => t.key));
     this.pictures = new Map([...this.pictures].filter(([key, picture]) => used.has(key) && picture !== NOT_DRAWN));
     for (const t of this.tiles) if (this.pictures.has(t.key)) t.show(this.pictures.get(t.key)!);
@@ -192,7 +222,7 @@ export class Gallery<D, T extends Item & D> {
   }
 
   /** The card at a place in the list: the further back, the later it arrives */
-  private make(file: T, place: number): HTMLElement {
+  private make(file: T, place: number, restore?: (file: T) => void): HTMLElement {
     const { files } = this;
     const card = document.createElement("li");
     card.className = "card";
@@ -204,8 +234,16 @@ export class Gallery<D, T extends Item & D> {
       return card;
     }
     const act = (what: string, label: string, icon: string) => `<button type="button" data-do="${what}" aria-label="${label}" title="${label}">${icon}</button>`;
-    card.innerHTML = `<button type="button" class="card-open"><span class="pic"></span></button><span class="card-name"></span><span class="card-sub"></span><span class="card-acts">${act("rename", "Rename", ICONS.rename)}${act("copy", "Duplicate", ICONS.copy)}${act("remove", "Delete", ICONS.remove)}</span>`;
-    const [open, name, , acts] = this.label(card, file);
+    const actions = restore ? "" : `<span class="card-acts">${act("rename", "Rename", ICONS.rename)}${act("copy", "Duplicate", ICONS.copy)}${act("remove", "Delete", ICONS.remove)}</span>`;
+    card.innerHTML = `<button type="button" class="card-open"><span class="pic"></span></button><span class="card-name"></span><span class="card-sub"></span>${actions}`;
+    const [open, name, sub, acts] = this.label(card, file, !!restore);
+    if (restore) {
+      open.title = `Restore ${file.title}`;
+      sub.id = `detail-${file.id}`;
+      open.setAttribute("aria-describedby", sub.id);
+      open.addEventListener("click", () => restore(file));
+      return card;
+    }
     for (const b of acts.children) b.setAttribute("aria-describedby", name.id);
     if (file.id === files.current()) open.setAttribute("aria-current", "true");
     open.addEventListener("click", () => files.open(file));
@@ -225,15 +263,15 @@ export class Gallery<D, T extends Item & D> {
   }
 
   /** What is on a card, and what it says of its file */
-  private label(card: HTMLElement, file: T): HTMLElement[] {
+  private label(card: HTMLElement, file: T, version = false): HTMLElement[] {
     const parts = [...card.children] as HTMLElement[];
     const [open, name, sub] = parts;
     name.id = `card-${file.id}`;
     name.textContent = open.title = file.title;
     open.setAttribute("aria-labelledby", name.id);
-    const when = ago(file.at, Date.now());
+    const when = version ? "" : ago(file.at, Date.now());
     sub.textContent = when;
-    this.tiles.push(this.tile(file, open.querySelector(".pic")!, CARD, ({ said }) => (sub.textContent = `${when}, ${said}`)));
+    this.tiles.push(this.tile(file, open.querySelector(".pic")!, CARD, ({ said }) => (sub.textContent = when ? `${when}, ${said}` : said)));
     return parts;
   }
 

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { versionTime } from "../gallery.ts";
 import { type FlowFile, FlowFiles } from "./documents.ts";
 
 const setup = () => {
@@ -126,5 +127,135 @@ describe("the flowcharts of this browser", () => {
     expect(files.free("Untitled")).toBe("Untitled 2");
     files.save(file("c", { title: "Untitled 2" }));
     expect(files.free("Untitled")).toBe("Untitled 4");
+  });
+});
+
+describe("earlier versions of a flowchart", () => {
+  it("names the day in local time, including midnight and the year before this one", () => {
+    const now = new Date(2026, 0, 1, 0, 7).getTime();
+    expect(versionTime(new Date(2026, 0, 1, 0, 0).getTime(), now)).toBe("Today 00:00");
+    expect(versionTime(new Date(2025, 11, 31, 23, 59).getTime(), now)).toBe("Yesterday 23:59");
+    expect(versionTime(new Date(2025, 11, 30, 9, 8).getTime(), now)).toBe("Dec 30, 2025 09:08");
+  });
+
+  it("keeps the source and its settings apart from the file, and skips an unchanged version", () => {
+    const { files, storage, values } = setup();
+    const original = file("a", { source: "%% old\r\nservice `Web shop` { step pay }\r\n+ end done\r\n", direction: "down", view: "both" });
+    files.save(original);
+    files.checkpoint(original, true, 100);
+    files.checkpoint({ ...original, title: "Orders" }, false, 101);
+    // A page from before history still writes the file.
+    storage.setItem(FlowFiles.key(original), JSON.stringify(file("a")));
+    expect(new FlowFiles(storage).versions("a")).toEqual([{ at: 100, source: original.source, direction: "down", view: "both" }]);
+    expect(values.size).toBe(3);
+    expect(files.list()).toEqual([file("a")]);
+    files.save({ ...original, id: "copy" });
+    expect(files.versions("copy")).toEqual([]);
+  });
+
+  it("waits 30 seconds between automatic versions, even after a reload, and always keeps what a restore replaces", () => {
+    const { files, storage } = setup();
+    files.checkpoint(file("a"), true, 10);
+    const again = new FlowFiles(storage);
+    const changed = file("a", { source: "end done" });
+    again.checkpoint(changed, true, 30_009);
+    expect(again.versions("a")).toHaveLength(1);
+    again.checkpoint(changed, true, 30_010);
+    again.checkpoint(file("a"), false, 30_010);
+    expect(again.versions("a").map(v => [v.at, v.source])).toEqual([[30_011, "step a"], [30_010, "end done"], [10, "step a"]]);
+  });
+
+  it("keeps the newest 20 in order when two tabs take turns, including changes of direction and view", () => {
+    const { files, storage } = setup();
+    const other = new FlowFiles(storage);
+    for (let i = 1; i <= 22; i++) (i % 2 ? files : other).checkpoint(file("a", { source: `step n${i}` }), false, i);
+    files.checkpoint(file("a", { source: "step n22", direction: "down" }), false, 23);
+    other.checkpoint(file("a", { source: "step n22", direction: "down", view: "as-is" }), false, 24);
+    expect(files.versions("a").map(v => v.at)).toEqual(Array.from({ length: 20 }, (_, i) => 24 - i));
+    expect(other.versions("a")).toEqual(files.versions("a"));
+  });
+
+  it("recovers two simultaneous writes with the same timestamp without reviving a deleted history", () => {
+    const { storage, files } = setup();
+    const other = new FlowFiles(storage);
+    const key = "resin.flow.history.a";
+    // Both tabs saw an empty history before either write arrived.
+    files.checkpoint(file("a"), false, 10);
+    const sent = storage.getItem(key);
+    storage.removeItem(key);
+    other.checkpoint(file("a", { source: "end done" }), false, 10);
+    other.followHistory(key, sent);
+    other.followHistory(key, sent);
+    expect(files.versions("a").map(v => v.source).sort()).toEqual(["end done", "step a"]);
+    files.remove("a");
+    other.followHistory(key, sent);
+    expect(files.versions("a")).toEqual([]);
+  });
+
+  it("deletes and brings back the snapshots with their file", () => {
+    const { files, storage, values } = setup();
+    const a = file("a");
+    files.save(a);
+    files.checkpoint(a);
+    const before = files.versions("a");
+    const gone = files.remove("a");
+    expect(new FlowFiles(storage).versions("a")).toEqual([]);
+    expect(values.size).toBe(1);
+    files.save(a);
+    files.putBack(a.id, gone);
+    expect(new FlowFiles(storage).versions("a")).toEqual(before);
+  });
+
+  it("makes room for the file by giving up the oldest snapshots first, across files", () => {
+    const { files, storage, values } = setup();
+    const a = file("a"), b = file("b");
+    files.save(a);
+    files.save(b);
+    files.checkpoint(a, false, 1);
+    files.checkpoint(b, false, 2);
+    files.checkpoint({ ...a, source: "step next" }, false, 3);
+    const { setItem } = storage;
+    storage.setItem = (k, v) => {
+      if (k === FlowFiles.key(b) && files.versions("a").length + files.versions("b").length > 1) throw new DOMException("Full", "QuotaExceededError");
+      setItem(k, v);
+    };
+    const changed = { ...b, source: "step paid" };
+    expect(files.save(changed)).toBe(true);
+    expect(files.unsaved(changed)).toBe(false);
+    expect(files.active()).toEqual(changed);
+    expect(files.versions("a").map(v => v.at)).toEqual([3]);
+    expect(files.versions("b")).toEqual([]);
+    expect(values.get(FlowFiles.key(a))).toEqual(JSON.stringify(a));
+  });
+
+  it("drops old versions if a new one does not fit, and keeps the file when no history fits", () => {
+    const { files, storage } = setup();
+    const { setItem } = storage;
+    const a = file("a");
+    files.save(a);
+    files.checkpoint(a);
+    storage.setItem = (k, v) => {
+      if (k.startsWith("resin.flow.history.") && JSON.parse(v).length > 1) throw new DOMException("Full", "QuotaExceededError");
+      setItem(k, v);
+    };
+    files.checkpoint({ ...a, source: "step next" });
+    expect(files.versions("a").map(v => v.source)).toEqual(["step next"]);
+    storage.setItem = (k, v) => {
+      if (files.versions("a").length) throw new DOMException("Full", "QuotaExceededError");
+      setItem(k, v);
+    };
+    expect(files.save(a)).toBe(true);
+    expect(files.versions("a")).toEqual([]);
+  });
+
+  it("ignores broken history and works without storage", () => {
+    const { files, values } = setup();
+    values.set("resin.flow.history.a", "{");
+    expect(files.versions("a")).toEqual([]);
+    values.set("resin.flow.history.a", JSON.stringify([null, {}, { at: 1e100, source: "" }, { source: "step ship", at: 5, view: "else" }]));
+    expect(files.versions("a")).toEqual([{ at: 5, source: "step ship", direction: "right" }]);
+    const off = new FlowFiles(null);
+    off.checkpoint(file("a"));
+    expect(off.versions("a")).toEqual([]);
   });
 });

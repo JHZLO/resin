@@ -17,6 +17,10 @@ export interface FlowFile {
   at: number;
 }
 
+export type Snapshot = Pick<FlowFile, "source" | "direction" | "view" | "at">;
+
+const HISTORY = "resin.flow.history.";
+const LIMIT = 20;
 const FILE = "resin.flow.file.";
 const ACTIVE = "resin.flow.active";
 
@@ -28,12 +32,14 @@ const isFile = (v: unknown): v is FlowFile => {
   return typeof f === "object" && f !== null && typeof f.id === "string" && typeof f.title === "string" && typeof f.source === "string" && typeof f.at === "number";
 };
 
-const same = (a: FlowFile, b: FlowFile) => a.source === b.source && a.title === b.title && a.direction === b.direction && a.view === b.view;
+const matches = (a: Snapshot, b: Snapshot) => a.source === b.source && a.direction === b.direction && a.view === b.view;
+const same = (a: FlowFile, b: FlowFile) => a.title === b.title && matches(a, b);
 
 export class FlowFiles {
   private readonly storage: Storage | null;
   /** The last state of the files that could not be stored */
   private readonly loose = new Map<string, { file: FlowFile; before: FlowFile }>();
+  private readonly last = new Map<string, number>();
   constructor(storage: Storage | null) {
     this.storage = storage;
   }
@@ -57,6 +63,10 @@ export class FlowFiles {
     } catch {
       return null;
     }
+  }
+
+  has(id: string): boolean {
+    return this.storage?.getItem(FILE + id) != null;
   }
 
   /** The file that was open last */
@@ -87,11 +97,105 @@ export class FlowFiles {
     return file;
   }
 
+  /** Newest first. Read afresh before adding to what another tab may have kept. */
+  versions(id: string): Snapshot[] {
+    return this.readVersions(this.storage?.getItem(HISTORY + id) ?? null);
+  }
+
+  private readVersions(value: string | null): Snapshot[] {
+    if (!value) return [];
+    try {
+      const raw = JSON.parse(value);
+      if (!Array.isArray(raw)) return [];
+      return raw.flatMap((v): Snapshot[] => typeof v?.source === "string" && Number.isSafeInteger(v.at) && Number.isFinite(new Date(v.at).getTime())
+        ? [{ source: v.source, direction: v.direction === "down" ? "down" : "right", view: viewOf(v.view), at: v.at }] : [])
+        .sort((a, b) => b.at - a.at).slice(0, LIMIT);
+    } catch {
+      return [];
+    }
+  }
+
+  checkpoint(file: FlowFile, automatic = false, now = Date.now()): void {
+    const { id, source, direction, view } = file;
+    // An ordinary save inside the interval need not read or write any history.
+    if (!this.storage || (automatic && now - (this.last.get(id) ?? -Infinity) < 30_000)) return;
+    const versions = this.versions(id);
+    const latest = versions[0];
+    if (latest) {
+      this.last.set(id, latest.at);
+      if ((automatic && now - latest.at < 30_000) || matches(latest, file)) return;
+    }
+    this.storeVersions(id, [{ source, direction, view, at: Math.max(now, (latest?.at ?? 0) + 1) }, ...versions]);
+  }
+
+  /** Two tabs can read the same list before either writes. The storage event carries the other edit. */
+  followHistory(key: string | null, value: string | null): void {
+    if (!key?.startsWith(HISTORY)) return;
+    const id = key.slice(HISTORY.length);
+    this.last.delete(id);
+    const kept = this.storage?.getItem(key);
+    if (!kept || !value || kept === value) return;
+    const [other] = this.readVersions(value);
+    if (other) this.putBack(id, [other]);
+  }
+
+  putBack(id: string, versions: Snapshot[]): void {
+    if (!versions.length) return;
+    const current = this.versions(id);
+    const missing = versions.filter(v => !current.some(c => c.at === v.at && matches(c, v)));
+    if (missing.length) this.storeVersions(id, [...current, ...missing].sort((a, b) => b.at - a.at));
+  }
+
+  private storeVersions(id: string, versions: Snapshot[]): void {
+    try {
+      this.write(HISTORY + id, versions.slice(0, LIMIT));
+      this.last.set(id, versions[0].at);
+    } catch {
+      // A snapshot that does not fit must never stop a save.
+    }
+  }
+
+  private write(key: string, value: string | Snapshot[]): void {
+    const storage = this.storage!;
+    const attempt = () => {
+      try {
+        storage.setItem(key, typeof value === "string" ? value : JSON.stringify(value));
+        return true;
+      } catch (error) {
+        if (error instanceof Error && (error.name === "QuotaExceededError" || error.message === "QuotaExceededError")) return false;
+        throw error;
+      }
+    };
+    if (attempt()) return;
+
+    // Only a full store pays for reading the histories. Give up the oldest across all files first.
+    const histories = new Map<string, Snapshot[]>();
+    if (typeof value !== "string") histories.set(key, value);
+    for (let i = 0; i < storage.length; i++) {
+      const k = storage.key(i);
+      if (k?.startsWith(HISTORY) && k !== key) histories.set(k, this.versions(k.slice(HISTORY.length)));
+    }
+    const oldest = [...histories].flatMap(([k, list]) => list.length ? list.map(v => ({ k, at: v.at })) : [{ k, at: -Infinity }]).sort((a, b) => a.at - b.at);
+    for (const { k } of oldest) {
+      const list = histories.get(k)!;
+      list.pop();
+      if (k === key) {
+        if (!list.length) break;
+      } else if (list.length) storage.setItem(k, JSON.stringify(list));
+      else {
+        storage.removeItem(k);
+        this.last.delete(k.slice(HISTORY.length));
+      }
+      if (attempt()) return;
+    }
+    throw new Error("QuotaExceededError");
+  }
+
   /** False when this browser does not keep it: storage is full or turned off */
   save(file: FlowFile, before = file): boolean {
     try {
-      this.storage!.setItem(FILE + file.id, JSON.stringify(file));
-      this.storage!.setItem(ACTIVE, file.id);
+      this.write(FILE + file.id, JSON.stringify(file));
+      this.write(ACTIVE, file.id);
       this.loose.delete(file.id);
       return true;
     } catch {
@@ -108,9 +212,13 @@ export class FlowFiles {
     }
   }
 
-  remove(id: string): void {
+  remove(id: string): Snapshot[] {
+    const versions = this.versions(id);
     this.loose.delete(id);
+    this.last.delete(id);
     this.storage?.removeItem(FILE + id);
+    this.storage?.removeItem(HISTORY + id);
+    return versions;
   }
 
   /** The storage key another tab writes when it changes this file */

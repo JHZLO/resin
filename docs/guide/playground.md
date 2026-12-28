@@ -216,7 +216,11 @@ A drag on the board, a change of direction and a word in the text are steps in o
 
 ### Keeping and sharing
 
-Flowcharts are kept in this browser, apart from the schemas. Press the flowchart's name, or [Flowchart](#erd-and-flowchart) next to it, to see all of them as cards, each with a small drawing, the one that changed last first. Press a card to open it, and use its buttons to rename, duplicate or delete it. Right after you delete one, Undo brings it back, and so does Ctrl or Cmd + Z while the cards are open. A new one starts there too, empty or from an example.
+Flowcharts are kept in this browser, apart from the schemas. Press the flowchart's name, or [Flowchart](#erd-and-flowchart) next to it, to see all of them as cards, each with a small drawing, the one that changed last first. Press a card to open it, and use its buttons to rename, duplicate or delete it. Right after you delete one, Undo brings it back with its history, and so does Ctrl or Cmd + Z while the cards are open. A new one starts there too, empty or from an example. A copy starts with a history of its own.
+
+Choose **Earlier versions** under the cards to see the open flowchart as it was, with a drawing and a time on each card, newest first. Press a card to restore its text, direction and view. Undo takes you back in one step. **Back to files** shows all the flowcharts again.
+
+The browser keeps up to 20 snapshots per flowchart, at most one automatic snapshot per 30 seconds of editing. It also keeps a snapshot before you replace the source by pasting, lay the flow out again, finish a plan, switch files or restore an earlier version. If space runs short, the oldest snapshots go first. Opening a file starts a fresh Undo history.
 
 Choose **Open a file** under the cards, or drop a `.flow` file on the cards or the board. You can also open a flowchart saved as plain text. Each file opens as a new flowchart in this browser. If you open several at once, the board shows the last one. A `.flow` file with errors opens so you can fix them.
 
