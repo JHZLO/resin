@@ -9,7 +9,7 @@ import { Documents, type LocalDocument } from "./documents.ts";
 import { AnalysisClient } from "./analysis-client.ts";
 import { edge, editorEdge } from "./edge.ts";
 import { RenderClient } from "./render-client.ts";
-import { fileName, readFile, saveFile, svgToPng } from "./files.ts";
+import { fileName, pickFiles, readFile, saveFile, svgToPng } from "./files.ts";
 import { Gallery, type Item } from "./gallery.ts";
 import { Kinds } from "./kinds.ts";
 import { asked, flowcharts } from "./others.ts";
@@ -1691,8 +1691,7 @@ byId("open-history").addEventListener("click", () => {
 });
 
 /** An .erd or .sql file becomes a document. After SQL, the import shows what was converted */
-async function openFile(file: File | undefined): Promise<void> {
-  if (!file) return;
+async function openFile(file: File): Promise<void> {
   let source;
   try {
     source = await readFile(file);
@@ -1708,23 +1707,7 @@ async function openFile(file: File | undefined): Promise<void> {
   documents.imported({ sql: source, source: sql.source, notes: sql.notes });
   workspace.show("Import");
 }
-const filePick = byId<HTMLInputElement>("file-pick");
-byId("open-file").addEventListener("click", () => filePick.click());
-filePick.addEventListener("change", () => {
-  void openFile(filePick.files?.[0]);
-  filePick.value = "";
-});
-const filesMenu = byId("files-menu");
-filesMenu.addEventListener("dragover", (e) => {
-  e.preventDefault();
-  filesMenu.classList.add("is-over");
-});
-filesMenu.addEventListener("dragleave", () => filesMenu.classList.remove("is-over"));
-filesMenu.addEventListener("drop", (e) => {
-  e.preventDefault();
-  filesMenu.classList.remove("is-over");
-  void openFile(e.dataTransfer?.files[0]);
-});
+pickFiles(([file]) => openFile(file));
 
 async function adopt(shared: Partial<typeof state> | null): Promise<void> {
   if (typeof shared?.code !== "string") return;

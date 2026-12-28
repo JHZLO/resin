@@ -22,7 +22,9 @@
 .card-name { margin: 7px 2px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 20px; }
 [aria-current] ~ .card-name { font-weight: 600; }
 input.card-name { position: relative; z-index: 1; width: calc(100% + 8px); height: 22px; margin: 6px -4px -1px; padding: 0 5px; border: 1px solid var(--accent); border-radius: 6px; background: var(--panel); color: inherit; font-family: inherit; }
-.files input.card-name { outline: none; }
+input.card-name:focus { outline: none; }
+.corner-file input.card-name { width: 190px; min-width: 0; height: 26px; margin: 0 2px; font-weight: 500; }
+.corner-file input + .doc-pick { display: none; }
 .card-sub { margin: 0 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; line-height: 17px; color: var(--g-t2); font-variant-numeric: tabular-nums; }
 .card-acts { position: absolute; top: 6px; right: 6px; z-index: 1; display: flex; padding: 1px; border: 1px solid var(--g-hair2); border-radius: 9px; background: var(--panel); opacity: 0; transition: opacity .12s; }
 .files .card-acts button { display: grid; grid-template-columns: auto; place-items: center; width: 26px; height: 26px; padding: 0; border-radius: 7px; color: var(--g-t2); }
@@ -33,6 +35,11 @@ input.card-name { position: relative; z-index: 1; width: calc(100% + 8px); heigh
 .files .examples :is(button, a) { display: flex; align-items: center; gap: 9px; width: auto; padding: 4px 11px 4px 4px; border-radius: 9px; box-shadow: 0 0 0 1px var(--g-hair2); }
 .examples .pic { width: 42px; height: 28px; border-radius: 6px; }
 .examples small { font-size: 12px; color: var(--g-t2); }
+.files .files-more { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 0 auto; }
+.files .files-more button { gap: 7px; padding: 6px 9px; box-shadow: none; color: var(--g-t2); }
+.files-more svg { flex: none; width: 15px; height: 15px; }
+.files.is-over #open-file { color: var(--g-text); box-shadow: 0 0 0 2px var(--accent); }
+@media (max-width: 700px) { .files .files-more:has(#open-history) { margin-left: -9px; } }
 @media (hover: hover) and (pointer: fine) {
   .files .card-open:hover, .files .card-acts button:hover { background: none; }
   .card-open:not([aria-current]):hover > .pic { box-shadow: 0 0 0 1px var(--g-t3); }

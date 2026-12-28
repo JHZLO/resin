@@ -5,6 +5,31 @@ export function saveFile(contents: BlobPart, name: string, type = "text/plain"):
   const a = document.createElement("a"); a.href = url; a.download = name; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+/** Pick files or drop them on the gallery. Copy the list before the picker resets or the drop ends. */
+export function pickFiles(open: (files: File[]) => void, ...also: HTMLElement[]): void {
+  const pick = document.getElementById("file-pick") as HTMLInputElement;
+  document.getElementById("open-file")!.addEventListener("click", () => pick.click());
+  pick.addEventListener("change", () => {
+    if (pick.files?.length) open([...pick.files]);
+    pick.value = "";
+  });
+  for (const target of [document.getElementById("files-menu")!, ...also]) {
+    target.addEventListener("dragover", (e) => {
+      if (!e.dataTransfer?.types.includes("Files")) return;
+      e.preventDefault();
+      target.classList.add("is-over");
+    });
+    target.addEventListener("dragleave", (e) => {
+      if (!target.contains(e.relatedTarget as Node | null)) target.classList.remove("is-over");
+    });
+    target.addEventListener("drop", (e) => {
+      target.classList.remove("is-over");
+      if (!e.dataTransfer?.files.length) return;
+      e.preventDefault();
+      open([...e.dataTransfer.files]);
+    });
+  }
+}
 /** The text of a file a person picked. What it throws is said to them */
 export async function readFile(file: File): Promise<string> {
   if (file.size > 10 * 1024 * 1024) throw new Error("Choose a file smaller than 10 MB.");

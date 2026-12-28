@@ -12,6 +12,8 @@ The switch in the header says which kind of diagram you are on. Press the other 
 
 Press the kind you are on, and the switch opens into its files. From there the other kind shows its files too, without leaving the diagram you have open. Press one to open it on its own page, or start a new one there, empty or from an example. A file is renamed, duplicated and deleted on the page of its own kind. Esc, or a press outside, closes the files.
 
+Click the file name in the header to open the cards. Double-click it to rename the open file, or focus the name and press F2. The name is saved as you type. Press Enter or click away to finish, or Esc to bring the old name back. On a touch screen, use Rename on the card.
+
 ## Large diagrams
 
 Comment-only edits keep the current drawing while updating diagnostic positions. Changing between light and dark draws the diagram again in that look's ink. Recent layouts and diagram views are cached with memory limits, so returning from Names or a related view can reuse the previous drawing.
@@ -201,16 +203,23 @@ Undo and redo cover both sides: a drag on the board, a change of direction and a
 
 Flowcharts are kept in this browser, apart from the schemas. Press the flowchart's name, or [Flowchart](#erd-and-flowchart) next to it, to see all of them as cards, each with a small drawing, the one that changed last first. Press a card to open it, and use its buttons to rename, duplicate or delete it. Right after you delete one, Undo brings it back, and so does Ctrl or Cmd + Z. A new one starts there too, empty or from an example. Browser storage is not a backup: export the source of what you need to keep.
 
+Choose **Open a file** under the cards, or drop a `.flow` file on the cards or the board. You can also open a flowchart saved as plain text. Each file opens as a new flowchart in this browser. If you open several at once, the board shows the last one. A `.flow` file with errors opens so you can fix them.
+
 Share copies a link that carries the whole flowchart, and anyone with the link can read it. Export saves a PNG, an SVG (plain, light or dark) or the source as a `.flow` file, and copies the SVG. [Plain SVG](svg.md#looks) has a transparent background and its ink follows the reader's system theme.
 
 ### Keys on the board
+
+Press `?` on the board or click **Keyboard shortcuts** next to Fit to see the keys. Press `?` again, press Esc or click outside to close the list. Phones hide the list.
 
 | Keys | Action |
 |---|---|
 | 1 to 5 | Take a start, step, choice, store or end; the next click places it |
 | 6 | Take a service; drag to draw its area, or click for one of the usual size |
+| V | Return to Select |
+| Shift + click | Add a shape to the selection or take it out |
+| Shift + drag | Select shapes in an area |
 | Tab | Add the next step after the selected shape |
-| Enter | Write the text of what is selected; while you write, finish it |
+| Enter | Place a shape or service, start writing on the selection, or finish writing |
 | Shift + Enter | While you write in a shape: start a new line |
 | Arrow keys | Move the selected shapes or service; with Shift, farther; with Alt, go to the next shape instead |
 | Delete or Backspace | Delete what is selected, a service with its shapes |

@@ -12,6 +12,7 @@ interface Shelf {
   readonly panel: HTMLElement;
   show(): void;
   focus(): void;
+  renameCurrent(button: HTMLElement): void;
   /** To the next one on a side */
   step(way: readonly [number, number]): void;
 }
@@ -83,7 +84,26 @@ export class Kinds {
     for (const { panel } of shelves) grown.observe(panel);
 
     this.nav.addEventListener("click", (e) => this.press(e));
-    this.name.addEventListener("click", (e) => this.show(byKey(e), this.name));
+    const rename = () => {
+      this.close({ now: true });
+      shelves[this.here].renameCurrent(this.name);
+    };
+    this.name.addEventListener("keydown", (e) => {
+      if (e.key !== "F2") return;
+      e.preventDefault();
+      rename();
+    });
+    this.name.addEventListener("click", (e) => {
+      this.show(byKey(e), this.name);
+      // The gallery grows over the name, so the second click can land on another element.
+      if (e.detail !== 1 || (e as PointerEvent).pointerType === "touch") return;
+      document.addEventListener("click", (next) => {
+        if (next.detail !== 2) return;
+        next.preventDefault();
+        next.stopPropagation();
+        rename();
+      }, { once: true, capture: true });
+    });
     this.hub.addEventListener("click", (e) => {
       if (plain(e) && (e.target as Element).closest(".files a")) this.leave();
     });

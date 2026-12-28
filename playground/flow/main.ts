@@ -18,7 +18,7 @@ import { hasMarks, isIn } from "../../src/flow/versions.ts";
 import type { SvgLook } from "../../src/svg.ts";
 import { editorEdge } from "../edge.ts";
 import { createEditor } from "../editor.ts";
-import { fileName, saveFile, svgToPng } from "../files.ts";
+import { fileName, pickFiles, readFile, saveFile, svgToPng } from "../files.ts";
 import { Gallery } from "../gallery.ts";
 import { Kinds } from "../kinds.ts";
 import { asked, documents } from "../others.ts";
@@ -1033,7 +1033,19 @@ document.addEventListener("keydown", (e) => {
     if (!folded()) editor.view.focus();
     return;
   }
-  if (e.isComposing || target.closest("input, textarea, select, .cm-editor") || bar.key(e)) return;
+  if (e.isComposing || target.closest("input, textarea, select, .cm-editor")) return;
+  const help = e.key === "?" && !phone.matches && !e.metaKey && !e.ctrlKey && !e.altKey && !target.closest(".menu:not(#shortcuts)");
+  if (help || (e.key === "Escape" && !shortcuts.hidden)) {
+    e.preventDefault();
+    if (!e.repeat) {
+      shortcuts.classList.add("is-instant");
+      const show = shortcuts.hidden === true;
+      setShortcuts(show);
+      (show ? shortcuts : viewport).focus({ preventScroll: true });
+    }
+    return;
+  }
+  if (target === shortcuts || bar.key(e)) return;
   // The colors stay open after a choice, and Undo takes it back from there
   const undoes = command && /^[yz]$/i.test(e.key) && target.closest(".is-colors");
   if (target.closest(".menu") && !undoes) return;
@@ -1211,10 +1223,11 @@ function menu(button: HTMLElement, panel: HTMLElement): (open: boolean) => void 
   const set = (open: boolean, focus = false) => {
     panel.hidden = !open;
     button.setAttribute("aria-expanded", String(open));
-    if (focus) (open ? panel.querySelector<HTMLElement>("button") : button)?.focus();
+    if (focus) (open ? panel.querySelector<HTMLElement>("button") ?? panel : button).focus();
   };
   button.addEventListener("click", (e) => set(panel.hidden === true, e.detail === 0));
   panel.addEventListener("keydown", (e) => {
+    if (e.target === panel) return;
     if (e.key === "Escape") set(false, true);
     else if (!walk([...panel.querySelectorAll<HTMLElement>("button")], e)) return;
     e.preventDefault();
@@ -1225,6 +1238,13 @@ function menu(button: HTMLElement, panel: HTMLElement): (open: boolean) => void 
   }, true);
   return set;
 }
+
+const shortcuts = byId("shortcuts");
+const keys = byId("keys");
+for (const mod of shortcuts.querySelectorAll("kbd span")) mod.textContent = MAC ? "Cmd" : "Ctrl";
+keys.addEventListener("click", () => shortcuts.classList.remove("is-instant"));
+const setShortcuts = menu(keys, shortcuts);
+phone.addEventListener("change", () => setShortcuts(false));
 
 /** Open a file: the board starts over with it */
 function open(next: FlowFile, choose = false): void {
@@ -1304,6 +1324,43 @@ const gallery = new Gallery<Drawn, FlowFile>(byId("files-menu"), [{ source: chec
   },
 });
 const kinds = new Kinds([documents(), gallery]);
+pickFiles(async (picked) => {
+  let next: FlowFile | undefined;
+  for (const item of picked) {
+    const flow = /\.flow$/i.test(item.name);
+    const plain = item.type === "text/plain" || (!item.type && /\.txt$/i.test(item.name));
+    const hint = "Choose a .flow file or a flowchart in plain text.";
+    if ((!flow && !plain) || /\.erd$/i.test(item.name) || item.type.startsWith("image/")) {
+      toast(hint);
+      continue;
+    }
+    let text;
+    try {
+      text = await readFile(item);
+    } catch (e) {
+      toast((e as Error).message);
+      continue;
+    }
+    // A .flow with errors belongs in the editor too.
+    if (text.includes("\0") || (!flow && !compileFlow(text).model)) {
+      toast(hint);
+      continue;
+    }
+    if (next) keep(next);
+    else {
+      kinds.close();
+      viewport.focus({ preventScroll: true });
+      if (!files.list().some((f) => f.id === file.id)) save();
+      saveNow();
+    }
+    next = newFile(item.name.replace(/\.(flow|txt)$/i, "").trim() || "Untitled", text);
+  }
+  if (next) {
+    clearTimeout(typing);
+    open(next, true);
+    save();
+  }
+}, viewport);
 byId("new-file").addEventListener("click", () => {
   kinds.close();
   open(newFile("Untitled", ""), true);

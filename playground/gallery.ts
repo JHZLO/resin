@@ -211,7 +211,7 @@ export class Gallery<D, T extends Item & D> {
     open.addEventListener("click", () => files.open(file));
     acts.addEventListener("click", (e) => {
       const what = (e.target as Element).closest<HTMLElement>("[data-do]")?.dataset.do;
-      if (what === "rename") return this.rename(files, file, name, open);
+      if (what === "rename") return this.rename(files, file, open, name);
       // Another card has come under the pointer: the second click of two was not meant for it
       if (e.detail > 1) return;
       if (what === "copy") this.show(files.copy(file));
@@ -237,8 +237,15 @@ export class Gallery<D, T extends Item & D> {
     return parts;
   }
 
+  renameCurrent(button: HTMLElement): void {
+    const { files } = this;
+    if ("load" in files) return;
+    const file = files.list().find((f) => f.id === files.current());
+    if (file) this.rename(files, file, button);
+  }
+
   /** The name turns into a field in its place. It is kept as it is typed: the gallery may close at any time */
-  private rename(files: OwnFiles<D, T>, file: T, name: HTMLElement, open: HTMLElement): void {
+  private rename(files: OwnFiles<D, T>, file: T, open: HTMLElement, name?: HTMLElement): void {
     const before = file.title;
     const input = document.createElement("input");
     input.className = "card-name";
@@ -252,20 +259,23 @@ export class Gallery<D, T extends Item & D> {
     const end = () => {
       if (!writing) return;
       writing = false;
-      name.textContent = open.title = file.title;
-      input.replaceWith(name);
+      if (name) {
+        name.textContent = open.title = file.title;
+        input.replaceWith(name);
+      } else input.remove();
     };
     input.addEventListener("input", () => title(input.value.trim() || before));
     input.addEventListener("blur", end);
     input.addEventListener("keydown", (e) => {
       e.stopPropagation();
-      if (e.isComposing || (e.key !== "Enter" && e.key !== "Escape")) return;
+      if (e.isComposing || e.keyCode === 229 || (e.key !== "Enter" && e.key !== "Escape")) return;
       e.preventDefault();
       if (e.key === "Escape" && file.title !== before) title(before);
       end();
       open.focus();
     });
-    name.replaceWith(input);
+    if (name) name.replaceWith(input);
+    else open.before(input);
     input.focus();
     input.select();
   }
