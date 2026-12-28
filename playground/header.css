@@ -65,10 +65,12 @@
   :is(.corner, .corner-right), .hub.is-open ~ .corner { translate: none; transition-property: opacity; }
 }
 
-@media (max-width: 1000px) { .corner :is(.doc-pick small, .link-docs, .link-source) { display: none; } }
+@media (max-width: 1000px) { .corner :is(.doc-pick:not(.is-unsaved) small, .link-docs, .link-source) { display: none; } }
 @media (max-width: 700px) {
   .bar { gap: 6px; padding: calc(env(safe-area-inset-top, 0px) + 12px) 10px 0; }
   .corner-group { gap: 6px; }
+  .corner .doc-pick.is-unsaved { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0 3px; line-height: 14px; text-align: left; }
+  .doc-pick.is-unsaved small { color: var(--g-t2); font-size: 11px; }
   .corner-home, .corner .chev, .kinds .long, #download > span { display: none; }
   /* The kind that is open keeps its name. In the open box there is room for both */
   .hub:not(.is-open) .away { display: none; }

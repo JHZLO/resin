@@ -30,7 +30,7 @@ After a paste the same line says how many tables were converted. Review import o
 
 Press the document's name, or [ERD](#erd-and-flowchart) next to it, to see every document of this browser as a card with a small drawing, the one that changed last first. Press a card to open it, and use its buttons to rename, duplicate or delete it. Right after you delete one, Undo brings it back with its history, and so does Ctrl or Cmd + Z while the cards are open.
 
-A new document starts there too: empty, from an example, or from an `.erd` or `.sql` file, which you pick with Open a file or drop on the cards. An `.sql` file opens together with [its import](#importing-and-updating-ddl). An example or a shared link never replaces a document. It becomes a document of its own.
+A new document starts there too: empty, from an example, or from an `.erd` or `.sql` file, which you pick with Open a file or drop on the cards. An `.sql` file opens together with [its import](#importing-and-updating-ddl). An example starts a document of its own. A shared link reopens a matching schema when it can. If you have changed the source, it keeps your edits and opens the linked source separately.
 
 Edits are saved asynchronously in this browser. The status shows Saving while a write is pending and Saved locally after it commits. Wait for Saved locally before closing or reloading. IndexedDB stores changed documents and recovery records separately; older local documents migrate automatically and the original localStorage data is retained. Browsers that block IndexedDB on first use fall back to localStorage. After migration, blocked storage shows an error so an older backup cannot silently replace newer work. Earlier versions, under the cards, is the recovery history of the open document. It keeps up to 20 source snapshots, at most one automatic snapshot per 30 seconds of editing, plus checkpoints before imports, relation edits and document switches. Restoring a snapshot also keeps the version it replaces. Opening a document starts a fresh Undo history.
 
@@ -197,7 +197,7 @@ Press the plan button, next to the direction, to plan a change to the flow. From
 - **Look at it** with the buttons over the board: As is, To be, Both next to each other, or Changes, over each other with what differs marked. An edit in To be or Changes is part of the plan. An edit in As is changes an unmarked line in both versions. If an arrow has separate `-` and `+` lines, As is edits the `-` line even when both say the same thing.
 - **Edit them side by side**: in Both, each drawing is edited as the version it shows, so a shape you add under To be is marked `+`, and one you add under As is comes into both. A shape has one position for the two versions: move it in one drawing, and it moves in the other. A connection joins shapes of one version, and a selection is of one version too.
 - **Take a change back**: select what changed and press the arrow in its bar.
-- **Finish**: the menu at the end of the buttons copies the changes as Markdown, makes what is to be the flow, or drops the changes. Undo brings the plan back.
+- **Finish**: the menu at the end of the buttons copies the changes as Markdown, makes what is to be the flow, or drops the changes. Undo brings back the marks and the view you chose. Undo the first change too and you can still edit the plan.
 
 Share and Export keep the view you look at. The files menu has an example to start from.
 
@@ -205,15 +205,21 @@ Share and Export keep the view you look at. The files menu has an example to sta
 
 A new flowchart is laid out for you. The first time you drag a shape or a service, the page writes a [`layout` block](flowcharts.md#layout) with the position of every shape, so the others stay where they are. Lay out again removes the block and the sizes of services. The button next to it does the same in the other direction, left to right or top to bottom. Comments stay in the document when a layout or a service goes away. Both layout buttons are disabled while the text has errors.
 
-Undo and redo cover both sides: a drag on the board, a change of direction and a word in the text are steps in one history.
+A drag on the board, a change of direction and a word in the text are steps in one Undo history. The Undo button in a message about an edit goes away when you edit again, undo, redo or open another file.
 
 ### Keeping and sharing
 
-Flowcharts are kept in this browser, apart from the schemas. Press the flowchart's name, or [Flowchart](#erd-and-flowchart) next to it, to see all of them as cards, each with a small drawing, the one that changed last first. Press a card to open it, and use its buttons to rename, duplicate or delete it. Right after you delete one, Undo brings it back, and so does Ctrl or Cmd + Z. A new one starts there too, empty or from an example. Browser storage is not a backup: export the source of what you need to keep.
+Flowcharts are kept in this browser, apart from the schemas. Press the flowchart's name, or [Flowchart](#erd-and-flowchart) next to it, to see all of them as cards, each with a small drawing, the one that changed last first. Press a card to open it, and use its buttons to rename, duplicate or delete it. Right after you delete one, Undo brings it back, and so does Ctrl or Cmd + Z while the cards are open. A new one starts there too, empty or from an example.
 
 Choose **Open a file** under the cards, or drop a `.flow` file on the cards or the board. You can also open a flowchart saved as plain text. Each file opens as a new flowchart in this browser. If you open several at once, the board shows the last one. A `.flow` file with errors opens so you can fix them.
 
-Share copies a link that carries the whole flowchart, and anyone with the link can read it. Export saves a PNG, an SVG (plain, light or dark) or the source as a `.flow` file, and copies the SVG. [Plain SVG](svg.md#looks) has a transparent background and its ink follows the reader's system theme.
+Leaving the page or opening another file finishes what you are writing on a shape. If you see **Not saved** under or beside the file name, download the source before leaving. The browser keeps those edits only while the page is open. Keep a `.flow` backup of work you need.
+
+Open the same file in two tabs and each follows what the other saves. If you edit both before they catch up, the first save keeps the original name. The other tab continues in a copy.
+
+Share copies a link that carries the whole flowchart. Anyone with the link can read it. Opening it again reuses a file with the same source, direction and view, even if you renamed it. If none matches, the link starts a new file and leaves your edits in place.
+
+Export saves a PNG, an SVG (plain, light or dark) or the source as a `.flow` file, and copies the SVG. [Plain SVG](svg.md#looks) has a transparent background and its ink follows the reader's system theme. Fix errors in the text before exporting a drawing. You can always download or copy the source.
 
 ### Keys on the board
 

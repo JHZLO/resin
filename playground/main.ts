@@ -1712,10 +1712,12 @@ pickFiles(([file]) => openFile(file));
 async function adopt(shared: Partial<typeof state> | null): Promise<void> {
   if (typeof shared?.code !== "string") return;
   // A link without one service's view shows the whole schema, whatever was open before
-  const next = { ...state, service: null, hide: [], ...shared };
-  const active = documents.active;
-  if (active.state.code !== next.code || state.reading !== next.reading) {
-    documents.create("Shared schema", next);
+  const next = { ...state, service: null, hide: [], reading: false, ...shared };
+  const same = (d: LocalDocument) => d.state.code === next.code && !!d.state.reading === !!next.reading;
+  if (!same(documents.active)) {
+    const had = documents.list().find(d => same(d) && (d.state.base ?? null) === (next.base ?? null));
+    if (had) documents.open(had.id);
+    else documents.create("Shared schema", next);
   }
   Object.assign(state, next); editor.resetText(state.code); fitNext = true;
   syncControls(); syncReading(); save(); await render();

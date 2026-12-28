@@ -111,6 +111,12 @@ export class Writer {
     if (early?.how) this.end(early.how);
   }
 
+  /** The file is going away. Even a field waiting for layout has to finish now. */
+  commit(): void {
+    this.early = null;
+    this.end("blur");
+  }
+
   private end(how: Ending): void {
     if (this.early) {
       if (how === "blur") return;

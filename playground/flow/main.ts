@@ -54,28 +54,52 @@ let file: FlowFile = files.active() ?? files.list()[0] ?? newFile("Checkout", ch
 /** A flowchart nobody has chosen a direction for yet: it takes the one that shows it larger */
 let undecided = !files.list().length;
 
+let saved = { ...file };
 let saveTimer = 0;
 /** Kept a moment after the last change, and at once when the page goes away */
 function save(): void {
   clearTimeout(saveTimer);
   file.at = Date.now();
   saveTimer = window.setTimeout(saveNow, 250);
+  showSaveStatus();
 }
 function saveNow(): void {
   if (!saveTimer) return;
   clearTimeout(saveTimer);
   saveTimer = 0;
-  const kept = files.save(file);
-  byId("save-status").textContent = kept ? "Saved locally" : "Not saved";
-  byId("workspace-open").classList.toggle("is-unsaved", !kept);
+  const next = files.update(file, saved);
+  if (next !== file) {
+    file = next;
+    syncTitle();
+    toast("Another tab changed this file. Your edits are in a copy.");
+  }
+  if (!files.unsaved(file)) saved = { ...file };
+  showSaveStatus();
 }
-window.addEventListener("pagehide", saveNow);
+function showSaveStatus(fresh = false): void {
+  const failed = files.unsaved(file);
+  const status = byId("save-status");
+  status.parentElement!.hidden = fresh;
+  status.textContent = fresh ? "" : failed ? "Not saved" : saveTimer ? "Saving…" : "Saved locally";
+  byId("workspace-open").classList.toggle("is-unsaved", failed);
+}
+function flush(): void {
+  writer.commit();
+  saveNow();
+}
+window.addEventListener("pagehide", flush);
 
 // ---- telling ----
 
 let toastTimer = 0;
+const undoEdit = { label: "Undo", run: () => step(true, true) };
+let offersEditUndo = false;
+function dismissEditUndo(): void {
+  if (offersEditUndo) byId("toast").hidden = true;
+}
 function toast(message: string, action?: { label: string; run: () => void }): void {
   const el = byId("toast");
+  offersEditUndo = action === undoEdit;
   el.textContent = message;
   if (action) {
     const b = document.createElement("button");
@@ -130,6 +154,7 @@ let at = new Map<string, FlowPoint>();
 let laid: { model: FlowModel; direction: Direction } | null = null;
 let turn = 0;
 let running: Promise<unknown> | null = null;
+let drawingReady: Promise<void> | undefined;
 
 /** The automatic layout, one at a time: while one is under way only the newest request waits */
 async function layout(model: FlowModel): Promise<Map<string, FlowPoint> | null> {
@@ -156,6 +181,9 @@ async function layout(model: FlowModel): Promise<Map<string, FlowPoint> | null> 
       syncHistory();
     }
     return next.at;
+  } catch (error) {
+    if (mine !== turn) return null;
+    throw error;
   } finally {
     running = null;
   }
@@ -189,7 +217,9 @@ function draw(options: Draw = {}): void {
     turn++;
     return show(placeFlow(model, file.direction));
   }
-  layout(model).then((positions) => positions && show(positions), () => {
+  drawingReady = layout(model).then((positions) => {
+    if (positions) show(positions);
+  }, () => {
     writer.rest();
     toast("Could not lay the flowchart out. Change it to try again.");
   });
@@ -221,6 +251,7 @@ let typing = 0;
 /** `typed`: someone is writing. A line is wrong until it is finished, so an error is told only after a
  *  pause; editing on the board is off at once, and on again at once */
 function read(text: string, typed = false): void {
+  typing = 0;
   compiled = compileFlow(text);
   compiledText = text;
   if (compiled.model || first) marked = hasMarks(compiled.doc);
@@ -254,6 +285,7 @@ function look(): void {
 }
 
 function onText(text: string): void {
+  dismissEditUndo();
   const how = edit;
   edit = null;
   file.source = text;
@@ -264,37 +296,40 @@ function onText(text: string): void {
     return draw(how);
   }
   // While someone types the board waits for a short pause: half a word is not a shape
-  for (const id of ["tidy", "direction"]) byId<HTMLButtonElement>(id).disabled = true;
-  typing = window.setTimeout(() => {
-    read(text, true);
-    draw({ fit: "typed" });
-  }, 120);
+  typing = window.setTimeout(readTyped, 120);
+}
+function readTyped(): void {
+  clearTimeout(typing);
+  read(file.source, true);
+  draw({ fit: "typed" });
 }
 
 /** Change the text from the board. `join`: one step to undo, together with the change before it.
  *  `turn`: the direction it is read in from now on */
-function apply(next: string, how: Draw & { join?: boolean; quiet?: boolean; turn?: Direction } = {}): void {
-  const { join, quiet, turn = file.direction, ...options } = how;
+function apply(next: string, how: Draw & { join?: boolean; quiet?: boolean; turn?: Direction; endPlan?: boolean } = {}): void {
+  const { join, quiet, turn = file.direction, endPlan, ...options } = how;
   const before = editor.getText();
   const changes = changesBetween(before, next);
-  const effects = turn === file.direction ? [] : [turning.of({ from: file.direction, to: turn })];
+  const effects = turn === file.direction ? [] : [turning.of({ from: { direction: file.direction }, to: { direction: turn } })];
+  if (endPlan) effects.push(turning.of({ from: { view: view()! }, to: { view: undefined } }));
   if (!changes.length && !effects.length) return draw(options);
   edit = options;
-  const { view } = editor;
-  view.dispatch(join ? { changes, userEvent: "input.type.compose" } : { changes, effects, userEvent: "input.board", annotations: isolateHistory.of("before") });
+  editor.view.dispatch(join ? { changes, userEvent: "input.type.compose" } : { changes, effects, userEvent: "input.board", annotations: isolateHistory.of("before") });
   if (quiet) return;
   point({ flash: linesOf(editor.getText(), before) });
 }
 
-/** The direction is not part of the text, but undo takes it back together with the text */
-const turning = StateEffect.define<{ from: Direction; to: Direction }>();
+/** Undo takes back the direction or the plan view with the edit that changed it. */
+type Setting = { direction: Direction } | { view: FlowView | undefined };
+const turning = StateEffect.define<{ from: Setting; to: Setting }>();
 const directions = [
   invertedEffects.of((tr) => tr.effects.flatMap((e) => (e.is(turning) ? [turning.of({ from: e.value.to, to: e.value.from })] : []))),
   EditorView.updateListener.of((u) => {
     for (const e of u.transactions.flatMap((tr) => tr.effects)) {
       if (!e.is(turning)) continue;
-      file.direction = e.value.to;
-      undecided = false;
+      dismissEditUndo();
+      Object.assign(file, e.value.to);
+      if ("direction" in e.value.to) undecided = false;
       edit = { ...edit, fit: "always" };
     }
     // With a change of the text the drawing comes from there
@@ -461,6 +496,7 @@ function follow(from: string, kind: NodeKind, service: string | null, where: ((n
   const added = addShape(source(), kind, { service: service && ownName(service), tracked: tracked(half) });
   const text = where ? placed(added.source, [[added.name, where(added.name)]]) : added.source;
   const joined = connect(text, { from: ownName(from), to: added.name, label: answer(from) }, tracked(half));
+  writing = { shape: added.name + half, fresh: true };
   writer.ready();
   apply(joined, { animate, half, then: () => writeNew(added.name + half) });
   say(`${KIND_NAMES[kind]} added after ${labelOf(from)}`);
@@ -481,7 +517,10 @@ let writing: (Part & { fresh?: boolean }) | null = null;
 
 const writer = new Writer(
   byId("content"),
-  (text) => preview(text),
+  (text) => {
+    dismissEditUndo();
+    preview(text);
+  },
   (text, how) => finish(text, how),
 );
 
@@ -558,17 +597,11 @@ function finish(text: string, how: Ending): void {
   writing = null;
   board.hideText(null);
   if (!part) return;
-  if (how === "tab" && "shape" in part) writer.ready();
-  else if (how !== "blur") byId("viewport").focus({ preventScroll: true });
+  if (how !== "blur" && !(how === "tab" && "shape" in part)) byId("viewport").focus({ preventScroll: true });
   const animate = how === "blur";
   if ("shape" in part) {
     const { shape, fresh } = part;
     const [name, half] = [ownName(shape), halfOf(shape)];
-    const then = () => {
-      const own = (renamed ?? name) + half;
-      if (how === "tab") next(own, FORWARD[file.direction], false);
-      else if (how !== "blur") board.reveal(own);
-    };
     let out = source();
     let renamed: string | undefined;
     if (text !== (nodeOf(shape)?.label?.text ?? "")) {
@@ -581,7 +614,11 @@ function finish(text: string, how: Ending): void {
         renamed = given;
       }
     }
+    const own = (renamed ?? name) + half;
+    const then = how === "enter" || how === "escape" ? () => board.reveal(own) : undefined;
     apply(out, { join: fresh, animate, half, then, ...(renamed ? { renamed: { from: name, to: renamed } } : {}) });
+    // Give the next field its shape before a layout can delay it.
+    if (how === "tab") next(own, FORWARD[file.direction], false);
   } else if ("line" in part) {
     const half = halfOf(part.line);
     apply(setConnectionLabel(source(), indexOf(part.line), text, tracked(half)), { animate, half });
@@ -622,7 +659,10 @@ const bar = new Bar(byId("ctx"), board, {
     const name = choice === "" ? freeServiceName(compiled.doc) : choice;
     const half = hand();
     // A new service gets its name right away, as a new shape gets its text
-    if (choice === "") writer.ready();
+    if (choice === "") {
+      writing = { service: name! + half, fresh: true };
+      writer.ready();
+    }
     apply(moveToService(source(), names, name, tracked()), { then: choice === "" ? () => writeNewService(name! + half) : undefined });
   },
   fit() {
@@ -666,7 +706,7 @@ function removeSelected(animate: boolean): void {
     if (!own.length && shapesIn(service).length) return;
     board.select({ shapes: new Set(), line: null });
     apply(removeService(source(), ownName(service), "go", tracked(half)), { animate, half });
-    return toast(own.length ? `Deleted ${ownName(service)} with ${many(own.length, "shape")}` : `Deleted ${ownName(service)}`, { label: "Undo", run: () => step(true, true) });
+    return toast(own.length ? `Deleted ${ownName(service)} with ${many(own.length, "shape")}` : `Deleted ${ownName(service)}`, undoEdit);
   }
   const there = [...shapes].filter(isThere);
   if (line ? linkOf(line)?.change?.kind === "removed" : !there.length) return;
@@ -872,9 +912,11 @@ byId("redo").addEventListener("click", () => step(false, true));
 
 /** Give the shapes back to the automatic layout, in one direction */
 function tidy(direction: Direction): void {
+  if (typing) readTyped();
+  if (board.locked) return;
   const was = compiled.model?.placed;
   apply(clearLayout(source()), { turn: direction, fit: "always" });
-  if (was) toast("Laid out again", { label: "Undo", run: () => step(true, true) });
+  if (was) toast("Laid out again", undoEdit);
 }
 byId("tidy").addEventListener("click", () => tidy(file.direction));
 byId("direction").addEventListener("click", () => tidy(file.direction === "down" ? "right" : "down"));
@@ -1164,10 +1206,8 @@ byId("plan-menu").addEventListener("click", (e) => {
   if (what === "copy") return void copy(diffFlowMarkdown(compiled.model), "Changes copied");
   if (!marked) return setView(null);
   const keep = what as FlowVersion;
-  // The marks go with the text, and so they come back with it
-  file.view = undefined;
-  apply(keepVersion(source(), keep), { fit: "always" });
-  toast(keep === "to-be" ? "What was to be is the flow now" : "Every change was dropped", { label: "Undo", run: () => step(true, true) });
+  apply(keepVersion(source(), keep), { endPlan: true, fit: "always" });
+  toast(keep === "to-be" ? "What was to be is the flow now" : "Every change was dropped", undoEdit);
 });
 
 // ---- the view ----
@@ -1257,8 +1297,17 @@ phone.addEventListener("change", () => setShortcuts(false));
 
 /** Open a file: the board starts over with it */
 function open(next: FlowFile, choose = false): void {
-  saveNow();
+  if (board.busy) board.cancel();
+  flush();
+  dismissEditUndo();
+  clearTimeout(typing);
+  turn++;
+  client.cancel();
+  laid = null;
+  told = [];
+  openProblems = false;
   file = next;
+  saved = { ...file };
   undecided = choose;
   files.open(file);
   board.select({ shapes: new Set(), line: null });
@@ -1266,14 +1315,12 @@ function open(next: FlowFile, choose = false): void {
   editor.resetText(file.source);
   first = true;
   read(file.source);
-  // What was on the board belongs to the other file, also when this one cannot be drawn
-  if (!compiled.model) {
-    turn++;
-    board.show(flowScene(compileFlow("").model!, new Map(), file.direction), file.direction, { animate: false });
-    byId("empty").hidden = byId("empty-view").hidden = true;
-  }
+  // Nothing on the old board belongs here, even while the new layout is pending.
+  board.show(flowScene(compileFlow("").model!, new Map(), file.direction), file.direction, { animate: false });
+  byId("empty").hidden = byId("empty-view").hidden = true;
   draw({ animate: false, fit: "typed" });
   syncTitle();
+  showSaveStatus(choose);
 }
 function syncTitle(): void {
   byId("document-name").textContent = file.title;
@@ -1282,9 +1329,12 @@ function syncTitle(): void {
 }
 
 /** Keep another file than the one that is open */
-function keep(other: FlowFile): void {
-  if (!files.save(other)) toast("This browser could not keep it. Export it before you leave.");
+function keep(other: FlowFile, before = other): FlowFile {
+  const kept = files.update(other, before);
+  if (files.unsaved(kept)) toast("This browser could not keep it. Export it before you leave.");
+  else if (kept !== other) toast("Another tab changed this file. Your edits are in a copy.");
   files.open(file);
+  return kept;
 }
 /** What a file is by now: another tab may have changed it since the gallery opened */
 const latest = (f: FlowFile): FlowFile => files.list().find((other) => other.id === f.id) ?? f;
@@ -1303,7 +1353,10 @@ const gallery = new Gallery<Drawn, FlowFile>(byId("files-menu"), [{ source: chec
     if (f.id !== file.id) open(latest(f));
   },
   rename(f, title) {
-    if (f.id !== file.id) return keep({ ...latest(f), title });
+    if (f.id !== file.id) {
+      const current = latest(f);
+      return void keep({ ...current, title }, current);
+    }
     file.title = title;
     syncTitle();
     save();
@@ -1312,8 +1365,7 @@ const gallery = new Gallery<Drawn, FlowFile>(byId("files-menu"), [{ source: chec
     saveNow();
     const { source, direction, view } = latest(f);
     const twin = { ...newFile(`${f.title} copy`, source, direction), view };
-    keep(twin);
-    return twin.id;
+    return keep(twin).id;
   },
   remove(f) {
     saveNow();
@@ -1326,9 +1378,9 @@ const gallery = new Gallery<Drawn, FlowFile>(byId("files-menu"), [{ source: chec
     }
     const then = file;
     toast(`Deleted ${f.title}`, { label: "Undo", run: () => {
-      keep(gone);
-      if (wasOpen && file === then) open(gone);
-      gallery.show(f.id);
+      const restored = keep(gone);
+      if (wasOpen && file === then) open(restored);
+      gallery.show(restored.id);
     } });
   },
 });
@@ -1365,7 +1417,6 @@ pickFiles(async (picked) => {
     next = newFile(item.name.replace(/\.(flow|txt)$/i, "").trim() || "Untitled", text);
   }
   if (next) {
-    clearTimeout(typing);
     open(next, true);
     save();
   }
@@ -1389,7 +1440,17 @@ byId("empty-example").addEventListener("click", () => {
 
 const setExport = menu(byId("download"), byId("download-menu"));
 /** What is on the board, as a drawing of its own */
-function drawingFor(look: SvgLook): string | null {
+async function drawingFor(look: SvgLook): Promise<string | null> {
+  if (typing) readTyped();
+  const { model } = compiled;
+  if (!model) {
+    toast("Fix the errors before exporting the diagram");
+    return null;
+  }
+  if (laid?.model !== model || laid.direction !== file.direction) {
+    await drawingReady;
+    if (typing || laid?.model !== model || laid.direction !== file.direction) return null;
+  }
   if (!board.scene.shapes.length && !board.scene.areas.length) {
     toast("There is nothing to export yet");
     return null;
@@ -1404,14 +1465,14 @@ async function copy(text: string, done: string): Promise<void> {
     toast("This browser did not allow copying");
   }
 }
-byId("download-menu").addEventListener("click", (e) => {
+byId("download-menu").addEventListener("click", async (e) => {
   const what = (e.target as Element).closest<HTMLElement>("[data-export]")?.dataset.export;
   if (!what) return;
   setExport(false);
   const name = fileName(file.title);
   if (what === "source") return saveFile(source(), `${name}.flow`);
   const look: SvgLook = what === "light" || what === "dark" ? what : what === "png" ? (isDark() ? "dark" : "light") : "graphite";
-  const svg = drawingFor(look);
+  const svg = await drawingFor(look);
   if (!svg) return;
   if (what === "copy") void copy(svg, "SVG copied");
   else if (what === "png") svgToPng(svg).then((png) => saveFile(png, `${name}.png`, "image/png"), () => toast("Could not create the PNG. Try SVG instead."));
@@ -1440,9 +1501,13 @@ async function openLink(): Promise<boolean> {
     if (typeof shared?.source !== "string") throw new Error("no source");
     const name = typeof shared.title === "string" ? shared.title.slice(0, 120) : "Shared flowchart";
     const direction = shared.direction === "down" ? "down" : "right";
-    const had = files.list().find((f) => f.title === name && f.source === shared.source && f.direction === direction);
-    open({ ...(had ?? newFile(name, shared.source, direction)), view: viewOf(shared.view) });
-    save();
+    const view = viewOf(shared.view);
+    // An unfinished edit may have changed the very file this link used to open.
+    flush();
+    const matches = files.list().filter((f) => f.source === shared.source && f.direction === direction && f.view === view);
+    const had = matches.find((f) => f.title === name) ?? matches[0];
+    open(had ?? { ...newFile(name, shared.source, direction), view });
+    if (!had) save();
     history.replaceState(null, "", location.pathname);
     return true;
   } catch {
@@ -1453,10 +1518,17 @@ async function openLink(): Promise<boolean> {
 window.addEventListener("hashchange", () => void openLink());
 
 // The same file in another tab: the one that is not in use follows
+function followFile(): void {
+  if (saveTimer || writer.open || board.busy || files.unsaved(file)) return;
+  const other = files.changed(file);
+  if (other) open(other);
+}
 window.addEventListener("storage", (e) => {
-  if (e.key !== FlowFiles.key(file) || !e.newValue || document.hasFocus()) return;
-  const other = files.list().find((f) => f.id === file.id);
-  if (other && (other.source !== source() || other.title !== file.title || other.direction !== file.direction || other.view !== file.view)) open(other);
+  if (e.key === FlowFiles.key(file)) followFile();
+});
+window.addEventListener("focus", followFile);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) followFile();
 });
 
 // ---- start ----
@@ -1465,6 +1537,7 @@ themeButton(byId("theme"));
 void showStars();
 setTool(null, false);
 syncTitle();
+showSaveStatus(undecided);
 void openLink().then((linked) => {
   if (linked) return;
   read(file.source);
