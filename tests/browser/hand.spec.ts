@@ -115,12 +115,18 @@ test("the line makes room for its words where they are written", async ({ page }
 });
 
 test("late advice leaves the button under the pointer", async ({ page }) => {
+  // The advice, 1600 ms after the text, waits for the test instead: a slow computer needs longer than that
+  await page.addInitScript(() => {
+    const later = window.setTimeout;
+    window.setTimeout = ((run: () => void, ms?: number) => ms === 1600 ? document.addEventListener("advise", run, { once: true }) : later(run, ms)) as unknown as typeof setTimeout;
+  });
   await open(page, 'start cart\nstep pay\ncart -> pay\n');
   await shape(page, "pay").click();
   const write = page.locator('#ctx [data-do="write"]');
   await write.hover();
   const before = await write.boundingBox();
   await expect(page.locator(".ctx-note")).toBeHidden();
+  await page.evaluate(() => document.dispatchEvent(new Event("advise")));
   await expect(page.locator(".ctx-note")).toBeVisible();
   expect(await write.boundingBox()).toEqual(before);
   await page.mouse.down();
