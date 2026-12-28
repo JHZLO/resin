@@ -9,17 +9,20 @@
 // kept as it is, and what is new gets a mark. Any other edit of a document with two versions is one of
 // the version as is, and of what the two share.
 
-import type { Ident, Span } from "../ast.ts";
+import { type Ident, type Span, quoteName } from "../ast.ts";
 import { lex } from "../lexer.ts";
 import type { FlowArea, FlowConnection, FlowDocument, FlowNode, FlowPosition, FlowService, FlowVersion, NodeKind, Outcome, ShapeColor } from "./ast.ts";
-import type { FlowLink, FlowPoint, FlowRect } from "./model.ts";
+import { type Direction, placeFlow } from "./geometry.ts";
+import { compileFlow, flowVersion } from "./index.ts";
+import type { FlowLink, FlowModel, FlowPoint, FlowRect } from "./model.ts";
 import { parseFlow } from "./parser.ts";
 import { isIn, versionsOf } from "./versions.ts";
 
 /** Keywords that may start a line; a shape of that name is fine, but reads badly */
 const WORDS = new Set(["service", "colors", "layout", "start", "step", "choice", "store", "end"]);
 
-const quote = (text: string): string => `"${text.replace(/[^\S\n]+/g, " ").replace(/ ?\n ?/g, "\n").trim().replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, "\\n")}"`;
+const quoted = (text: string): string => `"${text.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, "\\n")}"`;
+const quote = (text: string): string => quoted(text.replace(/[^\S\n]+/g, " ").replace(/ ?\n ?/g, "\n").trim());
 const written = (name: string): string => (/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) ? name : `\`${name.replace(/`/g, "")}\``);
 const spelled = (id: Ident): string => (id.quoted ? `\`${id.text}\`` : id.text);
 
@@ -46,7 +49,9 @@ const fromBelow = <T extends { span: Span }>(items: readonly T[]): T[] => [...it
 /** The document as lines, changed from the bottom up so positions above a change stay valid */
 class Text {
   readonly lines: string[];
+  readonly newline: string;
   constructor(source: string) {
+    this.newline = source.includes("\r\n") ? "\r\n" : "\n";
     this.lines = source.split("\n");
   }
   replace(span: Span, text: string): void {
@@ -113,10 +118,9 @@ class Text {
   }
   /** Add lines at the end of a block. One that closes on the line of its last statement opens up */
   insertBefore(close: Span, ...text: string[]): void {
-    const line = this.lines[close.line - 1];
-    const before = line.slice(0, close.col - 1);
-    if (before.trim()) this.lines.splice(close.line - 1, 1, before.trimEnd(), ...text, line.slice(close.col - 1));
-    else this.insertAfter(close.line - 1, ...text);
+    const before = this.lines[close.line - 1].slice(0, close.col - 1).trimEnd();
+    // Leave the whitespace before the brace with it, even when the whole block was on one line.
+    this.replace({ ...close, col: before.length + 1, len: 0 }, (before ? this.newline : "") + text.join(this.newline) + this.newline);
   }
   toString(): string {
     return this.lines.join("\n");
@@ -597,6 +601,100 @@ export function addService(source: string, name: string): string {
   else if (next) text.insertAfter(next - 1, ...block, "");
   else append(text, block);
   return text.toString();
+}
+
+/** One flow as it appears on the board, without marks or comments. An area goes with a
+ *  selected service, while a selection of shapes keeps just its service membership. */
+export function copyFlow(source: string, selection: { shapes: Iterable<string>; service?: string | null; version?: FlowVersion; positions?: ReadonlyMap<string, FlowPoint> }): string {
+  const { doc, model } = compileFlow(source);
+  if (!model) return "";
+  const flow = selection.version ? flowVersion(model, selection.version) : model;
+  const picked = new Set(selection.shapes);
+  const shapes = flow.shapes.filter((s) => selection.service ? s.service === selection.service : picked.has(s.name));
+  const names = new Set(shapes.map((s) => s.name));
+  const services = flow.services.filter((s) => s.name === selection.service || shapes.some((n) => n.service === s.name));
+  const connections = flow.connections.filter((c) => names.has(c.from) && names.has(c.to));
+  const text = insertFlow("", doc, { ...flow, shapes, services, connections }, false, false);
+  const positions = new Map<string, FlowPoint>();
+  for (const s of shapes) {
+    const at = selection.positions?.get(s.name) ?? s.at;
+    if (at) positions.set(s.name, at);
+  }
+  const areas = new Map(services.flatMap((s) => s.name === selection.service && s.area ? [[s.name, s.area] as const] : []));
+  return place(text.source, positions, areas);
+}
+
+/** The new names and the places they came from. The board moves them together in the same edit. */
+export function pasteFlow(source: string, fragment: string, options: { tracked?: boolean; reuseServices?: boolean; direction?: Direction } = {}) {
+  const { doc, model } = compileFlow(fragment);
+  if (!model || (!model.shapes.length && !model.services.some((s) => s.area))) return null;
+  // Coordinates must still be writable as integers after the board moves them.
+  if (doc.layout?.positions.some(({ x, y }) => ![x, y].every(Number.isSafeInteger)) || doc.layout?.areas.some(({ x, y, w, h }) => ![x, y, w, h].every(Number.isSafeInteger))) return null;
+  const added = insertFlow(source, doc, model, !!options.tracked, !!options.reuseServices);
+  const positions = new Map([...placeFlow(model, options.direction ?? "right")].map(([name, p]) => [added.names.get(name)!, p]));
+  const areas = new Map(model.services.flatMap((s) => s.area ? [[added.services.get(s.name)!, s.area] as const] : []));
+  return { source: added.source, names: [...added.names.values()], services: [...added.services.values()], positions, areas };
+}
+
+function freeNames(names: string[], taken: Set<string>): Map<string, string> {
+  const out = new Map<string, string>();
+  // Leave a name that is free for the shape that already has it.
+  const reserved = new Set(names);
+  for (const name of names) {
+    let next = name;
+    const base = name.replace(/\d+$/, "") || name;
+    for (let i = 2; taken.has(next) || (next !== name && reserved.has(next)); i++) next = base + i;
+    taken.add(next);
+    out.set(name, next);
+  }
+  return out;
+}
+
+function insertFlow(source: string, original: FlowDocument, flow: FlowModel, tracked: boolean, reuseServices: boolean) {
+  const { doc } = parseFlow(source);
+  const text = new Text(source);
+  const names = freeNames(flow.shapes.map((s) => s.name), new Set([...doc.nodes, ...(doc.layout?.positions ?? []), ...(doc.colors?.entries ?? [])].map((n) => n.name.text)));
+  const taken = new Set([...doc.services, ...(doc.layout?.areas ?? [])].map((s) => s.name.text));
+  if (reuseServices) for (const s of doc.services) taken.delete(s.name.text);
+  const services = freeNames(flow.services.map((s) => s.name), taken);
+  const id = (name: string) => quoteName(names.get(name)!);
+  const { newline } = text;
+  const sign = tracked ? "+ " : "";
+  const shapes = (service: string | null) => flow.shapes.filter((s) => s.service === service).map((s) => {
+    const label = s.label === names.get(s.name) ? "" : " " + quoted(s.label);
+    return (service && !tracked ? "  " : "") + sign + s.kind.padEnd(7) + id(s.name) + label;
+  });
+  const blocks = [shapes(null)];
+  for (const { name } of flow.services) {
+    const existing = reuseServices && doc.services.find((s) => s.name.text === name);
+    const lines = shapes(name);
+    if (existing) text.insertBefore(existing.close, ...lines);
+    else {
+      const description = original.services.find((s) => s.name.text === name)?.description;
+      blocks.push([`service ${quoteName(services.get(name)!)}${description ? " " + quoted(description) : ""} {`, ...lines, "}"]);
+    }
+  }
+  const writeBlocks = (before: number | undefined) => {
+    const lines = blocks.splice(0).filter((b) => b.length).map((b) => b.join(newline)).join(newline + newline);
+    if (!lines) return;
+    if (before) text.replace({ line: before, col: 1, len: 0 }, lines + newline + newline);
+    else {
+      const gap = !source || source.endsWith(newline + newline) ? "" : source.endsWith("\n") ? newline : newline + newline;
+      text.lines[text.lines.length - 1] += gap + lines + newline;
+    }
+  };
+  if (doc.connections.length) writeBlocks(doc.connections[0].span.line);
+  blocks.push(flow.connections.map((c) => {
+    const label = original.connections[c.index].label;
+    return sign + [id(c.from), c.async ? "~>" : "->", id(c.to), c.outcome, label && quoted(label.text)].filter(Boolean).join(" ");
+  }));
+  const colors = flow.shapes.flatMap((s) => s.color ? [`  ${id(s.name)}  ${s.color}`] : []);
+  if (colors.length) {
+    if (doc.colors) text.insertBefore(doc.colors.close, ...colors);
+    else blocks.push(["colors {", ...colors, "}"]);
+  }
+  writeBlocks(firstLook(doc));
+  return { source: text.toString(), names, services };
 }
 
 /** A service name nothing has yet */

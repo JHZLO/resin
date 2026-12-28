@@ -170,6 +170,8 @@ Use Up or Down to choose, Tab or Enter to accept, and Esc to close the list. Aft
 - **Keep going**: with a shape selected, Tab adds the next step and lets you write it.
 - **Answer a choice** by drawing its first arrow. The page suggests `yes`, or its Korean equivalent if any shape or arrow has Korean text. If the first arrow says yes or no, the second gets the opposite in the same language.
 - **Select several**: hold Shift and drag around them.
+- **Duplicate** with Ctrl or Cmd + D. The copies stay selected, ready to drag or duplicate again. They keep their text, colors, services and the arrows between them. Select a service by its area to make a new service with its shapes. Automatic layout stays on. With a `layout`, the copies go down and to the right.
+- **Copy, cut and paste** with Ctrl or Cmd + C, X and V. The clipboard holds one flow as plain `.flow` text, with its positions and without comments or plan marks. Paste it into the editor, a chat or another flowchart. On the board, paste gives the shapes free names and writes their positions. A copy from another file or out of sight goes in the middle of the view. Paste again to put the next copy a step farther.
 - **Change your mind**: press Esc while you drag, and everything goes back to where it was.
 
 The bar over a selection changes what is selected: the kind of a shape, its color, the service it belongs to, or whether a connection is solid (`->`) or dashed (`~>`). The check and the cross make a connection a [good or a bad answer](flowcharts.md#good-and-bad-answers), in green or red. Press the same one again to take the color off. A connection that says yes or no has its color from the start. The check or the cross overrides it, and pressing that one again brings its own color back.
@@ -246,6 +248,10 @@ Press `?` on the board or click **Keyboard shortcuts** next to Fit to see the ke
 | Arrow keys | Move the selected shapes or service; with Shift, farther; with Alt, go to the next shape instead |
 | Delete or Backspace | Delete what is selected, a service with its shapes |
 | Ctrl or Cmd + A | Select every shape |
+| Ctrl or Cmd + D | Duplicate the selected shapes or service |
+| Ctrl or Cmd + C | Copy the selection as `.flow` text |
+| Ctrl or Cmd + X | Cut the selection |
+| Ctrl or Cmd + V | Paste a flowchart from text |
 | Ctrl or Cmd + Z | Undo; with Shift, redo |
 | Esc | Stop what is under way, or clear the selection |
 | Ctrl or Cmd + `\` | Hide or show the editor |

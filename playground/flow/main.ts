@@ -9,9 +9,9 @@ import { EditorView } from "@codemirror/view";
 import checkout from "../../examples/checkout.flow";
 import refund from "../../examples/refund.flow";
 import type { Diagnostic } from "../../src/diagnostics.ts";
-import { addService, addShape, changesBetween, clearLayout, connect, freeServiceName, keepVersion, moveToService, nameFrom, place, reconnect, remove, removeService, renameService, renameShape, restore, setAsync, setColor, setConnectionLabel, setKind, setLabel, setOutcome, splitConnection } from "../../src/flow/edit.ts";
+import { addService, addShape, changesBetween, clearLayout, connect, copyFlow, freeServiceName, keepVersion, moveToService, nameFrom, pasteFlow, place, reconnect, remove, removeService, renameService, renameShape, restore, setAsync, setColor, setConnectionLabel, setKind, setLabel, setOutcome, splitConnection } from "../../src/flow/edit.ts";
 import { oneLine } from "../../src/flow/diff.ts";
-import { LABEL_WIDTH, STEP, beside, layoutFlow, placeFlow, snapEdge, suggestedAnswer, wrapWidth } from "../../src/flow/geometry.ts";
+import { LABEL_WIDTH, STEP, beside, layoutFlow, placeFlow, snap, snapEdge, suggestedAnswer, wrapWidth } from "../../src/flow/geometry.ts";
 import { type CompileFlowResult, type Direction, type FlowChange, type FlowLink, type FlowModel, type FlowNode, type FlowPoint, type FlowRect, type FlowShape, type FlowVersion, type FlowView, NODE_KINDS, type NodeKind, compileFlow, diffFlowMarkdown, flowVersion, lintFlow } from "../../src/flow/index.ts";
 import { AS_IS, type FlowScene, changeOrder, flowScene, halfOf, headingRoom, labelBox, lineKeys, ownName, shifted, standOf, viewScene } from "../../src/flow/scene.ts";
 import { sceneSvg } from "../../src/flow/svg.ts";
@@ -1115,6 +1115,90 @@ viewport.addEventListener("mousedown", (e) => {
   if (touching && writer.open && !(e.target as Element).closest(".fl-write")) e.preventDefault();
 });
 
+function boardHasKeys(): boolean {
+  if (document.activeElement !== viewport && document.activeElement !== document.body) return false;
+  if (boardPane.inert || board.busy || writer.open || window.getSelection()?.toString()) return false;
+  if (typing) readTyped();
+  return !board.locked;
+}
+
+function selectionText() {
+  const { shapes, service } = board.selection;
+  if (!shapes.size && !service) return null;
+  const half = hand();
+  const version = view() === "changes" ? undefined : half || view() === "as-is" ? "as-is" : "to-be";
+  const text = copyFlow(source(), { shapes: [...shapes].map(ownName), service: service && ownName(service), positions: at, version });
+  return text ? { text, half, service, file: file.id } : null;
+}
+
+// The clipboard itself is plain .flow. Only this page knows where the copy came from.
+let copied: ReturnType<typeof selectionText> = null;
+function copySelection(e: ClipboardEvent): void {
+  if (e.defaultPrevented || !e.clipboardData || !boardHasKeys()) return;
+  const part = selectionText();
+  if (!part) return;
+  e.clipboardData.setData("text/plain", part.text);
+  e.preventDefault();
+  copied = part;
+  const shapes = part.service ? shapesIn(part.service) : [...board.selection.shapes];
+  const cut = e.type === "cut" && (!shapes.length || shapes.some(isThere));
+  if (cut) removeSelected(false);
+  say(`${cut ? "Cut" : "Copied"} ${shapes.length ? many(shapes.length, "shape") : "1 service"}`);
+}
+document.addEventListener("copy", copySelection);
+document.addEventListener("cut", copySelection);
+document.addEventListener("paste", (e) => {
+  if (e.defaultPrevented || !e.clipboardData || !boardHasKeys()) return;
+  e.preventDefault();
+  const text = e.clipboardData.getData("text/plain").replaceAll("\r\n", "\n");
+  paste(text, copied?.text === text ? copied : null, false);
+});
+
+function paste(text: string, origin: typeof copied, duplicate: boolean): void {
+  const same = origin?.file === file.id;
+  const { shapes, service, line } = board.selection;
+  const half = view() === "both" && same && !shapes.size && !service && !line ? origin.half : hand();
+  const added = pasteFlow(source(), text, { tracked: tracked(half), reuseServices: same && !origin.service, direction: file.direction });
+  if (!added) return toast("Paste a flowchart in .flow text");
+  const { names, services, positions, areas } = added;
+  const whole = origin?.service || !names.length;
+  // A duplicate can still follow the automatic layout. A paste needs a place, even on an empty board.
+  const auto = duplicate && !compiled.model!.placed;
+  let next = added.source;
+  if (!auto) {
+    const points = [...positions.values(), ...[...areas.values()].flatMap((a) => [a, { x: a.x + a.w, y: a.y + a.h }])];
+    const middle = (ns: number[]) => (Math.min(...ns) + Math.max(...ns)) / 2;
+    const center = { x: middle(points.map((p) => p.x)), y: middle(points.map((p) => p.y)) };
+    const here = inText(board.center(), half);
+    const { inset, scale } = board.view;
+    const by = STEP * 4;
+    const visible = Math.abs(center.x - here.x) * scale < (viewport.clientWidth - inset.left - inset.right) / 2
+      && Math.abs(center.y - here.y) * scale < (viewport.clientHeight - inset.top - inset.bottom) / 2;
+    const offset = same && visible ? { x: by, y: by } : { x: snap(here.x - center.x), y: snap(here.y - center.y) };
+    // Repeated pastes take the next free step. Undo or moving the last copy frees it again.
+    const occupied = [...at.values(), ...(compiled.doc.layout?.areas ?? [])];
+    while (occupied.some((p) => p.x === points[0].x + offset.x && p.y === points[0].y + offset.y)) {
+      offset.x += by;
+      offset.y += by;
+    }
+    for (const [name, p] of positions) positions.set(name, shifted(p, offset));
+    for (const [name, a] of areas) areas.set(name, shifted(a, offset));
+    // With a partial layout, an original without an entry would otherwise move to avoid its copy.
+    const inferred = compiled.model!.placed ? [...at].filter(([name]) => !positionOf(name)) : [];
+    next = placed(next, [...inferred, ...positions], areas);
+  }
+  apply(next, {
+    animate: false,
+    half,
+    then() {
+      if (whole) selectService(services[0] + half);
+      else board.select({ shapes: new Set(names.map((n) => n + half)), line: null });
+      if (auto && names.length) board.reveal(names[0] + half, false);
+    },
+  });
+  say(`${duplicate ? "Duplicated" : "Pasted"} ${names.length ? many(names.length, "shape") : many(services.length, "service")}`);
+}
+
 const ARROWS: Record<string, [number, number]> = { ArrowRight: [1, 0], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowUp: [0, -1] };
 
 /** The arrow key that is down has moved something */
@@ -1193,6 +1277,12 @@ document.addEventListener("keydown", (e) => {
     return step(false, false);
   }
   if (board.locked) return;
+  if (command && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "d" && boardHasKeys()) {
+    const part = selectionText();
+    if (!part) return;
+    e.preventDefault();
+    return paste(part.text, part, true);
+  }
   if (command && e.key.toLowerCase() === "a") {
     e.preventDefault();
     return board.select({ shapes: new Set(board.scene.shapes.map((s) => s.name).filter((n) => halfOf(n) === hand())), line: null });

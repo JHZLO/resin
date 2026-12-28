@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type TextChange, addShape, changesBetween, clearLayout, connect, keepVersion, moveToService, nameFrom, place, reconnect, remove, removeService, renameService, renameShape, restore, setAsync, setColor, setConnectionLabel, setKind, setLabel, setOutcome, splitConnection } from "./edit.ts";
+import { type TextChange, addShape, changesBetween, clearLayout, connect, copyFlow, keepVersion, moveToService, nameFrom, pasteFlow, place, reconnect, remove, removeService, renameService, renameShape, restore, setAsync, setColor, setConnectionLabel, setKind, setLabel, setOutcome, splitConnection } from "./edit.ts";
 import { type FlowModel, NODE_KINDS, OUTCOMES, SHAPE_COLORS, compileFlow, flowVersion } from "./index.ts";
 
 const flow = `%% A small shop
@@ -96,6 +96,99 @@ describe("putting a shape into an arrow", () => {
     for (const before of [shapes + "- a -> b", source.replace("end b", "- end b"), source.replace("step m", "- step m")])
       expect(splitConnection(before, 0, "m", null, true)).toBe(before);
     expect(splitConnection(source, 1, "m", null)).toBe(source);
+  });
+});
+
+describe("copy and paste", () => {
+  const order = [
+    'service `front desk` "Takes  orders" { choice service "Pay  now?\\nSay \\"yes\\"" }  %% keep',
+    'step `주문 확인`  %% id 23',
+    'end done',
+    'service ~> `주문 확인` pass "yes\\nnow"  %% id 24',
+    'service -> done fail "no"',
+    'colors { service blue }  %% color',
+    'layout {',
+    '  service `front desk` -100,-80 200,160',
+    '  service 0,0',
+    '  `주문 확인` 240,0',
+    '  done 0,180',
+    '}',
+  ].join("\r\n");
+
+  it("copies just the chosen shapes and their connections, colors and places as one flow", () => {
+    const text = copyFlow(order, { shapes: ["service", "주문 확인"] });
+    compiles(text);
+    expect(text).not.toMatch(/%%|done|fail/);
+    const { doc, model } = compileFlow(text);
+    expect(doc.connections[0].label?.text).toBe("yes\nnow");
+    expect(model!.connections).toMatchObject([{ from: "service", to: "주문 확인", async: true, outcome: "pass" }]);
+    expect(model!.services).toEqual([{ name: "front desk", description: "Takes  orders", area: null }]);
+    expect(model!.shapes).toMatchObject([
+      { name: "주문 확인", label: "주문 확인", at: { x: 240, y: 0 } },
+      { kind: "choice", name: "service", label: 'Pay  now?\nSay "yes"', color: "blue", service: "front desk", at: { x: 0, y: 0 } },
+    ]);
+    const added = pasteFlow(order, text, { reuseServices: true })!;
+    compiles(added.source);
+    expect(added.names).toEqual(["주문 확인2", "service2"]);
+    expect(added.source).not.toMatch(/(?<!\r)\n/);
+    expect(added.source).toContain(order.split("}")[0].trimEnd() + "\r\n");
+    expect(added.source).toContain("}  %% keep\r\nstep `주문 확인`  %% id 23\r\n");
+    expect(added.source).toContain("}  %% color\r\nlayout {");
+    expect(added.source).toContain('service2 ~> `주문 확인2` pass "yes\\nnow"');
+    const placed = place(added.source, added.positions);
+    expect(placed).not.toMatch(/(?<!\r)\n/);
+    const after = compileFlow(placed).model!;
+    expect(after.shapes.find((s) => s.name === "service2")).toMatchObject({ service: "front desk", color: "blue", label: 'Pay  now?\nSay "yes"' });
+    expect(after.shapes.find((s) => s.name === "주문 확인2")).toMatchObject({ label: "주문 확인", at: { x: 240, y: 0 } });
+  });
+
+  it("takes a whole service with its size and keeps a box with no shapes", () => {
+    const text = copyFlow(order, { service: "front desk", shapes: [] });
+    const copy = pasteFlow(order, text)!;
+    expect(copy.services).toEqual(["front desk2"]);
+    const out = place(copy.source, copy.positions, copy.areas);
+    compiles(out);
+    expect(compileFlow(out).model!.services[1]).toEqual({ name: "front desk2", description: "Takes  orders", area: { x: -100, y: -80, w: 200, h: 160 } });
+    expect(compileFlow(out).model!.shapes.find((s) => s.name === "service2")!.service).toBe("front desk2");
+    const empty = "service shop {}\nlayout { service shop 12,24 300,120 }";
+    expect(pasteFlow(empty, copyFlow(empty, { service: "shop", shapes: [] }))!.areas.get("shop2")).toEqual({ x: 12, y: 24, w: 300, h: 120 });
+  });
+
+  it("copies the text and connection in each version, including an old shape, and adds only new statements to a plan", () => {
+    const plan = '- step pay "Old"\n+ step pay "New"\n- step gone\nend done\n- pay -> done fail "no"\n+ pay ~> done pass "yes"\npay -> gone\n';
+    const shapes = ["pay", "gone", "done"];
+    for (const version of ["as-is", "to-be"] as const) {
+      const text = copyFlow(plan, { shapes, version });
+      compiles(text);
+      expect(text).not.toMatch(/^\s*[+-]/m);
+      const old = version === "as-is";
+      expect(compileFlow(text).model!.shapes.map((s) => s.label)).toEqual(old ? ["Old", "gone", "done"] : ["New", "done"]);
+      expect(text).toContain(old ? 'pay -> done fail "no"' : 'pay ~> done pass "yes"');
+      const copy = pasteFlow(plan, text, { tracked: true })!;
+      compiles(copy.source);
+      expect(copy.source).toContain('- pay -> done fail "no"\n+ pay ~> done pass "yes"\npay -> gone\n');
+      expect(copy.source).toContain(old ? '+ pay2 -> done2 fail "no"' : '+ pay2 ~> done2 pass "yes"');
+      expect(flowVersion(compileFlow(copy.source).model!, "as-is")).toEqual(flowVersion(compileFlow(plan).model!, "as-is"));
+    }
+    const removed = copyFlow(plan, { shapes: ["gone"], positions: new Map([["gone", { x: -24, y: 12 }]]) });
+    expect(compileFlow(removed).model!.shapes).toMatchObject([{ name: "gone", at: { x: -24, y: 12 } }]);
+    expect(pasteFlow(plan, removed, { tracked: true })!.source).toContain('+ step   gone2 "gone"');
+  });
+
+  it("leaves free names and orphaned colors and positions alone, even when pasting several numbered names", () => {
+    const before = "step pay\ncolors { pay3 red }\nlayout { pay4 0,0 }\n";
+    const copy = pasteFlow(before, "step pay\nstep pay2\npay -> pay2\npay2 -> pay2")!;
+    expect(copy.names).toEqual(["pay5", "pay2"]);
+    expect(copy.source).toContain("pay5 -> pay2\npay2 -> pay2");
+    expect(copy.source).toContain("colors { pay3 red }\nlayout { pay4 0,0 }\n");
+    expect(compileFlow(copy.source).model).not.toBeNull();
+    const again = pasteFlow(copy.source, "step pay5")!;
+    expect(again.names).toEqual(["pay6"]);
+  });
+
+  it("rejects a broken, incomplete or empty fragment without taking its valid lines", () => {
+    for (const text of ["", "%% notes", "step pay\nnot a shape", "step a\na -> nowhere", "step a\nstep a", "step a\nlayout { a 9999999999999999999999,0 }"]) expect(pasteFlow(flow, text)).toBeNull();
+    expect(copyFlow(flow, { shapes: ["missing"] })).toBe("");
   });
 });
 
