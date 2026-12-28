@@ -177,7 +177,7 @@ if (model) {
 In the model of a flow as is and to be, a shape or a connection that differs has a `change`: its `kind` (`added`, `removed` or `changed`), the `details`, and `was`, the way it is today. Three functions work with it:
 
 - `diffFlow(before, after)` makes one such model of two, for example of two files.
-- `flowVersion(model, "as-is")` takes one version out of it, as a model without changes. `"to-be"` gives the other one.
+- `flowVersion(model, "as-is")` takes one version out of it, as a model without changes. `"to-be"` gives the other one. A connection's `index` points to its line in the document's list of connections, starting at zero. When identical `-` and `+` lines share one connection in the combined model, `index` points to the `+` line and `asIsIndex` to the `-` line.
 - `diffFlowMarkdown(model)` lists the changes in Markdown.
 
 ## Lower-level steps

@@ -82,9 +82,11 @@ The drawing runs left to right: a referenced table sits to the left of the table
 
 | Look | Background |
 |---|---|
-| `graphite` | None, the default. Ink is `currentColor`, so the drawing reads on any page |
+| `graphite` | None, the default. Ink is `currentColor` |
 | `light` | A white board with gray dots every 24 units |
 | `dark` | A near-black board with dark gray dots every 24 units |
+
+Plain SVG files from the playground and CLI use `graphite` with `standalone: true`. The background is transparent. The ink follows the viewer's light or dark preference (`prefers-color-scheme`). It can be hard to see on a page with a different background. Choose Light or Dark to include the board. Inline SVG from the library inherits the surrounding text color by default.
 
 `light` and `dark` are a whiteboard: solid cards in the board's color with an even gray edge and no shadow, neutral gray ink, the `PK` label in amber and `UK` and `FK` in gray, and gray connectors. `toSvg` returns the board's color as `background`; a page that paints the board itself, as the [viewer's canvas](embedding.md) does, passes `stage: false`.
 

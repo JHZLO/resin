@@ -86,6 +86,27 @@ describe("changing", () => {
     expect(reconnect(flow, 0, "to", "ship")).toContain("cart -> ship\n");
   });
 
+  it("refuses a duplicate at either end but allows another label, arrow or direction", () => {
+    const shapes = "step a\nstep b\nstep c\n";
+    const same = shapes + 'a -> b "yes"\na -> c "yes"\nb -> c "yes"\n';
+    expect(reconnect(same, 0, "to", "c")).toBe(same);
+    expect(reconnect(same, 1, "from", "b")).toBe(same);
+    for (const other of ['a -> c "no"', 'a ~> c "yes"', 'c -> a "yes"']) {
+      const source = shapes + 'a -> b "yes"\n' + other;
+      expect(reconnect(source, 0, "to", "c")).toBe(source.replace("a -> b", "a -> c"));
+    }
+  });
+
+  it("checks duplicates only in versions affected by a reconnect", () => {
+    const source = "step a\nstep b\nstep c\na -> b\n+ a -> c\n";
+    expect(reconnect(source, 0, "to", "c", true)).toBe(source);
+    expect(reconnect(source, 0, "to", "c")).toBe(source);
+    const old = source.replace("+ a", "- a");
+    const next = compileFlow(reconnect(old, 0, "to", "c", true)).model!;
+    expect(flowVersion(next, "as-is").connections.map((c) => c.to)).toEqual(["b", "c"]);
+    expect(flowVersion(next, "to-be").connections.map((c) => c.to)).toEqual(["c"]);
+  });
+
   it("says what an answer means, in the column of what the other ones say", () => {
     const passed = setOutcome(flow, 1, "pass");
     expect(passed).toBe(flow.replace('"paid"', 'pass "paid"'));
@@ -199,6 +220,14 @@ describe("a block that closes on the line of its last statement", () => {
     expect(compileFlow(source).model!.placed).toBe(true);
   });
 
+  it("keeps the original label when moving a shape or removing its service", () => {
+    const source = 'service shop { step a "  Send   now " }\n';
+    for (const next of [moveToService(source, ["a"], "desk"), removeService(source, "shop", "stay", true)]) {
+      const [a] = flowVersion(compileFlow(next).model!, "to-be").shapes;
+      expect(a.label).toBe("  Send   now ");
+    }
+  });
+
   it("lets go of a shape that moves to another service", () => {
     const source = moveToService(tight, ["a"], "u");
     compiles(source);
@@ -281,6 +310,11 @@ describe("layout", () => {
     expect(place("step a\nlayout {}\n", new Map([["a", { x: 1, y: 2 }]]))).toBe("step a\nlayout {\n  a  1,2\n}\n");
   });
 
+  it("keeps comments when removing the layout, including ones after entries and braces", () => {
+    const source = "step `a%%b`\n\nlayout { %% start\n  %% position\n  `a%%b` 12,24 %% note\n} %% end\n";
+    expect(clearLayout(source)).toBe("step `a%%b`\n\n%% start\n  %% position\n  %% note\n%% end\n");
+  });
+
   it("gives the document back as it was", () => {
     expect(clearLayout(place(flow, at))).toBe(flow);
     expect(clearLayout("layout {\n  a 1,2\n}\n\nstep a\n")).toBe("step a\n");
@@ -331,6 +365,15 @@ describe("the area of a service", () => {
     expect(removeService(sized, "nobody", "go")).toBe(sized);
   });
 
+  it("keeps comments on service braces when removing the service or ending a plan", () => {
+    const source = 'service shop "100%%" { %% start\n  step a\n} %% end\n\nstep b\n';
+    const kept = "%% start\n%% end\n\nstep b\n";
+    expect(removeService(source, "shop", "go")).toBe(kept);
+    expect(keepVersion(source.replace("  step", "- step"), "to-be")).toBe(kept);
+    expect(keepVersion(source.replace("  step", "+ step"), "as-is")).toBe(kept);
+    expect(removeService("service shop { step a } %% end\n", "shop", "stay")).toContain("%% end\n");
+  });
+
   it("stays in the text with a comment that is in it, and with the shapes as is", () => {
     const noted = sized.replace('"Sells" {\n', '"Sells" {\n  %% the money\n');
     expect(removeService(noted, "shop", "go")).toContain('service shop "Sells" {\n  %% the money\n}\n');
@@ -351,6 +394,17 @@ describe("an edit of what is to be", () => {
     expect(setAsync(flow, 1, true, true)).toContain('- pay  -> ship  "paid"\n+ pay  ~> ship  "paid"\n');
     expect(reconnect(flow, 0, "to", "ship", true)).toContain("- cart -> pay\n+ cart -> ship\n");
     expect(setOutcome(flow, 1, "fail", true)).toContain('- pay  -> ship  "paid"\n+ pay  -> ship  fail "paid"\n');
+  });
+
+  it("edits the line of the chosen version even when both connections say the same", () => {
+    const plan = 'start a\nend b\n- a -> b "check"  %% today\n+ a -> b "check"  %% tomorrow\n';
+    const model = compileFlow(plan).model!;
+    const [was] = flowVersion(model, "as-is").connections;
+    const [now] = flowVersion(model, "to-be").connections;
+    expect(setConnectionLabel(plan, was.index, "review")).toBe(plan.replace('- a -> b "check"', '- a -> b "review"'));
+    expect(setAsync(plan, was.index, true)).toBe(plan.replace("- a ->", "- a ~>"));
+    expect(remove(plan, { connections: [was.index] })).toBe(plan.replace('- a -> b "check"  ', ""));
+    expect(setOutcome(plan, now.index, "pass", true)).toBe(plan.replace("+ a -> b", "+ a -> b pass"));
   });
 
   it("changes a line that is marked already in its place", () => {
@@ -423,6 +477,15 @@ describe("taking a change back", () => {
   it("restores a shape that is gone or changed, with its comment", () => {
     for (const change of [(s: string) => remove(s, { shapes: ["ship"] }, true), (s: string) => setLabel(s, "ship", "Send", true), (s: string) => moveToService(s, ["cart"], null, true)])
       expect(restore(change(flow), { shapes: ["cart", "pay", "ship"] })).toBe(flow);
+  });
+
+  it("restores a shape in its original service when adjacent lines cross a brace", () => {
+    for (const plan of ["service shop { - step a }\n+ step a", "service shop { - step a }\nservice desk { + step a }", "- step a\nservice desk { + step a }"]) {
+      const before = flowVersion(compileFlow(plan).model!, "as-is");
+      const back = restore(plan, { shapes: ["a"] });
+      compiles(back);
+      expect(compileFlow(back).model).toEqual(before);
+    }
   });
 
   it("restores a connection, and the shapes it needs", () => {

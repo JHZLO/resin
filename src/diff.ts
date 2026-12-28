@@ -149,15 +149,17 @@ export function diff(before: Model, after: Model): ModelDiff {
   return { model: { tables, relations, services }, changes };
 }
 
+// An unescaped + or - after a list marker starts another list.
+export const markdownSign = { added: "\\+", removed: "\\-", changed: "~" } as const;
+
 /** The changes as Markdown: a line per table, its column changes under it */
 export function diffMarkdown(changes: ChangeEntry[]): string {
   if (changes.length === 0) return "No changes to the schema.\n";
-  const sign = { added: "+", removed: "-", changed: "~" } as const;
   const lines: string[] = [];
   for (const c of changes) {
     const what = c.details.length ? `: ${c.details.join("; ")}` : "";
-    if (c.column === null) lines.push(`- ${sign[c.kind]} table \`${c.table}\` ${c.kind}${what}`);
-    else lines.push(`  - ${sign[c.kind]} column \`${c.column}\` ${c.kind}${what}`);
+    if (c.column === null) lines.push(`- ${markdownSign[c.kind]} table \`${c.table}\` ${c.kind}${what}`);
+    else lines.push(`  - ${markdownSign[c.kind]} column \`${c.column}\` ${c.kind}${what}`);
   }
   return `${lines.join("\n")}\n`;
 }

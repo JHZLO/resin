@@ -50,8 +50,8 @@ table refunds {
   - ~ column `email` changed: now unique
 - ~ table `orders` changed
   - ~ column `status` changed: values PENDING, PAID → PENDING, PAID, REFUNDED
-  - - column `memo` removed
-- + table `refunds` added
+  - \- column `memo` removed
+- \+ table `refunds` added
 ```
 
 Without it, the command prints the drawing. The drawing options of the command line apply (`--look`, `--keys`, `--names`, `--curved`, `--down`, `--hide`). An empty file is an empty schema, so comparing with one shows a file that a change adds. When either version has an error, the command prints it and exits with status 1.

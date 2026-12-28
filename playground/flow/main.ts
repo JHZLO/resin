@@ -261,6 +261,7 @@ function onText(text: string): void {
     return draw(how);
   }
   // While someone types the board waits for a short pause: half a word is not a shape
+  for (const id of ["tidy", "direction"]) byId<HTMLButtonElement>(id).disabled = true;
   typing = window.setTimeout(() => {
     read(text, true);
     draw({ fit: "typed" });
@@ -337,7 +338,7 @@ const indexOf = (key: string): number => linkOf(key)?.index ?? -1;
 /** The same connection in the model of both versions */
 function wholeOf(key: string): FlowLink | undefined {
   const index = indexOf(key);
-  return compiled.model?.connections.find((c) => c.index === index || c.change?.was?.index === index);
+  return compiled.model?.connections.find((c) => c.index === index || c.asIsIndex === index || c.change?.was?.index === index);
 }
 
 /** The text with every shape where it is now, and some of them elsewhere */
@@ -402,7 +403,13 @@ const board = new Board(byId("viewport"), byId("content"), {
     if (!link) return draw();
     const half = halfOf(key);
     const [from, to] = end === "from" ? [name, link.to + half] : [link.from + half, name];
-    apply(reconnect(source(), link.index, end, ownName(name), tracked(half)), { half, then: () => selectLine(from, to, link.index) });
+    const before = source();
+    const next = reconnect(before, link.index, end, ownName(name), tracked(half));
+    if (next === before) {
+      if (link[end] !== ownName(name)) toast("That connection already exists");
+      return draw({ half });
+    }
+    apply(next, { half, then: () => selectLine(from, to, link.index) });
   },
   across: () => toast("A connection joins two shapes of one version"),
   place(kind, spot, service, half) {
@@ -495,7 +502,11 @@ function preview(text: string): void {
   const next = {
     ...model,
     shapes: model.shapes.map((s) => ("shape" in part && s.name === ownName(part.shape) ? written(s, text || " ") : s)),
-    connections: model.connections.map((c) => (c === line ? written(c, text || null) : c)),
+    connections: model.connections.map((c) => {
+      if (c !== line) return c;
+      if (half && c.asIsIndex !== undefined) return { ...c, change: { kind: "changed" as const, details: [], was: { ...c, label: text || null } } };
+      return written(c, text || null);
+    }),
   };
   board.show(both ? sceneOf(next) : flowScene(next, at, file.direction), file.direction);
 }
@@ -704,7 +715,7 @@ function selectedLines(selection: Selection): number[] {
     const { service } = selection;
     lines.push(compiled.doc.services.find((s) => s.name.text === ownName(service))?.span.line ?? 0, areaOf(service)?.span.line ?? 0);
   }
-  return [...lines, ...[link, link?.change?.was].flatMap((l) => (l ? compiled.doc.connections[l.index].span.line : []))];
+  return [...lines, ...[link?.index, link?.asIsIndex, link?.change?.was?.index].flatMap((i) => (i === undefined ? [] : compiled.doc.connections[i].span.line))];
 }
 
 /** What is selected on the board is marked in the text, and brought into view there */
@@ -812,7 +823,7 @@ function cue(line: number | null): void {
   const service = [...compiled.doc.services, ...(compiled.doc.layout?.areas ?? [])].find((s) => s.span.line === line);
   const name = node?.name.text ?? look?.name.text;
   const names = name === undefined ? [] : view() !== "both" ? [name] : [...(isIn(node?.mark ?? null, "as-is") ? [name + AS_IS] : []), ...(isIn(node?.mark ?? null, "to-be") ? [name] : [])];
-  board.cue(new Set(names), links().find(({ link }) => link.index === connection || link.change?.was?.index === connection)?.key ?? null, new Set(service ? [service.name.text, service.name.text + AS_IS] : []));
+  board.cue(new Set(names), links().find(({ link }) => link.index === connection || link.asIsIndex === connection || link.change?.was?.index === connection)?.key ?? null, new Set(service ? [service.name.text, service.name.text + AS_IS] : []));
 }
 byId("editor").addEventListener("focusout", () => cue(null));
 byId("editor").addEventListener("focusin", () => {
@@ -841,7 +852,8 @@ function syncHistory(): void {
   byId<HTMLButtonElement>("redo").disabled = !redoDepth(editor.view.state);
   byId<HTMLButtonElement>("tidy").disabled = !compiled.model?.placed;
   const down = file.direction === "down";
-  const turnButton = byId("direction");
+  const turnButton = byId<HTMLButtonElement>("direction");
+  turnButton.disabled = board.locked;
   turnButton.dataset.direction = file.direction;
   turnButton.title = down ? "Read to the right" : "Read downward";
   turnButton.setAttribute("aria-label", turnButton.title);

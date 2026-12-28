@@ -33,6 +33,12 @@ describe("the command line", () => {
     expect(result.stdout.trim()).toBe(/```text\n([\s\S]*?)\n```/.exec(docs)![1]);
   });
 
+  it("finishes writing the usage message to a pipe before exiting with two", () => {
+    const result = run("--" + "x".repeat(100_000));
+    expect(result.status).toBe(2);
+    expect(result.stderr.endsWith("treat the remaining arguments as file names\n")).toBe(true);
+  });
+
   it.each([[], [valid, "--unknown"], [valid, "--look"], [valid, "--look", "wrong"], [valid, "extra.erd"], ["diff", valid], [valid, "--model", "--ast"], [valid, "--keys", "--names"], [valid, "--names", "--services"], [valid, "--services", "--model"], [valid, "--infer-refs"], [valid, "--markdown"], [valid, "--from-sql", "--curved"], ["diff", valid, valid, "--lint"], [valid, "--look", "graphite", "--look", "dark"], ["fmt"], ["fmt", valid, "--model"], ["fmt", valid, "--curved"], [valid, "--check"], ["diff", valid, valid, "--check"], [valid, "--to-sql"], [valid, "--to-sql", "db2"], [valid, "--service", "a"], [valid, "--to-sql", "mysql", "--curved"], [valid, "--to-sql", "mysql", "--model"], ["fmt", valid, "--to-sql", "mysql"], [flow, "--look", "wrong"], [flow, "--model", "--lint"], [flow, "--model", "--down"], [flow, flow], [flow, "--view"], [flow, "--view", "before"], [flow, "--view", "both", "--model"], [flow, "--markdown", "--lint"], [flow, "--markdown", "--view", "as-is"], [valid, "--view", "both"], ["diff", valid, valid, "--view", "both"], ["diff", flow, flow, "--lint"]])("rejects invalid arguments: %j", (...args) => {
     const result = run(...args);
     expect(result.status).toBe(2);
@@ -271,13 +277,35 @@ describe("flowcharts on the command line", () => {
     expect(names(run(plan, "--view", "both", "--look", "light").stdout)).toEqual(["cart", "pay", "done", "cart", "pay"]);
   });
 
+  it("draws the old service after its last shape moves to a new service", () => {
+    const before = join(dir, "intake.flow");
+    const after = join(dir, "review.flow");
+    writeFileSync(before, "service intake { step verify }\n");
+    writeFileSync(after, "service review { step verify }\n");
+    const services = (view: string) => [...run("diff", before, after, "--view", view).stdout.matchAll(/data-service="(\w+)"/g)].map((m) => m[1]);
+    expect(services("as-is")).toEqual(["intake"]);
+    expect(services("both")).toEqual(["intake", "review"]);
+    expect(services("to-be")).toEqual(["review"]);
+  });
+
+  it("writes the whole diff to a pipe even when it exceeds the pipe buffer", () => {
+    const many = join(dir, "many.flow");
+    const blank = join(dir, "blank.flow");
+    writeFileSync(blank, "");
+    writeFileSync(many, Array.from({ length: 800 }, (_, i) => `step n${i} "Send the refund confirmation number ${i}"\n`).join("") + "layout {\n" + Array.from({ length: 800 }, (_, i) => `  n${i} ${i * 360},0\n`).join("") + "}\n");
+    const result = run("diff", blank, many);
+    expect(result.status).toBe(0);
+    expect(result.stdout.endsWith("</svg>\n")).toBe(true);
+    expect(names(result.stdout)).toHaveLength(800);
+  });
+
   it("lists what changes between the two versions, and between two files", () => {
     const own = run(plan, "--markdown");
     expect([own.status, own.stderr]).toEqual([0, ""]);
-    expect(own.stdout).toBe("- ~ step `pay` changed: text By hand → By card\n- - end `done` removed\n- - connection `pay -> done` removed\n");
+    expect(own.stdout).toBe("- ~ step `pay` changed: text By hand → By card\n- \\- end `done` removed\n- \\- connection `pay -> done` removed\n");
     const after = join(dir, "after.flow");
     writeFileSync(after, 'start cart\nstep pay "Charge the card"\n\ncart ~> pay\n');
-    expect(run("diff", flow, after, "--markdown").stdout).toBe("- ~ start `cart` changed: text Cart is ready → cart\n- - end `done` removed\n- ~ connection `cart ~> pay` changed: now does not wait\n- - connection `pay ~> done` removed: receipt\n");
+    expect(run("diff", flow, after, "--markdown").stdout).toBe("- ~ start `cart` changed: text Cart is ready → cart\n- \\- end `done` removed\n- ~ connection `cart ~> pay` changed: now does not wait\n- \\- connection `pay ~> done` removed: receipt\n");
     expect(names(run("diff", flow, after).stdout)).toEqual(["cart", "pay", "done"]);
     expect(names(run("diff", flow, after, "--view", "to-be").stdout)).toEqual(["cart", "pay"]);
   });
@@ -285,7 +313,7 @@ describe("flowcharts on the command line", () => {
   it("reads an empty file as an empty flowchart, and compares nothing when one has an error", () => {
     const nothing = join(dir, "empty.flow");
     writeFileSync(nothing, "");
-    expect(run("diff", nothing, flow, "--markdown").stdout).toContain("- + start `cart` added: Cart is ready\n");
+    expect(run("diff", nothing, flow, "--markdown").stdout).toContain("- \\+ start `cart` added: Cart is ready\n");
     const broken = run("diff", flow, brokenFlow);
     expect([broken.status, broken.stdout]).toEqual([1, ""]);
     expect(broken.stderr).toContain("broken.flow:3:9: error: no shape is called `pay`");

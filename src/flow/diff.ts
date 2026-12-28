@@ -2,7 +2,7 @@
 // put back where it was, as for a schema (../diff.ts): a removed shape after the shape that came before
 // it, a removed connection after the one before it. What differs carries `change`.
 
-import { type Change, type ChangeKind, merge } from "../diff.ts";
+import { type Change, type ChangeKind, markdownSign, merge } from "../diff.ts";
 import type { FlowVersion } from "./ast.ts";
 import type { FlowChange, FlowLink, FlowModel, FlowShape } from "./model.ts";
 
@@ -67,9 +67,14 @@ export function diffFlow(older: FlowModel, newer: FlowModel): FlowModel {
     const back = { ...c, change: gone };
     keys.set(back, keys.get(c)!);
     return back;
-  }).map((c): FlowLink => (c.change ? c : changed(were.get(c), c, linkDetails)));
+  }).map((c): FlowLink => {
+    if (c.change) return c;
+    const old = were.get(c);
+    const link = changed(old, c, linkDetails);
+    return old && !link.change && old.index !== c.index ? { ...link, asIsIndex: old.index } : link;
+  });
 
-  const back = before.services.filter((s) => !after.services.some((x) => x.name === s.name) && shapes.some((x) => x.service === s.name));
+  const back = before.services.filter((s) => !after.services.some((x) => x.name === s.name) && before.shapes.some((x) => x.service === s.name));
   const services = [...after.services, ...back.map((s) => ({ ...s, area: after.placed ? s.area : null }))];
   return { shapes, connections, services, placed: after.placed };
 }
@@ -87,15 +92,15 @@ export function flowVersion(model: FlowModel, version: FlowVersion, marked = fal
   // A shape stands in one place, whatever it says there
   const at = new Map(model.shapes.map((s) => [s.name, s.at]));
   const shapes = own(model.shapes).map((s) => ({ ...s, at: at.get(s.name)! }));
+  const connections = own(model.connections).map(({ asIsIndex, ...c }) => version === "as-is" && asIsIndex !== undefined ? { ...c, index: asIsIndex } : c);
   // A service that has shapes in the other version only is not drawn in this one, whatever its size
   const only = (name: string) => !shapes.some((s) => s.service === name) && model.shapes.some((s) => s.service === name || s.change?.was?.service === name);
-  return { ...model, shapes, connections: own(model.connections), services: model.services.map((s) => (s.area && only(s.name) ? { ...s, area: null } : s)) };
+  return { ...model, shapes, connections, services: model.services.map((s) => (s.area && only(s.name) ? { ...s, area: null } : s)) };
 }
 
 /** The changes of a model as Markdown: a line for each shape, then for each connection */
 export function diffFlowMarkdown(model: FlowModel): string {
-  const sign = { added: "+", removed: "-", changed: "~" } as const;
-  const line = (what: string, { kind, details }: Change) => `- ${sign[kind]} ${what} ${kind}${details.length ? `: ${details.join("; ")}` : ""}\n`;
+  const line = (what: string, { kind, details }: Change) => `- ${markdownSign[kind]} ${what} ${kind}${details.length ? `: ${details.join("; ")}` : ""}\n`;
   const lines = [
     ...model.shapes.flatMap((s) => (s.change ? [line(`${s.kind} \`${s.name}\``, s.change.kind === "changed" || s.label === s.name ? s.change : { ...s.change, details: [oneLine(s.label)] })] : [])),
     ...model.connections.flatMap((c) => (c.change ? [line(`connection \`${c.from} ${c.async ? "~>" : "->"} ${c.to}\``, c.change.kind === "changed" ? c.change : { ...c.change, details: [c.outcome, c.label].filter((said) => said !== null) })] : [])),

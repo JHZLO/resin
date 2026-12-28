@@ -6,8 +6,7 @@
 // Every look shares one layout and one card anatomy: a panel with modest corners, key labels (PK, UK,
 // FK) in a gutter, tags in small capitals after a column's name, and orthogonal connectors with square
 // ends.
-//   graphite     paints nothing behind the drawing. Ink is currentColor, so it reads on any page; the
-//                default for files.
+//   graphite     paints nothing behind the drawing. Ink is currentColor, set by the reader's theme in files.
 //   light, dark  a whiteboard: solid cards with an even gray edge on a flat stage with a dot grid,
 //                neutral ink, and the primary key in amber. A live canvas passes `stage: false` and
 //                paints the stage itself, so the SVG then holds the cards and the connectors.
@@ -35,7 +34,7 @@ export interface SvgOptions {
   audit?: "collapse" | "expand";
   /** graphite (default), light or dark */
   look?: SvgLook;
-  /** graphite only, for files: embed a <style> that picks the ink color for light and dark backgrounds */
+  /** graphite only, for files: embed a <style> that picks the ink color from the reader's theme */
   standalone?: boolean;
   /** light and dark: paint the stage (base and dot grid) into the SVG. Default true. A live canvas
    *  passes false, paints the stage itself from `stageOf(look)` and lays the SVG on top */

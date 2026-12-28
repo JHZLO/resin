@@ -133,7 +133,8 @@ it is and once with `+` as it is to be; the two may differ in kind, in what they
 
 A connection is in a version when its mark allows it and both of its shapes are in that version, so
 what leads to a removed shape is gone with it, marked or not. Between the same two shapes, a `-`
-connection and a `+` connection are one connection that changes.
+connection and a `+` connection are one connection that changes. If the two say the same thing,
+there is no change to report. Each marked line still belongs to its own version.
 
 Services, the `colors` and the `layout` have no mark. A service is drawn in the versions that have a
 shape in it, and in both when it has no shape at all. A shape has one color and one position and an area
@@ -189,8 +190,8 @@ Connectors run at right angles, around the shapes, and leave a shape in the midd
 rules draw a flow laid out for you and one laid out by hand. Moving a shape changes the connectors at
 that shape, and those that have to make way for it.
 
-What a connector says stands in the line: the line is cut for it, not painted over, so the drawing
-works on any background.
+What a connector says stands in a gap cut into its line. In a plain SVG file the background is
+transparent and the ink follows the reader's `prefers-color-scheme` setting.
 
 A `pass` connector is green, a `fail` one red, and so is what they say. A drawing that marks what differs
 between two versions needs these colors for the lines. There an outcome colors only what the connector

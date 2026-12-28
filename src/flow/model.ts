@@ -49,6 +49,8 @@ export interface FlowLink {
   label: string | null;
   /** Which connection of its document it is, from 0 */
   index: number;
+  /** The other line when identical connections are written separately with - and + */
+  asIsIndex?: number;
   change?: FlowChange<FlowLink>;
 }
 

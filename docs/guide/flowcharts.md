@@ -299,14 +299,14 @@ npx resin refund.flow --markdown
 `--markdown` prints the changes as a list, for a pull request or a ticket:
 
 ```text
-- - step `approve` removed: Wait for the manager
+- \- step `approve` removed: Wait for the manager
 - ~ step `pay` changed: text Transfer it by hand → Refund the card
-- + store `refunds` added
-- - connection `asked -> approve` removed
-- - connection `approve -> pay` removed
-- + connection `asked -> pay` added
+- \+ store `refunds` added
+- \- connection `asked -> approve` removed
+- \- connection `approve -> pay` removed
+- \+ connection `asked -> pay` added
 - ~ connection `pay -> done` changed: label in 5 days → the same day
-- + connection `pay ~> refunds` added
+- \+ connection `pay ~> refunds` added
 ```
 
 You do not have to write the marks yourself. In the [playground](playground.md#as-is-and-to-be) you edit the flow into what it is to be, and the page marks what you change.
@@ -383,9 +383,9 @@ In a document with [marks](#as-is-and-to-be) the rules look at each version as a
 
 ## In the diagram
 
-A flowchart has the looks of a schema: `graphite`, with no background, and the whiteboard, `light` or `dark`; see [SVG](svg.md#looks). A shape is as large as its text needs, and long text wraps.
+A flowchart has the looks of a schema: `graphite`, with no background, and the whiteboard, `light` or `dark`. [Plain SVG files](svg.md#looks) use the reader's light or dark setting for the ink. A shape is as large as its text needs, and long text wraps.
 
-Connectors run at right angles around the shapes and leave a shape in the middle of a side. What a connector says stands in a gap cut into its line, so the drawing reads on any background. The same rules draw a flow laid out for you and one laid out by hand. The same document always gives the same SVG.
+Connectors run at right angles around the shapes and leave a shape in the middle of a side. What a connector says stands in a gap cut into its line. The same rules draw a flow laid out for you and one laid out by hand. The same document always gives the same SVG.
 
 In the `changes` view an added shape is green with a `+` badge, a removed one red, faded and struck through with a `-` badge, and a changed one amber with a `~` badge, with what it said struck through above what it says. Connectors take the same colors. A shape with a [color of its own](#colors) keeps that one, and has the badge. Where something differs, `pass` and `fail` color only what an arrow says, and only on arrows that are in both versions: a green line then always means an added one. The `both` view does the same.
 

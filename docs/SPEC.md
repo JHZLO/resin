@@ -239,7 +239,7 @@ runs from a foreign key row to the primary key row it points at; top to bottom, 
   between the middles of two headers, and a header shared by several connectors gathers them there.
 - **Looks** (`look`), one layout and one card anatomy in different finishes:
   - `graphite` (the default) paints no background. Ink is `currentColor` with a fixed ramp of
-    opacities, so the drawing reads on any page. `standalone: true` adds a `<style>` that picks the
+    opacities. `standalone: true` adds a `<style>` that picks the
     ink color from `prefers-color-scheme`, for SVG files embedded with `<img>`.
   - `light` and `dark`, a whiteboard: a flat stage (`#F2F2F7` with dots `#C7C7CC`, or `#191919`
     with dots `#38383A`, a dot every 24 units from the drawing's origin), solid cards one step above

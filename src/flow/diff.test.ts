@@ -119,19 +119,19 @@ describe("what an answer means", () => {
 
 describe("diffFlowMarkdown", () => {
   it("lists the shapes and then the connections", () => {
-    expect(diffFlowMarkdown(model(FAX))).toBe(`- - step \`print\` removed: Print it
+    expect(diffFlowMarkdown(model(FAX))).toBe(`- \\- step \`print\` removed: Print it
 - ~ step \`send\` changed: text Fax it → Send it
 - ~ end \`out\` changed: text Out → On its way; no longer in service depot
-- + store \`log\` added
-- - connection \`paid -> print\` removed
-- - connection \`print -> send\` removed
-- + connection \`paid -> send\` added
+- \\+ store \`log\` added
+- \\- connection \`paid -> print\` removed
+- \\- connection \`print -> send\` removed
+- \\+ connection \`paid -> send\` added
 - ~ connection \`pick ~> out\` changed: now does not wait; label van → van or bike
-- + connection \`send ~> log\` added
+- \\+ connection \`send ~> log\` added
 `);
-    expect(diffFlowMarkdown(model('choice a\nstep b\n+ a -> b fail "no"'))).toBe("- + connection `a -> b` added: fail; no\n");
+    expect(diffFlowMarkdown(model('choice a\nstep b\n+ a -> b fail "no"'))).toBe("- \\+ connection `a -> b` added: fail; no\n");
     expect(diffFlowMarkdown(model("step a"))).toBe("No changes to the flow.\n");
-    expect(diffFlowMarkdown(model('- step a "Pay\\nby hand"\n+ step a "Pay\\nby card"\n+ step b "Send\\nit"'))).toBe("- ~ step `a` changed: text Pay by hand → Pay by card\n- + step `b` added: Send it\n");
+    expect(diffFlowMarkdown(model('- step a "Pay\\nby hand"\n+ step a "Pay\\nby card"\n+ step b "Send\\nit"'))).toBe("- ~ step `a` changed: text Pay by hand → Pay by card\n- \\+ step `b` added: Send it\n");
     expect(diffFlowMarkdown(model('- step a "Pay now"\n+ step a "Pay\\nnow"'))).toBe("- ~ step `a` changed: line breaks in the text\n");
   });
 });

@@ -128,7 +128,7 @@ Copy link puts the document, column visibility, audit setting, connector style, 
 
 Copy reading link, in the Export menu, copies a link that opens with the source editor hidden. Recipients can explore the diagram and use Edit a copy to work on their own local document. The link contains the source, and anyone with the link can read it.
 
-Copy SVG and the Export menu export the current document with its display filters, related view and comparison included: plain by default, with no background, or on the light or dark board, its dots drawn into the file. The menu also exports a PNG in the current theme, up to 2x resolution, with a maximum side of 8192 pixels and 32 million pixels total. Export checks the current source. If it has errors, correct them before exporting the drawing.
+Copy SVG and the Export menu export the current document with its display filters, related view and comparison included: plain by default, or on the light or dark board with its dots. [Plain SVG](svg.md#looks) has a transparent background and its ink follows the reader's system theme. The menu also exports a PNG in the current theme, up to 2x resolution, with a maximum side of 8192 pixels and 32 million pixels total. Export checks the current source. If it has errors, correct them before exporting the drawing.
 
 SQL DDL, at the end of the Export menu, shows the document as SQL in the side panel: choose the database (MySQL, PostgreSQL, SQLite, SQL Server or Oracle) and, when the document has services, all of them or one, then Copy or Download. The SQL follows your edits while the panel is open, and the notes under it say what was written in an unexpected way. The playground remembers the database. See [Generating SQL](generating-sql.md).
 
@@ -154,7 +154,7 @@ SQL DDL, at the end of the Export menu, shows the document as SQL in the side pa
 
 - **Add a shape**: drag it out of the dock, or click it there and then click the board. Double-click the board for a step.
 - **Connect**: hover over a shape and pull one of its dots onto another shape. Pull it onto the empty board to make a new step there, or press the dot for the next step. A side where an arrow arrives has no dot, as long as another side has one. In a service that is selected, click the shape first: until then the edges of the service take the place of the dots.
-- **Reconnect**: drag an arrow by its head onto another shape. To lead its start elsewhere, click the arrow first, then drag the ring at that end. Dropped on the empty board, it goes back. On a touch screen, tap the arrow before you drag either end.
+- **Reconnect**: drag an arrow by its head onto another shape. To lead its start elsewhere, click the arrow first, then drag the ring at that end. Dropped on the empty board, it goes back. It also goes back if a connection in that direction already has the same arrow and label. Different labels can share a route. On a touch screen, tap the arrow before you drag either end.
 - **Write**: double-click a shape, or select it and press Enter. Shift + Enter starts a new line in a shape, which the text keeps as `\n`. A connection takes a label the same way, on one line.
 - **Keep going**: with a shape selected, Tab adds the next step and lets you write it.
 - **Select several**: hold Shift and drag around them.
@@ -184,7 +184,7 @@ Click an area, anywhere between its shapes, to select it.
 
 Press the plan button, next to the direction, to plan a change to the flow. From then on the flow [as it is](flowcharts.md#as-is-and-to-be) stays, and what you edit on the board is the flow as it is to be: a shape you add is marked `+`, one you delete stays as `-`, and one you change is kept as it was next to what it becomes. The text shows the same marks; what you type there you mark yourself.
 
-- **Look at it** with the buttons over the board: As is, To be, Both next to each other, or Changes, over each other with what differs marked. An edit in To be or Changes is part of the plan. One in As is corrects what the flow is today, and what is to be with it wherever the two are the same.
+- **Look at it** with the buttons over the board: As is, To be, Both next to each other, or Changes, over each other with what differs marked. An edit in To be or Changes is part of the plan. An edit in As is changes an unmarked line in both versions. If an arrow has separate `-` and `+` lines, As is edits the `-` line even when both say the same thing.
 - **Edit them side by side**: in Both, each drawing is edited as the version it shows, so a shape you add under To be is marked `+`, and one you add under As is comes into both. A shape has one position for the two versions: move it in one drawing, and it moves in the other. A connection joins shapes of one version, and a selection is of one version too.
 - **Take a change back**: select what changed and press the arrow in its bar.
 - **Finish**: the menu at the end of the buttons copies the changes as Markdown, makes what is to be the flow, or drops the changes. Undo brings the plan back.
@@ -193,7 +193,7 @@ Share and Export keep the view you look at. The files menu has an example to sta
 
 ### Layout
 
-A new flowchart is laid out for you. The first time you drag a shape or a service, the page writes a [`layout` block](flowcharts.md#layout) with the position of every shape, so the others stay where they are. Lay out again removes the block, with the sizes of services and any comments in it, and the button next to it does the same in the other direction, left to right or top to bottom.
+A new flowchart is laid out for you. The first time you drag a shape or a service, the page writes a [`layout` block](flowcharts.md#layout) with the position of every shape, so the others stay where they are. Lay out again removes the block and the sizes of services. The button next to it does the same in the other direction, left to right or top to bottom. Comments stay in the document when a layout or a service goes away. Both layout buttons are disabled while the text has errors.
 
 Undo and redo cover both sides: a drag on the board, a change of direction and a word in the text are steps in one history.
 
@@ -201,7 +201,7 @@ Undo and redo cover both sides: a drag on the board, a change of direction and a
 
 Flowcharts are kept in this browser, apart from the schemas. Press the flowchart's name, or [Flowchart](#erd-and-flowchart) next to it, to see all of them as cards, each with a small drawing, the one that changed last first. Press a card to open it, and use its buttons to rename, duplicate or delete it. Right after you delete one, Undo brings it back, and so does Ctrl or Cmd + Z. A new one starts there too, empty or from an example. Browser storage is not a backup: export the source of what you need to keep.
 
-Share copies a link that carries the whole flowchart, and anyone with the link can read it. Export saves a PNG, an SVG (plain, light or dark) or the source as a `.flow` file, and copies the SVG.
+Share copies a link that carries the whole flowchart, and anyone with the link can read it. Export saves a PNG, an SVG (plain, light or dark) or the source as a `.flow` file, and copies the SVG. [Plain SVG](svg.md#looks) has a transparent background and its ink follows the reader's system theme.
 
 ### Keys on the board
 

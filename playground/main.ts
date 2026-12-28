@@ -1238,7 +1238,7 @@ byId("share").addEventListener("click", async () => {
   await copy(location.href, "Link copied");
 });
 
-/** Files are plain (graphite) by default: no background, so they sit on any page. Light and dark carry
+/** Files are plain (graphite) by default: transparent, with ink that follows the system theme. Light and dark carry
  *  the whiteboard with them, the stage and its dot grid drawn into the file */
 async function exportSvg(look: SvgLook): Promise<string | null> {
   // Export one snapshot of the current document and options, even while the canvas is laying out.

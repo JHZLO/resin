@@ -114,7 +114,7 @@ describe("diff", () => {
   it("writes the changes as a Markdown list", () => {
     const after = BASE.replace("  email  varchar(255)\n", "") + "\n\ntable refunds {\n  id  bigint  pk\n}";
     expect(diffMarkdown(diff(model(BASE), model(after)).changes)).toBe(
-      "- ~ table `users` changed\n  - - column `email` removed\n- + table `refunds` added\n",
+      "- ~ table `users` changed\n  - \\- column `email` removed\n- \\+ table `refunds` added\n",
     );
   });
 });

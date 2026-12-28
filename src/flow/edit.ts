@@ -10,6 +10,7 @@
 // the version as is, and of what the two share.
 
 import type { Ident, Span } from "../ast.ts";
+import { lex } from "../lexer.ts";
 import type { FlowArea, FlowConnection, FlowDocument, FlowNode, FlowPosition, FlowService, FlowVersion, NodeKind, Outcome, ShapeColor } from "./ast.ts";
 import type { FlowLink, FlowPoint, FlowRect } from "./model.ts";
 import { parseFlow } from "./parser.ts";
@@ -68,10 +69,20 @@ class Text {
     if (before.trim() || after) this.lines[span.line - 1] = before + after;
     else this.lines.splice(span.line - 1, 1);
   }
+  /** Leave a block's comments in its place. A quoted name or a description can contain %% too. */
+  private dropBlock(span: Span, close: Span): void {
+    const comments = this.lines.slice(span.line - 1, close.line).flatMap((line) => {
+      if (!line.includes("%%")) return [];
+      const last = lex(line, true).tokens.at(-2)?.span;
+      const rest = line.slice(last ? last.col - 1 + last.len : 0).trimStart();
+      return rest.startsWith("%%") ? [/^\s*/.exec(line)![0] + rest] : [];
+    });
+    this.lines.splice(span.line - 1, close.line - span.line + 1, ...comments);
+  }
   /** Drop the `colors` or the `layout`, with the empty lines that set it apart */
   removeLook({ span, close }: { span: Span; close: Span }): void {
     const { lines } = this;
-    lines.splice(span.line - 1, close.line - span.line + 1);
+    this.dropBlock(span, close);
     while (span.line === 1 && lines.length > 1 && !lines[0].trim()) lines.shift();
     for (let at = span.line - 1; at > 0 && at - 1 < lines.length && !lines[at - 1].trim() && !(lines[at] ?? "").trim(); at--) lines.splice(at - 1, 1);
     while (lines.length && !last(lines)!.trim()) lines.pop();
@@ -79,7 +90,7 @@ class Text {
   }
   /** Drop a service that has nothing in it, with the empty line after it */
   removeBlock({ span, close }: FlowService): void {
-    this.lines.splice(span.line - 1, close.line - span.line + 1);
+    this.dropBlock(span, close);
     if (!this.lines[span.line - 1]?.trim()) this.lines.splice(span.line - 1, 1);
   }
   /** Mark a statement. For two versions it becomes two lines, and what else its line holds goes with the
@@ -123,7 +134,7 @@ const startLike = (doc: FlowDocument, like: Statement, mark: FlowVersion | null)
 interface NewShape {
   kind: NodeKind;
   name: string;
-  label: string | null;
+  quotedLabel: string | null;
   service: string | null;
   mark: FlowVersion | null;
 }
@@ -133,7 +144,7 @@ export function addShape(source: string, kind: NodeKind, options: { name?: strin
   const taken = new Set(parseFlow(source).doc.nodes.map((n) => n.name.text));
   let name = options.name ?? "";
   for (let i = 1; !name || taken.has(name); i++) name = `${kind}${i}`;
-  return { source: writeShape(source, { kind, name, label: options.label ?? null, service: options.service ?? null, mark: options.tracked ? "to-be" : null }), name };
+  return { source: writeShape(source, { kind, name, quotedLabel: options.label ? quote(options.label) : null, service: options.service ?? null, mark: options.tracked ? "to-be" : null }), name };
 }
 
 function writeShape(source: string, shape: NewShape): string {
@@ -148,7 +159,7 @@ function writeShape(source: string, shape: NewShape): string {
   const head = pad(shape.kind, column(model?.name.span, start + 7), start);
   const at = start + head.length;
   const name = written(shape.name);
-  const line = lead(start, shape.mark) + head + (shape.label ? pad(name, column(model?.label?.span, at + name.length + 2), at) + quote(shape.label) : name);
+  const line = lead(start, shape.mark) + head + (shape.quotedLabel ? pad(name, column(model?.label?.span, at + name.length + 2), at) + shape.quotedLabel : name);
   if (service && (!like || like.span.line === service.close.line)) text.insertBefore(service.close, line);
   else if (like) text.insertAfter(like.span.line, line);
   else {
@@ -177,10 +188,14 @@ export interface NewConnection {
   label?: string | null;
 }
 
+function sameConnection(c: FlowConnection, { from, to, async = false, label }: NewConnection): boolean {
+  return c.from.text === from && c.to.text === to && c.async === async && (c.label?.text || null) === (label || null);
+}
+
 export function connect(source: string, { from, to, async = false, label = null }: NewConnection, tracked = false): string {
   const { doc } = parseFlow(source);
   const text = new Text(source);
-  const same = doc.connections.filter((c) => c.from.text === from && c.to.text === to && c.async === async && (c.label?.text || null) === (label || null));
+  const same = doc.connections.filter((c) => sameConnection(c, { from, to, async, label }));
   if (same.some((c) => isIn(c.mark, edited(tracked)))) return source;
   if (same.length) {
     // The other version has it: now both do
@@ -233,10 +248,15 @@ function editConnection(source: string, index: number, tracked: boolean, edit: E
   const c = doc.connections[index];
   const versions = c ? versionsOf(doc)(c) : [];
   if (!versions.includes(edited(tracked))) return source;
-  if (c.mark || (!tracked && versions.length === 2)) return join(edit(source, c, doc));
+  if (c.mark || (!tracked && versions.length === 2)) {
+    const next = edit(source, c, doc);
+    return next === source ? source : join(next);
+  }
   const text = new Text(source);
   text.mark(c, ...versions);
-  return editConnection(text.toString(), index + versions.length - 1, tracked, edit);
+  const split = text.toString();
+  const next = editConnection(split, index + versions.length - 1, tracked, edit);
+  return next === split ? source : next;
 }
 
 /** A line as is and one to be that say the same become one line for both */
@@ -254,7 +274,8 @@ function join(source: string): string {
 /** One line for both versions again. It says what the one as is says */
 function rejoin(source: string, doc: FlowDocument, was: Statement, now: Statement): string {
   const text = new Text(source);
-  if (now.span.line === was.span.line + 1) {
+  const sameService = !("kind" in was && "kind" in now) || was.service?.text === now.service?.text;
+  if (sameService && now.span.line === was.span.line + 1) {
     // In the place of the lower one, which has the comment
     const { line, col, len } = bare(was);
     text.replace(bare(now), text.lines[line - 1].slice(col - 1, col - 1 + len));
@@ -365,7 +386,10 @@ export const setOutcome = (source: string, index: number, outcome: Outcome | nul
 
 /** Lead a connection from or to another shape */
 export const reconnect = (source: string, index: number, end: "from" | "to", name: string, tracked = false): string =>
-  editConnection(source, index, tracked, (source, c) => {
+  editConnection(source, index, tracked, (source, c, doc) => {
+    if (c[end].text === name) return source;
+    const next = { from: c.from.text, to: c.to.text, [end]: name, async: c.async, label: c.label?.text };
+    if (doc.connections.some((other) => (!c.mark || isIn(other.mark, c.mark.version)) && sameConnection(other, next))) return source;
     const text = new Text(source);
     text.rename(c[end], name);
     return text.toString();
@@ -535,9 +559,11 @@ export function moveToService(source: string, names: Iterable<string>, service: 
     out = editShape(out, name, tracked, (source, node, doc) => {
       if ((node.service?.text ?? null) === service) return source;
       const text = new Text(source);
+      const label = node.label?.span;
+      const quotedLabel = label ? text.lines[label.line - 1].slice(label.col - 1, label.col - 1 + label.len) : null;
       text.remove(node.span);
       const left = service !== null && !doc.services.some((s) => s.name.text === service) ? addService(text.toString(), service) : text.toString();
-      return writeShape(left, { kind: node.kind, name, label: node.label?.text ?? null, service, mark: node.mark?.version ?? null });
+      return writeShape(left, { kind: node.kind, name, quotedLabel, service, mark: node.mark?.version ?? null });
     });
   return out;
 }

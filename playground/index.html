@@ -207,7 +207,7 @@ button { cursor: pointer; }
 .find-btn .kbd { margin-left: auto; }
 .head-actions { margin-left: auto; display: inline-flex; gap: 4px; }
 
-/* download menu: plain (any page) or the whiteboard, light or dark */
+/* download menu: plain (transparent) or the whiteboard, light or dark */
 .menu-wrap { position: relative; display: inline-flex; }
 .menu {
   position: absolute;
@@ -898,7 +898,7 @@ body { display: block; overflow: hidden; }
           </button>
           <div class="menu" id="download-menu" role="menu" aria-label="Download SVG" hidden>
             <button type="button" role="menuitem" id="download-png"><span class="menu-title">PNG image</span><span class="menu-sub">Current theme, up to 2x resolution</span></button>
-            <button type="button" role="menuitem" data-variant="plain"><span class="swatch graphite" aria-hidden="true"></span><span class="menu-title">Plain</span><span class="menu-sub">No background, fits any page</span></button>
+            <button type="button" role="menuitem" data-variant="plain"><span class="swatch graphite" aria-hidden="true"></span><span class="menu-title">Plain</span><span class="menu-sub">Transparent, follows system theme</span></button>
             <button type="button" role="menuitem" data-variant="dark"><span class="swatch sw-dark" aria-hidden="true"></span><span class="menu-title">Dark</span><span class="menu-sub">Cards on a dotted dark board</span></button>
             <button type="button" role="menuitem" data-variant="light"><span class="swatch sw-light" aria-hidden="true"></span><span class="menu-title">Light</span><span class="menu-sub">White cards on a dotted gray board</span></button>
             <button type="button" role="menuitem" id="copy-svg"><span class="menu-title">Copy SVG</span><span class="menu-sub">Paste the drawing anywhere</span></button>
