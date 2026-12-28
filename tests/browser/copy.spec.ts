@@ -216,6 +216,26 @@ test("cuts and pastes in the As is half even after Cut clears the selection", as
   expect(await code(page)).toMatch(/^step +old "Refund"/m);
 });
 
+test("copies, pastes and duplicates after a click on a button, and puts a tool in hand away", async ({ page }) => {
+  await open(page);
+  await shape(page, "pay").click();
+  // Safari leaves the focus where it was
+  await page.locator("#zoom-in").click();
+  await page.keyboard.press("ControlOrMeta+d");
+  await expect.poll(() => selected(page)).toEqual(["pay2"]);
+  await page.locator("#undo").click();
+  await shape(page, "cart").click();
+  const copy = await clipboard(page, "copy");
+  await page.locator('[data-tool="step"]').click();
+  await clipboard(page, "paste", copy.text);
+  await expect(page.locator('[data-tool=""]')).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#ctx")).toBeVisible();
+  // The board is behind the files
+  await page.locator("#document-name").click();
+  await page.locator('.kinds [aria-current="page"]').focus();
+  expect((await clipboard(page, "cut")).handled).toBe(false);
+});
+
 test("leaves page text, fields, the editor and the browser's unclaimed shortcut alone", async ({ page }) => {
   await open(page);
   const duplicate = () => page.evaluate(() => !document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "d", metaKey: true, ctrlKey: true })));

@@ -228,6 +228,33 @@ describe("earlier versions of a flowchart", () => {
     expect(values.get(FlowFiles.key(a))).toEqual(JSON.stringify(a));
   });
 
+  it("keeps every snapshot when the file does not fit without them either", () => {
+    const { files, storage } = setup();
+    const a = file("a"), b = file("b");
+    files.save(a);
+    files.checkpoint(a, false, 1);
+    files.checkpoint({ ...a, source: "step next" }, false, 2);
+    files.checkpoint(b, false, 3);
+    const before = [files.versions("a"), files.versions("b")];
+    const { setItem } = storage;
+    storage.setItem = (k, v) => {
+      if (k === FlowFiles.key(a)) throw new DOMException("Full", "QuotaExceededError");
+      setItem(k, v);
+    };
+    expect(files.save({ ...a, source: "step huge" })).toBe(false);
+    expect([files.versions("a"), files.versions("b")]).toEqual(before);
+  });
+
+  it("keeps every snapshot when the browser refuses to store anything", () => {
+    const { files, storage } = setup();
+    files.checkpoint(file("a"), false, 1);
+    storage.setItem = () => {
+      throw new DOMException("Denied", "SecurityError");
+    };
+    expect(files.save(file("a"))).toBe(false);
+    expect(files.versions("a")).toHaveLength(1);
+  });
+
   it("drops old versions if a new one does not fit, and keeps the file when no history fits", () => {
     const { files, storage } = setup();
     const { setItem } = storage;

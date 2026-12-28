@@ -1444,8 +1444,7 @@ export class Board {
     this.put(this.tool, p);
   }
   placeOnLine(kind: NodeKind, key: string): void {
-    const line = this.lines.get(key)?.line;
-    if (line && !line.gone) this.put(kind, part(line.points, 0.5).at(-1)!, key, false);
+    this.put(kind, part(this.lines.get(key)!.line.points, 0.5).at(-1)!, key, false);
   }
   private put(kind: NodeKind, p: FlowPoint, line = this.targetLine(), animate = true): void {
     const half = line ? halfOf(line) : this.halfAt(p);

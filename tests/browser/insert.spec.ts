@@ -176,7 +176,7 @@ test("a loose shape cannot split an arrow in the other half of Both", async ({ p
   expect(await code(page)).toContain("cart -> done");
 });
 
-test("the removed arrow in Changes is never a target", async ({ page }) => {
+test("the removed arrow in Changes is never a target, and Enter puts the shape beside the flow", async ({ page }) => {
   const source = flow.replace("cart -> done", "- cart -> done") + layout;
   await open(page, source);
   const { x, y } = await middle(page);
@@ -185,5 +185,9 @@ test("the removed arrow in Changes is never a target", async ({ page }) => {
   await expect(page.locator(".fl-ghost.is-on")).toHaveCount(1);
   await expect(target(page)).toHaveCount(0);
   await page.keyboard.press("Enter");
-  expect(await code(page)).toBe(source);
+  await expect(page.locator(".fl-write textarea")).toBeFocused();
+  await page.keyboard.press("Enter");
+  const after = await code(page);
+  expect(after).toContain("+ step step1\n");
+  expect(after.match(/.*->.*/g)).toEqual(["- cart -> done"]);
 });

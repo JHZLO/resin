@@ -9,7 +9,7 @@
 // kept as it is, and what is new gets a mark. Any other edit of a document with two versions is one of
 // the version as is, and of what the two share.
 
-import { type Ident, type Span, quoteName } from "../ast.ts";
+import type { Ident, Span } from "../ast.ts";
 import { lex } from "../lexer.ts";
 import type { FlowArea, FlowConnection, FlowDocument, FlowNode, FlowPosition, FlowService, FlowVersion, NodeKind, Outcome, ShapeColor } from "./ast.ts";
 import { type Direction, placeFlow } from "./geometry.ts";
@@ -49,10 +49,10 @@ const fromBelow = <T extends { span: Span }>(items: readonly T[]): T[] => [...it
 /** The document as lines, changed from the bottom up so positions above a change stay valid */
 class Text {
   readonly lines: string[];
-  readonly newline: string;
+  private readonly newline: string;
   constructor(source: string) {
     this.newline = source.includes("\r\n") ? "\r\n" : "\n";
-    this.lines = source.split("\n");
+    this.lines = source.split(/\r?\n/);
   }
   replace(span: Span, text: string): void {
     const line = this.lines[span.line - 1];
@@ -118,12 +118,13 @@ class Text {
   }
   /** Add lines at the end of a block. One that closes on the line of its last statement opens up */
   insertBefore(close: Span, ...text: string[]): void {
-    const before = this.lines[close.line - 1].slice(0, close.col - 1).trimEnd();
-    // Leave the whitespace before the brace with it, even when the whole block was on one line.
-    this.replace({ ...close, col: before.length + 1, len: 0 }, (before ? this.newline : "") + text.join(this.newline) + this.newline);
+    const line = this.lines[close.line - 1];
+    const before = line.slice(0, close.col - 1);
+    if (before.trim()) this.lines.splice(close.line - 1, 1, before.trimEnd(), ...text, line.slice(close.col - 1));
+    else this.insertAfter(close.line - 1, ...text);
   }
   toString(): string {
-    return this.lines.join("\n");
+    return this.lines.join(this.newline);
   }
 }
 
@@ -139,6 +140,9 @@ interface NewShape {
   kind: NodeKind;
   name: string;
   quotedLabel: string | null;
+}
+/** Where new shapes go */
+interface Among {
   service: string | null;
   mark: FlowVersion | null;
 }
@@ -148,29 +152,32 @@ export function addShape(source: string, kind: NodeKind, options: { name?: strin
   const taken = new Set(parseFlow(source).doc.nodes.map((n) => n.name.text));
   let name = options.name ?? "";
   for (let i = 1; !name || taken.has(name); i++) name = `${kind}${i}`;
-  return { source: writeShape(source, { kind, name, quotedLabel: options.label ? quote(options.label) : null, service: options.service ?? null, mark: options.tracked ? "to-be" : null }), name };
+  return { source: writeShapes(source, [{ kind, name, quotedLabel: options.label ? quote(options.label) : null }], { service: options.service ?? null, mark: options.tracked ? "to-be" : null }), name };
 }
 
-function writeShape(source: string, shape: NewShape): string {
+function writeShapes(source: string, shapes: readonly NewShape[], among: Among): string {
   const { doc } = parseFlow(source);
   const text = new Text(source);
-  const service = doc.services.find((s) => s.name.text === shape.service);
+  const service = doc.services.find((s) => s.name.text === among.service);
   const like = last(doc.nodes.filter((n) => (n.service?.text ?? null) === (service?.name.text ?? null)));
   // In the columns of the shape it is written after, unless that one is on the line of its service
   const model = like?.span.line === service?.span.line ? undefined : like;
-  const start = model ? startLike(doc, model, shape.mark) : service || shape.mark ? 3 : 1;
+  const start = model ? startLike(doc, model, among.mark) : service || among.mark ? 3 : 1;
   const column = (of: Span | undefined, otherwise: number): number => (model && of ? of.col - bare(model).col + start : otherwise);
-  const head = pad(shape.kind, column(model?.name.span, start + 7), start);
-  const at = start + head.length;
-  const name = written(shape.name);
-  const line = lead(start, shape.mark) + head + (shape.quotedLabel ? pad(name, column(model?.label?.span, at + name.length + 2), at) + shape.quotedLabel : name);
-  if (service && (!like || like.span.line === service.close.line)) text.insertBefore(service.close, line);
-  else if (like) text.insertAfter(like.span.line, line);
+  const wide = Math.max(...shapes.map((s) => written(s.name).length));
+  const lines = shapes.map((shape) => {
+    const head = pad(shape.kind, column(model?.name.span, start + 7), start);
+    const at = start + head.length;
+    const name = written(shape.name);
+    return lead(start, among.mark) + head + (shape.quotedLabel ? pad(name, column(model?.label?.span, at + wide + 2), at) + shape.quotedLabel : name);
+  });
+  if (service && (!like || like.span.line === service.close.line)) text.insertBefore(service.close, ...lines);
+  else if (like) text.insertAfter(like.span.line, ...lines);
   else {
     // The first shape outside a service: above the connections, or below everything there is
     const next = doc.connections[0]?.span.line ?? firstLook(doc);
-    if (next) text.insertAfter(next - 1, line, "");
-    else append(text, [line]);
+    if (next) text.insertAfter(next - 1, ...lines, "");
+    else append(text, lines);
   }
   return text.toString();
 }
@@ -179,7 +186,7 @@ function writeShape(source: string, shape: NewShape): string {
 const firstLook = ({ colors, layout }: FlowDocument): number | undefined => [colors, layout].flatMap((block) => block?.span.line ?? []).sort((a, b) => a - b)[0];
 
 /** Add lines at the end, after one empty line, and end the text with a newline */
-function append(text: Text, lines: string[]): void {
+function append(text: Text, lines: readonly string[]): void {
   while (text.lines.length && !last(text.lines)!.trim()) text.lines.pop();
   if (text.lines.length) text.lines.push("");
   text.lines.push(...lines, "");
@@ -208,19 +215,23 @@ export function connect(source: string, { from, to, async = false, label = null 
   }
   // After the connections that already leave the shape, so its ways out stay together
   const like = last(doc.connections.filter((c) => c.from.text === from)) ?? last(doc.connections);
-  const line = connectionLine(doc, like, tracked ? "to-be" : null, { from, to, async, label });
-  if (like) text.insertAfter(like.span.line, line);
-  else if (firstLook(doc)) text.insertAfter(firstLook(doc)! - 1, line, "");
-  else append(text, [line]);
+  writeConnections(doc, text, like, [connectionLine(doc, like, tracked ? "to-be" : null, { from, to, async, said: label && quote(label) })]);
   return text.toString();
 }
 
-function connectionLine(doc: FlowDocument, like: FlowConnection | undefined, mark: FlowVersion | null, { from, to, async, label }: NewConnection): string {
+function writeConnections(doc: FlowDocument, text: Text, like: FlowConnection | undefined, lines: readonly string[]): void {
+  if (like) text.insertAfter(like.span.line, ...lines);
+  else if (firstLook(doc)) text.insertAfter(firstLook(doc)! - 1, ...lines, "");
+  else append(text, lines);
+}
+
+/** `said`: what comes after the names, as it is written */
+function connectionLine(doc: FlowDocument, like: FlowConnection | undefined, mark: FlowVersion | null, { from, to, async, said }: { from: string; to: string; async: boolean; said: string | null }): string {
   const start = like ? startLike(doc, like, mark) : mark ? 3 : 1;
   const head = pad(written(from), like ? like.arrow.col - bare(like).col + start : 0, start);
   const target = written(to);
   const at = start + head.length + 3;
-  return `${lead(start, mark)}${head}${async ? "~>" : "->"} ${label ? pad(target, tailColumn(doc.connections, start), at) + quote(label) : target}`;
+  return `${lead(start, mark)}${head}${async ? "~>" : "->"} ${said ? pad(target, tailColumn(doc.connections, start), at) + said : target}`;
 }
 
 /** What a line has after its names: what it says, and in front of that what the answer means */
@@ -404,17 +415,22 @@ export const reconnect = (source: string, index: number, end: "from" | "to", nam
 
 /** Put a loose shape into a connection. The answer and the comment stay with the way out of the first shape. */
 export function splitConnection(source: string, index: number, name: string, label: string | null, tracked = false): string {
-  const next = editConnection(source, index, tracked, (source, c, doc) => {
+  return editConnection(source, index, tracked, (source, c, doc) => {
+    const has = (version: FlowVersion): boolean => doc.nodes.some((n) => n.name.text === name && isIn(n.mark, version));
     const version = edited(tracked);
-    if (!doc.nodes.some((n) => n.name.text === name && isIn(n.mark, version))) return source;
+    if (!has(version)) return source;
     const versions = versionsOf(doc);
     if (doc.connections.some((l) => (l.from.text === name || l.to.text === name) && versions(l).includes(version))) return source;
     const text = new Text(source);
+    // A shape that is only as is comes into the arrow of that version
+    if (!c.mark && versions(c).length === 2 && !has("to-be")) {
+      text.mark(c, "as-is", "to-be");
+      return splitConnection(text.toString(), index, name, label);
+    }
     text.rename(c.to, name);
-    text.insertAfter(c.span.line, connectionLine(doc, c, c.mark?.version ?? null, { from: name, to: c.to.text, async: c.async, label }));
+    text.insertAfter(c.span.line, connectionLine(doc, c, c.mark?.version ?? null, { from: name, to: c.to.text, async: c.async, said: label && quote(label) }));
     return text.toString();
   });
-  return next !== source && source.includes("\r\n") ? next.replace(/\r?\n/g, "\r\n") : next;
 }
 
 /** Remove connections by their place, and shapes with every connection, color and position they have. In a
@@ -585,16 +601,16 @@ export function moveToService(source: string, names: Iterable<string>, service: 
       const quotedLabel = label ? text.lines[label.line - 1].slice(label.col - 1, label.col - 1 + label.len) : null;
       text.remove(node.span);
       const left = service !== null && !doc.services.some((s) => s.name.text === service) ? addService(text.toString(), service) : text.toString();
-      return writeShape(left, { kind: node.kind, name, quotedLabel, service, mark: node.mark?.version ?? null });
+      return writeShapes(left, [{ kind: node.kind, name, quotedLabel }], { service, mark: node.mark?.version ?? null });
     });
   return out;
 }
 
 /** An empty service above the connections */
-export function addService(source: string, name: string): string {
+export function addService(source: string, name: string, description: string | null = null): string {
   const { doc } = parseFlow(source);
   const text = new Text(source);
-  const block = [`service ${written(name)} {`, "}"];
+  const block = [`service ${written(name)}${description ? ` ${quoted(description)}` : ""} {`, "}"];
   const before = last(doc.services)?.close.line;
   const next = doc.connections[0]?.span.line ?? firstLook(doc);
   if (before) text.insertAfter(before, "", ...block);
@@ -604,7 +620,8 @@ export function addService(source: string, name: string): string {
 }
 
 /** One flow as it appears on the board, without marks or comments. An area goes with a
- *  selected service, while a selection of shapes keeps just its service membership. */
+ *  selected service, while a selection of shapes keeps just its service membership. Without a version it
+ *  is what is to be, and what is gone from it only with a shape that was picked and is gone too */
 export function copyFlow(source: string, selection: { shapes: Iterable<string>; service?: string | null; version?: FlowVersion; positions?: ReadonlyMap<string, FlowPoint> }): string {
   const { doc, model } = compileFlow(source);
   if (!model) return "";
@@ -613,7 +630,8 @@ export function copyFlow(source: string, selection: { shapes: Iterable<string>; 
   const shapes = flow.shapes.filter((s) => selection.service ? s.service === selection.service : picked.has(s.name));
   const names = new Set(shapes.map((s) => s.name));
   const services = flow.services.filter((s) => s.name === selection.service || shapes.some((n) => n.service === s.name));
-  const connections = flow.connections.filter((c) => names.has(c.from) && names.has(c.to));
+  const gone = new Set(shapes.filter((s) => s.change?.kind === "removed").map((s) => s.name));
+  const connections = flow.connections.filter((c) => names.has(c.from) && names.has(c.to) && (c.change?.kind !== "removed" || gone.has(c.from) || gone.has(c.to)));
   const text = insertFlow("", doc, { ...flow, shapes, services, connections }, false, false);
   const positions = new Map<string, FlowPoint>();
   for (const s of shapes) {
@@ -624,9 +642,11 @@ export function copyFlow(source: string, selection: { shapes: Iterable<string>; 
   return place(text.source, positions, areas);
 }
 
-/** The new names and the places they came from. The board moves them together in the same edit. */
+/** The new names and the places they came from. The board moves them together in the same edit. Of a plan
+ *  only what is to be comes along: here it would be one flow with the parts of two. */
 export function pasteFlow(source: string, fragment: string, options: { tracked?: boolean; reuseServices?: boolean; direction?: Direction } = {}) {
-  const { doc, model } = compileFlow(fragment);
+  const { doc, model: whole } = compileFlow(fragment);
+  const model = whole && flowVersion(whole, "to-be");
   if (!model || (!model.shapes.length && !model.services.some((s) => s.area))) return null;
   // Coordinates must still be writable as integers after the board moves them.
   if (doc.layout?.positions.some(({ x, y }) => ![x, y].every(Number.isSafeInteger)) || doc.layout?.areas.some(({ x, y, w, h }) => ![x, y, w, h].every(Number.isSafeInteger))) return null;
@@ -650,51 +670,33 @@ function freeNames(names: string[], taken: Set<string>): Map<string, string> {
   return out;
 }
 
+/** `original`: the document the flow is from, for texts as they were written */
 function insertFlow(source: string, original: FlowDocument, flow: FlowModel, tracked: boolean, reuseServices: boolean) {
   const { doc } = parseFlow(source);
-  const text = new Text(source);
   const names = freeNames(flow.shapes.map((s) => s.name), new Set([...doc.nodes, ...(doc.layout?.positions ?? []), ...(doc.colors?.entries ?? [])].map((n) => n.name.text)));
   const taken = new Set([...doc.services, ...(doc.layout?.areas ?? [])].map((s) => s.name.text));
   if (reuseServices) for (const s of doc.services) taken.delete(s.name.text);
   const services = freeNames(flow.services.map((s) => s.name), taken);
-  const id = (name: string) => quoteName(names.get(name)!);
-  const { newline } = text;
-  const sign = tracked ? "+ " : "";
-  const shapes = (service: string | null) => flow.shapes.filter((s) => s.service === service).map((s) => {
-    const label = s.label === names.get(s.name) ? "" : " " + quoted(s.label);
-    return (service && !tracked ? "  " : "") + sign + s.kind.padEnd(7) + id(s.name) + label;
-  });
-  const blocks = [shapes(null)];
-  for (const { name } of flow.services) {
-    const existing = reuseServices && doc.services.find((s) => s.name.text === name);
-    const lines = shapes(name);
-    if (existing) text.insertBefore(existing.close, ...lines);
-    else {
-      const description = original.services.find((s) => s.name.text === name)?.description;
-      blocks.push([`service ${quoteName(services.get(name)!)}${description ? " " + quoted(description) : ""} {`, ...lines, "}"]);
-    }
+  const mark = tracked ? "to-be" : null;
+  let out = source;
+  for (const service of [null, ...flow.services]) {
+    const name = service && services.get(service.name)!;
+    if (service && !doc.services.some((s) => s.name.text === name)) out = addService(out, name!, original.services.find((s) => s.name.text === service.name)?.description);
+    const shapes = flow.shapes.filter((s) => s.service === (service && service.name)).map((s) => ({ kind: s.kind, name: names.get(s.name)!, quotedLabel: s.label === names.get(s.name) ? null : quoted(s.label) }));
+    if (shapes.length) out = writeShapes(out, shapes, { service: name, mark });
   }
-  const writeBlocks = (before: number | undefined) => {
-    const lines = blocks.splice(0).filter((b) => b.length).map((b) => b.join(newline)).join(newline + newline);
-    if (!lines) return;
-    if (before) text.replace({ line: before, col: 1, len: 0 }, lines + newline + newline);
-    else {
-      const gap = !source || source.endsWith(newline + newline) ? "" : source.endsWith("\n") ? newline : newline + newline;
-      text.lines[text.lines.length - 1] += gap + lines + newline;
-    }
-  };
-  if (doc.connections.length) writeBlocks(doc.connections[0].span.line);
-  blocks.push(flow.connections.map((c) => {
-    const label = original.connections[c.index].label;
-    return sign + [id(c.from), c.async ? "~>" : "->", id(c.to), c.outcome, label && quoted(label.text)].filter(Boolean).join(" ");
-  }));
-  const colors = flow.shapes.flatMap((s) => s.color ? [`  ${id(s.name)}  ${s.color}`] : []);
-  if (colors.length) {
-    if (doc.colors) text.insertBefore(doc.colors.close, ...colors);
-    else blocks.push(["colors {", ...colors, "}"]);
+  if (flow.connections.length) {
+    const { doc } = parseFlow(out);
+    const text = new Text(out);
+    const like = last(doc.connections);
+    writeConnections(doc, text, like, flow.connections.map(({ index, from, to, async, outcome }) => {
+      const label = original.connections[index].label;
+      return connectionLine(doc, like, mark, { from: names.get(from)!, to: names.get(to)!, async, said: [outcome, label && quoted(label.text)].filter(Boolean).join(" ") });
+    }));
+    out = text.toString();
   }
-  writeBlocks(firstLook(doc));
-  return { source: text.toString(), names, services };
+  for (const color of new Set(flow.shapes.flatMap((s) => s.color ?? []))) out = setColor(out, flow.shapes.filter((s) => s.color === color).map((s) => names.get(s.name)!), color);
+  return { source: out, names, services };
 }
 
 /** A service name nothing has yet */

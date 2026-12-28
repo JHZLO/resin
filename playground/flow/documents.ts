@@ -157,13 +157,16 @@ export class FlowFiles {
 
   private write(key: string, value: string | Snapshot[]): void {
     const storage = this.storage!;
+    let refusal: unknown;
     const attempt = () => {
       try {
         storage.setItem(key, typeof value === "string" ? value : JSON.stringify(value));
         return true;
       } catch (error) {
-        if (error instanceof Error && (error.name === "QuotaExceededError" || error.message === "QuotaExceededError")) return false;
-        throw error;
+        // Firefox has another name for a full store. Any other refusal is not about room
+        if (!(error instanceof Error && /quota/i.test(error.name))) throw error;
+        refusal = error;
+        return false;
       }
     };
     if (attempt()) return;
@@ -175,6 +178,7 @@ export class FlowFiles {
       const k = storage.key(i);
       if (k?.startsWith(HISTORY) && k !== key) histories.set(k, this.versions(k.slice(HISTORY.length)));
     }
+    const before = [...histories.keys()].flatMap((k) => (k === key ? [] : [[k, storage.getItem(k)!] as const]));
     const oldest = [...histories].flatMap(([k, list]) => list.length ? list.map(v => ({ k, at: v.at })) : [{ k, at: -Infinity }]).sort((a, b) => a.at - b.at);
     for (const { k } of oldest) {
       const list = histories.get(k)!;
@@ -188,7 +192,9 @@ export class FlowFiles {
       }
       if (attempt()) return;
     }
-    throw new Error("QuotaExceededError");
+    // It does not fit without them either, so they stay
+    for (const [k, kept] of before) storage.setItem(k, kept);
+    throw refusal;
   }
 
   /** False when this browser does not keep it: storage is full or turned off */

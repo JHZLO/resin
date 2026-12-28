@@ -55,6 +55,7 @@ test("keeps the drawing from before an edit across a reload, and restores it wit
   await page.locator("#toast").getByRole("button", { name: "Undo" }).click();
   await expect(page.locator("#undo")).toBeDisabled();
   await expect(page.locator("#views")).toBeHidden();
+  await expect(page.locator(".fl-node.is-selected")).toHaveCount(0);
   await expect(page.locator("#direction")).toHaveAttribute("data-direction", "right");
   await expect.poll(() => code(page)).toBe(flow);
   await page.locator("#redo").click();

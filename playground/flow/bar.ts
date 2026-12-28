@@ -252,7 +252,7 @@ export class Bar {
     const advice = subject.is === "shapes" && subject.advice;
     this.note.hidden = !note && !advice;
     this.note.textContent = note;
-    if (advice) this.note.insertAdjacentHTML("beforeend", (note ? ". " : "") + adviceMarkup(advice.replace(/^./, (c) => c.toUpperCase())));
+    if (advice) this.note.insertAdjacentHTML("beforeend", `${note ? ". " : ""}<span class="ctx-advice">${adviceMarkup(advice.replace(/^./, (c) => c.toUpperCase()))}</span>`);
     const hidden = this.box.hidden;
     this.box.hidden = false;
     this.pill?.to(this.inner.querySelector(on), animate && !hidden);

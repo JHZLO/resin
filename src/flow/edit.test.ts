@@ -90,6 +90,11 @@ describe("putting a shape into an arrow", () => {
     expect(splitConnection(shapes + "a -> b", 0, "m", null)).toBe(shapes + "a -> m\nm -> b");
   });
 
+  it("leaves the arrow to be alone when the shape is only as is", () => {
+    const plan = shapes.replace("step m", "- step m");
+    expect(splitConnection(plan + 'a -> b "ok"  %% soon\n', 0, "m", null)).toBe(plan + '- a -> m "ok"\n- m -> b\n+ a -> b "ok"  %% soon\n');
+  });
+
   it("leaves missing, removed and already connected parts alone", () => {
     const source = shapes + "a -> b\n";
     for (const name of ["a", "b", "unknown"]) expect(splitConnection(source, 0, name, null, true)).toBe(source);
@@ -172,7 +177,28 @@ describe("copy and paste", () => {
     }
     const removed = copyFlow(plan, { shapes: ["gone"], positions: new Map([["gone", { x: -24, y: 12 }]]) });
     expect(compileFlow(removed).model!.shapes).toMatchObject([{ name: "gone", at: { x: -24, y: 12 } }]);
-    expect(pasteFlow(plan, removed, { tracked: true })!.source).toContain('+ step   gone2 "gone"');
+    expect(pasteFlow(plan, removed, { tracked: true })!.source).toContain('+ step gone2  "gone"');
+  });
+
+  it("leaves out an arrow the plan has taken away, unless a shape goes with it", () => {
+    const plan = 'step a\nstep b\n+ step m\n- step old\n- a -> b "ok"\n+ a -> m "ok"\n+ m -> b\n- b -> old\n';
+    const arrows = (shapes: string[]) => compileFlow(copyFlow(plan, { shapes })).model!.connections.map((c) => `${c.from}>${c.to}`);
+    expect(arrows(["a", "b", "m"])).toEqual(["a>m", "m>b"]);
+    expect(arrows(["b", "old"])).toEqual(["b>old"]);
+  });
+
+  it("takes what is to be from the text of a plan", () => {
+    const plan = '- step pay "Pay"\n+ step card "Card"\n- end done "Sent"\n+ end done "Delivered"\n- pay -> done\n+ card -> done\n';
+    const { model } = compileFlow(pasteFlow("", plan)!.source);
+    expect(model!.shapes.map((s) => s.label)).toEqual(["Card", "Delivered"]);
+    expect(model!.connections.map((c) => [c.from, c.to])).toEqual([["card", "done"]]);
+  });
+
+  it("writes into the columns of the document, and leaves a comment with the lines under it", () => {
+    const before = 'start cart    "Cart"\nend   receipt "Receipt"\n\n%% The way through\ncart     -> receipt pass "paid"\n';
+    expect(pasteFlow(before, copyFlow(before, { shapes: ["cart", "receipt"] }))!.source).toBe(
+      'start cart    "Cart"\nend   receipt "Receipt"\nstart cart2   "Cart"\nend   receipt2 "Receipt"\n\n%% The way through\ncart     -> receipt pass "paid"\ncart2    -> receipt2 pass "paid"\n',
+    );
   });
 
   it("leaves free names and orphaned colors and positions alone, even when pasting several numbered names", () => {

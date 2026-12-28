@@ -256,7 +256,8 @@ function draw(options: Draw = {}): void {
     toast("Could not lay the flowchart out. Change it to try again.");
   });
 }
-/** A drag writes positions right away. Remember whether it started in an automatic layout. */
+/** The shapes under the hand, by their names in the text. A drag writes positions right away: `auto` says
+ *  whether it started in an automatic layout */
 let held: { names: ReadonlySet<string>; auto: boolean } | null = null;
 /** How long it took to lead every connector, in milliseconds */
 let effort = 0;
@@ -977,12 +978,14 @@ byId("editor").addEventListener("focusin", () => {
 function step(back: boolean, animate: boolean): void {
   if (!(back ? undoDepth : redoDepth)(editor.view.state)) return;
   const had = new Set(board.scene.shapes.map((s) => s.name));
+  const halves = view() === "both";
   edit = {
     animate,
     // What comes back is what the eye and the keys go to
     then() {
       const again = board.scene.shapes.map((s) => s.name).filter((n) => !had.has(n));
-      if (!again.length) return;
+      // Next to each other the shapes have other names: with another view nothing has come back
+      if (!again.length || halves !== (view() === "both")) return;
       // What is back in both halves went as is
       board.select({ shapes: new Set(again.filter((n) => halfOf(n) === halfOf(again[0]))), line: null });
       board.reveal(again[0], animate);
@@ -1113,7 +1116,9 @@ function placeInMiddle(kind: Tool): void {
     const [left, top] = w ? [x - standOf(scene, AS_IS).x, y + h - standOf(scene, "").y + 48] : [middle.x - PLOT.w / 2, middle.y - PLOT.h / 2];
     return enclose({ x: snapEdge(left), y: snapEdge(top), ...PLOT }, [], "", false);
   }
-  if (board.selection.line) return board.placeOnLine(kind, board.selection.line);
+  // One that is only as is takes nothing in: the shape goes where it would without it
+  const { line } = board.selection;
+  if (line && board.scene.lines.some((l) => l.key === line && !l.gone)) return board.placeOnLine(kind, line);
   const spot = model.shapes.length ? beside(model, at, { kind, label: "" }, null, file.direction) : middle;
   const added = addShape(source(), kind, { tracked: tracked("") });
   setTool(null, false);
@@ -1138,7 +1143,8 @@ viewport.addEventListener("mousedown", (e) => {
 });
 
 function boardHasKeys(): boolean {
-  if (document.activeElement !== viewport && document.activeElement !== document.body) return false;
+  // A button keeps the focus after a click, but what is selected is still on the board
+  if (document.activeElement?.closest("input, textarea, select, .cm-editor, .menu") || document.querySelector(".files:not([hidden])")) return false;
   if (boardPane.inert || board.busy || writer.open || window.getSelection()?.toString()) return false;
   if (typing) readTyped();
   return !board.locked;
@@ -1182,6 +1188,7 @@ function paste(text: string, origin: typeof copied, duplicate: boolean): void {
   const half = view() === "both" && same && !shapes.size && !service && !line ? origin.half : hand();
   const added = pasteFlow(source(), text, { tracked: tracked(half), reuseServices: same && !origin.service, direction: file.direction });
   if (!added) return toast("Paste a flowchart in .flow text");
+  setTool(null, false);
   const { names, services, positions, areas } = added;
   const whole = origin?.service || !names.length;
   // A duplicate can still follow the automatic layout. A paste needs a place, even on an empty board.
@@ -1213,8 +1220,7 @@ function paste(text: string, origin: typeof copied, duplicate: boolean): void {
     animate: false,
     half,
     then() {
-      if (whole) selectService(services[0] + half);
-      else board.select({ shapes: new Set(names.map((n) => n + half)), line: null });
+      board.select(whole ? { shapes: new Set(), line: null, service: services[0] + half } : { shapes: new Set(names.map((n) => n + half)), line: null }, false);
       if (auto && names.length) board.reveal(names[0] + half, false);
     },
   });
