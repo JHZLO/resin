@@ -9,7 +9,7 @@
 // what resin really accepts.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import ELK from "elkjs";
 import { build } from "esbuild";
 import { Marked } from "marked";
@@ -89,6 +89,20 @@ const MARK = MARK_FILE.replace(/<title>[^<]*<\/title>\s*/, "")
   .replace(/>\s+</g, "><")
   .trim();
 
+/**
+ * What a chat or a feed shows for a link to a page of the site: website/brand/social.png with the title and description.
+ * No og:url: a shared document is in the part of its link after the #, which an address written here would leave out.
+ */
+const social = (title, description) => `<meta property="og:type" content="website">
+<meta property="og:site_name" content="resin">
+<meta property="og:title" content="${esc(title)}">
+<meta property="og:description" content="${esc(description)}">
+<meta property="og:image" content="${SITE}assets/social.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="resin: ERDs and flowcharts, written as text. Two tables joined by a key, and a payment as a flowchart.">
+<meta name="twitter:card" content="summary_large_image">`;
+
 function head(root, title, description) {
   return `<!doctype html>
 <html lang="en" data-root="${root}">
@@ -97,6 +111,7 @@ function head(root, title, description) {
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(description)}">
+${social(title, description)}
 <meta name="color-scheme" content="dark light">
 <link rel="icon" type="image/svg+xml" href="${root}assets/mark.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -327,7 +342,7 @@ async function renderPage(page, index) {
     : "";
 
   const leadHtml = lead ? marked.parser(Object.assign([lead], { links: tokens.links })).replace(/^<p>/, '<p class="page-lead">') : "";
-  const description = lead ? lead.text.replace(/[`*_[\]]/g, "").replace(/\([^)]*\)/g, "").slice(0, 160) : page.title;
+  const description = lead ? lead.text.replace(/[`*_[\]]/g, "").replace(/\([^)]*\)/g, "").replace(/^(?=.{161})(.{0,157})\s.*$/s, "$1...") : page.title;
   const html = `${head(root, `${page.title} - resin docs`, description)}
 </head>
 <body>
@@ -395,13 +410,15 @@ async function renderLanding() {
   const change = highlightResin('- step  pay    "Transfer it by hand"\n+ step  pay    "Refund the card"\n\n- pay -> done  "in 5 days"\n+ pay -> done  "the same day"', true);
   const card = (ico, title, text, more) =>
     `<article class="card" tabindex="0" aria-expanded="false"><span class="chev" aria-hidden="true">&#8964;</span><div class="ico" aria-hidden="true">${ico}</div><h3>${title}</h3><p>${text}</p><div class="more"><pre class="code">${more}</pre></div></article>`;
+  const title = "resin: ERDs and flowcharts, written as text";
   const html = `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>resin: ERDs and flowcharts, written as text</title>
+<title>${title}</title>
 <meta name="description" content="${esc(description)}">
+${social(title, description)}
 <meta name="color-scheme" content="dark">
 <link rel="icon" type="image/svg+xml" href="assets/mark.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -468,8 +485,9 @@ async function renderPlayground() {
     });
     const script = result.outputFiles[0].text.replace(/<\/script/gi, "<\\/script");
     let html = await readFile(`playground/${folder}index.html`, "utf8");
+    const [, title, description] = /<title>(.*?)<\/title>\s*<meta name="description" content="(.*?)">/.exec(html);
     // The page stays self-contained: its icon is the mark as a data URL
-    const parts = { "<!--HEADER-->": header(folder ? "flow" : "erd"), "/*TOKENS*/": tokens, "/*HEADER-CSS*/": headerCss, "/*EDGE-CSS*/": edgeCss, "/*GALLERY-CSS*/": galleryCss, ...styles, "%MARK%": MARK, "%FAVICON%": "data:image/svg+xml," + encodeURIComponent(MARK_FILE), "<!--APP-->": `<script>${script}</script>` };
+    const parts = { "<!--SOCIAL-->": social(title, description), "<!--HEADER-->": header(folder ? "flow" : "erd"), "/*TOKENS*/": tokens, "/*HEADER-CSS*/": headerCss, "/*EDGE-CSS*/": edgeCss, "/*GALLERY-CSS*/": galleryCss, ...styles, "%MARK%": MARK, "%FAVICON%": "data:image/svg+xml," + encodeURIComponent(MARK_FILE), "<!--APP-->": `<script>${script}</script>` };
     for (const [placeholder, text] of Object.entries(parts)) {
       if (!html.includes(placeholder)) throw new Error(`playground/${folder}index.html has no ${placeholder} placeholder`);
       html = html.replace(placeholder, () => text);
@@ -500,6 +518,7 @@ async function renderAssets() {
   await writeFile("site/assets/landing.js", landing.outputFiles[0].text);
   await writeFile("site/assets/landing.css", await readFile("website/landing.css", "utf8"));
   await writeFile("site/assets/mark.svg", MARK_FILE);
+  await copyFile("website/brand/social.png", "site/assets/social.png");
 }
 
 await rm("site/docs", { recursive: true, force: true });
