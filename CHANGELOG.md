@@ -16,6 +16,10 @@ the grammar; the parser then points old syntax at its new form.
 - Double-click the name in the header, or press F2 on it, to rename the open file. On both pages of the playground.
 - Suggestions while you write a flowchart in the editor: shapes, names, colors and answers. Ctrl + Space opens the list before you type. See [Writing a flowchart](https://jhzlo.github.io/resin/docs/playground/#writing-a-flowchart).
 - The list of shortcuts of the flowchart board, with `?` or the keyboard beside Fit. Shift + Tab goes from the board to the bar over the selection.
+- Step through a flowchart plan in Changes or Both with the arrows beside the count, or press N for the next change and Shift + N for the previous one. The board brings each change into view and shows where you are in the plan. See [As is and to be](https://jhzlo.github.io/resin/docs/playground/#as-is-and-to-be).
+- Put a shape into an arrow on the flowchart board. Place it on the arrow, drag a shape with no connections onto it, or select the arrow and press 1 to 5, then Enter. The first half keeps the answer. See [Drawing](https://jhzlo.github.io/resin/docs/playground/#drawing).
+- Duplicate, copy, cut and paste on the flowchart board. The selected shapes keep the arrows between them, and a selected service takes its shapes along. The clipboard holds plain `.flow` text you can paste into another flowchart or a chat. See [Drawing](https://jhzlo.github.io/resin/docs/playground/#drawing).
+- Earlier versions under the cards of a flowchart. Pick a drawing to bring back its text, direction and view, even after a reload. The browser keeps up to 20 versions per flowchart. Undo takes you back in one step. See [Keeping and sharing](https://jhzlo.github.io/resin/docs/playground/#keeping-and-sharing).
 
 ### Changed
 
