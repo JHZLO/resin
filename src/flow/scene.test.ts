@@ -208,6 +208,22 @@ describe("the views of a flow with two versions", () => {
   const shapesOf = (scene: FlowScene) => scene.shapes.map((s) => [s.name, s.lines.join(" "), s.was.join(" "), s.change, s.gone]);
   const linesOf = (scene: FlowScene) => scene.lines.map((l) => [`${l.from}>${l.to}`, l.label, l.was, l.change, l.gone]);
 
+  it("leaves room for the old choice in every view, also beside a shape placed by hand", async () => {
+    const flow = 'start a\n- choice b "Is this the same order as the one on the card statement and has the amount been confirmed?"\n+ step b "Check"\nstep c\nstep d\nend e\na -> b\na -> c\na -> d\nb -> e\nc -> e\nd -> e';
+    for (const direction of DIRECTIONS)
+      for (const layout of ["", "\nlayout {\n  b 7,-13\n}"]) {
+        const all = await views(flow + layout, direction);
+        if (layout) expect(all.changes.shapes.find((s) => s.name === "b")).toMatchObject({ x: 7, y: -13 });
+        for (const scene of Object.values(all)) {
+          for (const s of scene.shapes) {
+            const place = all.changes.shapes.find((t) => t.name === ownName(s.name))!;
+            expect(shifted(s, standOf(scene, halfOf(s.name)), -1)).toMatchObject({ x: place.x, y: place.y });
+            expect(scene.shapes.filter((t) => t !== s && overlap(s, t)).map((t) => t.name), s.name).toEqual([]);
+          }
+        }
+      }
+  });
+
   it("draws one version as a flow of its own", async () => {
     const all = await views(SOURCE);
     expect(shapesOf(all["as-is"])).toEqual([["a", "Begin", "", null, false], ["b", "By hand", "", null, false], ["c", "c", "", null, false]]);

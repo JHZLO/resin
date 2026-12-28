@@ -150,6 +150,19 @@ describe("a layout by hand", () => {
     expect(down.get("b")!.y).toBeGreaterThan(0);
   });
 
+  it("starts beyond both versions even when the board shows only the smaller one", () => {
+    const model = modelOf('- choice a "Has the customer confirmed the order and paid for it?"\n+ step a "Check"\nlayout {\n  a 0,0\n}');
+    const { change, ...current } = model.shapes[0];
+    const next = { kind: "step", label: "" } as const;
+    const at = placeFlow(model, "down");
+    for (const side of ["right", "down"] as const) {
+      const point = beside(model, at, next, current, side);
+      const old = sizeOf(change!.was!);
+      if (side === "right") expect(point.x).toBeGreaterThan((old.w + sizeOf(next).w) / 2);
+      else expect(point.y).toBeGreaterThan((old.h + sizeOf(next).h) / 2);
+    }
+  });
+
   it("steps aside when that place is taken", () => {
     const free = placeFlow(modelOf(`${HAND}layout {\n  a 0,0\n}`), "right").get("b")!;
     const model = modelOf(`${HAND}layout {\n  a 0,0\n  c ${free.x},${free.y}\n}`);

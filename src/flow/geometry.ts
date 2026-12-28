@@ -5,6 +5,7 @@
 // the sides of two shapes with one middle line up as well.
 
 import { type ElkLike, sansW } from "../svg.ts";
+import type { Outcome } from "./ast.ts";
 import type { FlowLink, FlowModel, FlowPoint, FlowShape } from "./model.ts";
 
 /** Positions snap to this. The dots of the board are two steps apart */
@@ -14,6 +15,26 @@ export const LINE = 18;
 /** Where a service's area ends around its shapes; the top has its name. Half a step off the grid, so
  *  its edges never lie on the middle line of a shape, where connectors run */
 export const AREA = { top: 42, side: 18, bottom: 18 };
+
+/** A heading has one line, even for a long run of wide capitals. */
+export const headingWidth = (text: string, size: number): number =>
+  [...text].reduce((w, ch) => w + (/[MWmw@…]|\p{Extended_Pictographic}/u.test(ch) ? size * 1.1 : /[A-Z]/.test(ch) ? size * 0.8 : Math.max(size * 0.66, sansW(ch, size))), 0);
+
+export function shorten(text: string, size: number, room: number): string {
+  if (headingWidth(text, size) <= room) return text;
+  let left = room - headingWidth("…", size);
+  if (left < 0) return "";
+  let prefix = "";
+  for (const ch of text) {
+    left -= headingWidth(ch, size);
+    if (left < 0) break;
+    prefix += ch;
+  }
+  return prefix.trimEnd() + "…";
+}
+
+export const serviceWidth = (name: string, description: string | null): number =>
+  Math.min(360, Math.ceil(32 + headingWidth(name, 13) + (description ? 8 + headingWidth(description, 12) : 0)));
 
 /** Half the room a label takes across a vertical stretch of its connector */
 export const LABEL_HALF = 10;
@@ -33,6 +54,8 @@ export interface FlowBox {
   lines: string[];
   /** What it said before, wrapped, when that is shown above what it says */
   was: string[];
+  /** The service of a moved shape, or its move in Changes */
+  move?: { text: string; full: string };
 }
 
 export const snap = (v: number): number => Math.round(v / STEP) * STEP;
@@ -67,15 +90,35 @@ function wrapLine(text: string, max: number, size: number): string[] {
   return lines;
 }
 
+type ToPlace = Pick<FlowShape, "kind" | "label" | "change"> & { service?: string | null };
+
+export const movedService = (s: ToPlace): boolean => !!s.change?.was && s.change.was.service !== s.service;
+
+function moveCaption(shape: ToPlace, both: boolean, limit: number): FlowBox["move"] {
+  if (both) {
+    const full = shape.service ? `In ${shape.service}` : "No service";
+    return { full, text: shorten(full, 12, limit) };
+  }
+  if (!movedService(shape)) return;
+  const from = shape.change?.was?.service ?? "No service";
+  const to = shape.service ?? "No service";
+  const full = `${from} → ${to}`;
+  const half = (limit - headingWidth(" → ", 12)) / 2;
+  const text = headingWidth(full, 12) <= limit ? full : `${shorten(from, 12, half)} → ${shorten(to, 12, half)}`;
+  return { full, text };
+}
+
 /** A shape's size from its kind and what it says, also before when the shape holds both */
-export function sizeOf(shape: Pick<FlowShape, "kind" | "label" | "change">): Pick<FlowBox, "w" | "h" | "lines" | "was"> {
+export function sizeOf(shape: ToPlace, moved = false): Pick<FlowBox, "w" | "h" | "lines" | "was" | "move"> {
   const { kind, label } = shape;
-  const said = (text: string) => wrap(text, kind === "choice" ? 116 : kind === "store" ? 148 : 172);
+  const limit = kind === "choice" ? 116 : kind === "store" ? 148 : 172;
+  const said = (text: string) => wrap(text, limit);
+  const move = moveCaption(shape, moved, limit);
   const before = shape.change?.was?.label;
-  const text = { lines: said(label), was: before !== undefined && before !== label ? said(before) : [] };
+  const text = { ...(move && { move }), lines: said(label), was: before !== undefined && before !== label ? said(before) : [] };
   const all = [...text.was, ...text.lines];
-  const tw = all.reduce((m, l) => Math.max(m, sansW(l, FONT)), 0);
-  const th = all.length * LINE;
+  const tw = all.reduce((m, l) => Math.max(m, sansW(l, FONT)), move ? headingWidth(move.text, 12) : 0);
+  const th = (all.length + (move ? 1 : 0)) * LINE;
   if (kind === "choice") {
     // The corners of the text stay inside the diamond: tw / w + th / h < 1
     const h = Math.max(72, th * 2 + 24);
@@ -86,11 +129,40 @@ export function sizeOf(shape: Pick<FlowShape, "kind" | "label" | "change">): Pic
   return { w: Math.max(96, wide(tw + 40)), h: th + 22, ...text };
 }
 
+/** Changes wraps both texts in the new kind. The old outline can still be wider or taller. */
+function layoutSize(shape: ToPlace): Pick<FlowBox, "w" | "h"> {
+  const size = sizeOf(shape);
+  const was = shape.change?.was;
+  if (!was || (was.kind === shape.kind && !size.move)) return size;
+  const old = sizeOf(was, !!size.move);
+  const current = size.move ? sizeOf({ ...shape, change: undefined }, true) : size;
+  return { w: Math.max(old.w, current.w, size.w), h: Math.max(old.h, current.h, size.h) };
+}
+
 /** Between what a connector said before and what it says */
 export const LABEL_GAP = 6;
 
 /** The room that takes which a connector says, after what it said before when it shows both */
 export const labelWidth = ({ label, was }: { label: string | null; was?: string | null }): number => (was ? sansW(was, 12) : 0) + (was && label ? LABEL_GAP : 0) + (label ? sansW(label, 12) : 0);
+
+const PLAIN_ANSWERS: ReadonlyMap<string, Outcome> = new Map([["yes", "pass"], ["예", "pass"], ["네", "pass"], ["no", "fail"], ["아니오", "fail"], ["아니요", "fail"]]);
+/** What an answer means without a `pass` or `fail`: a plain yes or no, alone or in front of punctuation, so
+ *  that "no, too late" is one and "no change" is not */
+const plainAnswer = (label: string | null): Outcome | null => PLAIN_ANSWERS.get(/^\p{L}+(?=\s*(?:$|[,.:;(]))/u.exec(label?.normalize() ?? "")?.[0].toLowerCase() ?? "") ?? null;
+
+export const answerOf = (link: FlowLink): Outcome | null => link.outcome ?? plainAnswer(link.label);
+
+/** A changed line uses its color for the change. Spell out a reversal that its words alone cannot show. */
+export function withAnswers(link: FlowLink, both = false): FlowLink {
+  if (!link.change?.was) return link;
+  const was = link.change.was;
+  const before = answerOf(was);
+  const after = answerOf(link);
+  if (!before || !after || before === after || (plainAnswer(was.label) === before && plainAnswer(link.label) === after)) return link;
+  const say = (outcome: Outcome, label: string | null) => label ? `${outcome} (${label})` : outcome;
+  const old = { ...was, outcome: before, label: say(before, both || was.label !== link.label ? was.label : null) };
+  return { ...link, outcome: after, label: say(after, link.label), change: { ...link.change, was: old } };
+}
 
 /** What a connection said before, when that is not what it says */
 export const saidBefore = ({ label, change }: Pick<FlowLink, "label" | "change">): string | null => (change?.was && change.was.label !== label ? change.was.label : null);
@@ -98,6 +170,7 @@ export const saidBefore = ({ label, change }: Pick<FlowLink, "label" | "change">
 /** Middles for every shape: the ones put by hand, or a layered layout along `direction` */
 export async function layoutFlow(model: FlowModel, elk: ElkLike, direction: Direction): Promise<Map<string, FlowPoint>> {
   if (model.placed) return placeFlow(model, direction);
+  model = { ...model, connections: model.connections.map((c) => withAnswers(c)) };
   const down = direction === "down";
   const id = new Map(model.shapes.map((s, i) => [s.name, `n${i}`]));
   const service = new Map(model.shapes.map((s) => [s.name, s.service]));
@@ -131,7 +204,7 @@ export async function layoutFlow(model: FlowModel, elk: ElkLike, direction: Dire
     };
   };
   const node = (s: FlowShape) => {
-    const { w, h } = sizeOf(s);
+    const { w, h } = layoutSize(s);
     const own = id.get(s.name)!;
     // Connections meet a shape in the middle of a side, so shapes in a row get one middle line
     const port = (side: "in" | "out", x: number, y: number) => ({ id: `${own}${side}`, x, y, width: 0, height: 0, layoutOptions: {} });
@@ -141,12 +214,18 @@ export async function layoutFlow(model: FlowModel, elk: ElkLike, direction: Dire
   const byRank = (a: { id: string }, b: { id: string }) => rank.get(a.id)! - rank.get(b.id)!;
   const children = [
     ...inside(null).map(node),
-    ...model.services.flatMap(({ name }) =>
+    ...model.services.flatMap(({ name, description }) =>
       inside(name).length
         ? [{
             id: block.get(name)!,
             children: inside(name).map(node).sort(byRank),
-            layoutOptions: { ...spacing(name), "elk.padding": `[top=${AREA.top},left=${AREA.side},bottom=${AREA.bottom},right=${AREA.side}]` },
+            layoutOptions: {
+              ...spacing(name),
+              "elk.padding": `[top=${AREA.top},left=${AREA.side},bottom=${AREA.bottom},right=${AREA.side}]`,
+              // Layered reads the minimum along the flow first, even when it runs down.
+              "elk.nodeSize.constraints": "MINIMUM_SIZE",
+              "elk.nodeSize.minimum": down ? `(0, ${serviceWidth(name, description)})` : `(${serviceWidth(name, description)}, 0)`,
+            },
           }]
         : [],
     ),
@@ -220,11 +299,11 @@ export function placeFlow(model: FlowModel, direction: Direction): Map<string, F
 
 /** Free ground for `shape` one step past `from` along `direction`; without `from`, past everything. The
  *  first shape of a service whose area has a size goes into that area */
-export function beside(model: FlowModel, at: ReadonlyMap<string, FlowPoint>, shape: Pick<FlowShape, "kind" | "label" | "change"> & { service?: string | null }, from: FlowShape | null, direction: Direction | "left" | "up"): FlowPoint {
-  const size = sizeOf(shape);
+export function beside(model: FlowModel, at: ReadonlyMap<string, FlowPoint>, shape: ToPlace, from: FlowShape | null, direction: Direction | "left" | "up"): FlowPoint {
+  const size = layoutSize(shape);
   const boxes = model.shapes.flatMap((s) => {
     const p = at.get(s.name);
-    return p ? [{ ...p, ...sizeOf(s) }] : [];
+    return p ? [{ name: s.name, ...p, ...layoutSize(s) }] : [];
   });
   const across = direction === "right" || direction === "left";
   const sign = direction === "left" || direction === "up" ? -1 : 1;
@@ -234,7 +313,7 @@ export function beside(model: FlowModel, at: ReadonlyMap<string, FlowPoint>, sha
   const area = model.services.find((s) => s.name === shape.service)?.area;
   if (area && !model.shapes.some((s) => s.service === shape.service && at.has(s.name))) [x, y] = [area.x + AREA.side + size.w / 2, area.y + AREA.top + size.h / 2];
   else if (from && p) {
-    const own = sizeOf(from);
+    const own = boxes.find((b) => b.name === from.name) ?? layoutSize(from);
     x = across ? p.x + sign * ((own.w + size.w) / 2 + 72) : p.x;
     y = across ? p.y : p.y + sign * ((own.h + size.h) / 2 + 60);
   } else if (boxes.length) {

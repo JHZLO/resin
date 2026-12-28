@@ -107,6 +107,8 @@ resin reads yes and no in English and in Korean (`예`, `네`, `아니오`, `아
 
 `service name "description" { ... }` holds the shapes one service runs, and is drawn as an area around them. The description may be left out.
 
+The automatic layout makes room for the heading. If areas overlap, the heading moves to a clear part of the top edge. Long headings end in an ellipsis. Point at the area on the board to read the full name and description.
+
 ```flow example file=orders.flow direction=down "Two services: the order service does not wait for the mail"
 service orders "Order service" {
   start  placed   "Order placed"
@@ -272,6 +274,12 @@ A flow that is going to change can hold both of its versions: the way it works t
 | `both` | The two next to each other, each drawn as it is, with badges on what differs |
 | `as-is` | The flow as it is, on its own |
 | `to-be` | The flow as it is to be, on its own |
+
+All four views share one layout. It leaves room for the largest version of each shape and keeps any position you set by hand.
+
+If a shape moves from `desk` to `team`, the two halves of `both` say "In desk" and "In team" on the shape. Select either shape on the board to see the move. The `changes` view shows "desk → team".
+
+If an arrow changes from `pass` to `fail` without a label, `both` shows those words on the arrow. In `changes`, the old answer is struck through. When the labels already say yes and no, the labels are enough.
 
 ```flow example file=refund.flow direction=down view=both "The same document, the two versions next to each other"
   start  asked    "Refund asked for"

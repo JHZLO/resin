@@ -89,6 +89,11 @@ Connections are written outside services, because most of what matters in them c
 `service payments "Charges cards" { ... }` holds the shapes one service runs, and is drawn as an area
 around them. Services do not nest.
 
+The automatic layout reserves up to 360 units of width for the name and description. The heading
+uses the clear part of the top of the area. If the text is too long, the drawing shortens it with
+an ellipsis and keeps the full text in an SVG `title`. If there is no room even for an ellipsis,
+only the `title` remains. This also applies to areas placed by hand.
+
 ### 4.4 Layout
 
 Without a `layout` block the shapes are laid out for you, along the direction the drawing is asked for.
@@ -138,7 +143,9 @@ there is no change to report. Each marked line still belongs to its own version.
 
 Services, the `colors` and the `layout` have no mark. A service is drawn in the versions that have a
 shape in it, and in both when it has no shape at all. A shape has one color and one position and an area
-one size, so what stays looks the same and does not move from one version to the other.
+one size, so what stays looks the same and does not move from one version to the other. A position
+chosen by the layout leaves room for the widest and tallest drawing of that shape across all views.
+Positions set by hand stay as written.
 
 A document can be drawn in four ways: `as-is` and `to-be` show one version as a flow of its own,
 `both` shows them next to each other, and `changes`, the default, draws them over each other with what
@@ -195,12 +202,17 @@ transparent and the ink follows the reader's `prefers-color-scheme` setting.
 
 A `pass` connector is green, a `fail` one red, and so is what they say. A drawing that marks what differs
 between two versions needs these colors for the lines. There an outcome colors only what the connector
-says, on connectors that are in both versions.
+says, on connectors that are in both versions. When the outcome reverses and the words alone do
+not show it, `both` spells out each outcome and `changes` strikes through the old one before the new one.
 
 In `changes` a shape that is added is green with a `+` badge, one that is removed red, faded and struck
 through with a `-` badge, one that changes amber with a `~` badge, what it said struck through above
 what it says. Connectors take the same colors. In `both` the version on the left, or above, is the one
 as is. The badges stay there; nothing is struck through, because each version is drawn as it is.
+
+A shape that moves between services names its service in each half of `both`. In `changes` it shows
+the old and new services with an arrow between them. A move into or out of a service uses
+"No service" for the other side.
 
 A shape with a color of its own has it on its edge, a `store` also on its lid. It keeps that color where
 it differs between two versions: its badge says how it differs.

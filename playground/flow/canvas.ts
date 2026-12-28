@@ -8,7 +8,7 @@
 
 import type { FlowPoint, FlowRect, NodeKind } from "../../src/flow/index.ts";
 import { AREA, type Direction, labelWidth, snap, snapEdge } from "../../src/flow/geometry.ts";
-import { AS_IS, type FlowScene, type SceneArea, type SceneLine, type SceneShape, halfOf, ownName, routeTo } from "../../src/flow/scene.ts";
+import { AS_IS, type FlowScene, type SceneArea, type SceneLine, type SceneShape, halfOf, headingRoom, ownName, routeTo } from "../../src/flow/scene.ts";
 import { DASH, type FlowInk, areaMarkup, arrival, headPath, labelMarkup, linePath, outline, painted, saidHue, shapeMarkup, strokes, TITLE_SIZE, titleMarkup } from "../../src/flow/svg.ts";
 import { SANS } from "../../src/svg.ts";
 import { PanZoom, placeGrid } from "../../viewer/view.ts";
@@ -461,7 +461,7 @@ export class Board {
     } else [v.dx, v.dy] = [v.shape.x + v.dx - shape.x, v.shape.y + v.dy - shape.y];
     v.shape = shape;
     v.g.dataset.name = shape.name;
-    const drawn = JSON.stringify([shape.kind, shape.lines, shape.was, shape.change, shape.gone, shape.color]);
+    const drawn = JSON.stringify([shape.kind, shape.lines, shape.was, shape.move, shape.change, shape.gone, shape.color]);
     if (v.drawn !== drawn) {
       // The badge lands only when the shape gets another one
       v.g.classList.toggle("is-marked", animate && (v.g.dataset.change ?? null) !== shape.change);
@@ -551,6 +551,7 @@ export class Board {
   private edges(v: AreaView, now: number): Edges {
     const given = v.hand ?? (v.area.given && edgesOf(v.area.given));
     const fit = this.fit(v, now);
+    if (fit && !given && v.area.minWidth) fit[2] = Math.max(fit[2], fit[0] + v.area.minWidth);
     const left = v.motion?.left(now) ?? 0;
     return around([given, fit].filter((e) => e !== null)).map((edge, i) => edge + v.rest[i] * left) as Edges;
   }
@@ -580,11 +581,6 @@ export class Board {
       const other = !v.hand && (String(v.shapes) !== String(shapes) || JSON.stringify(v.area.given) !== JSON.stringify(area.given));
       [v.area, v.shapes] = [area, shapes];
       if (was && other) this.glide(v, was, now, animate ? tween(now, LAYOUT_MS) : null);
-    }
-    const drawn = JSON.stringify([area.name, area.description]);
-    if (v.drawn !== drawn) {
-      v.drawn = drawn;
-      v.g.innerHTML = areaMarkup(area, INK);
     }
   }
 
@@ -646,12 +642,23 @@ export class Board {
       el.setAttribute("transform", `translate(${r1(titles.rest[i].x * left)} ${r1(titles.rest[i].y * left)})`);
     });
     for (const v of this.lines.values()) busy = this.paintLine(v, now) || busy;
-    for (const v of this.areas.values()) {
+    const areas = this.scene.areas.map((area) => {
+      const v = this.areas.get(area.name)!;
       if (v.motion?.over(now)) v.motion = null;
       if (v.motion) busy = true;
       const [l, t, r, b] = this.edges(v, now);
-      v.g.setAttribute("transform", `translate(${r1(l)} ${r1(t)})`);
-      set(v.g.firstElementChild!, { width: r1(r - l), height: r1(b - t) });
+      return { ...area, x: r1(l), y: r1(t), w: r1(r - l), h: r1(b - t) };
+    });
+    for (const a of areas) {
+      const v = this.areas.get(a.name)!;
+      const room = headingRoom(a, areas);
+      const drawn = JSON.stringify([a.name, a.description, room]);
+      if (v.drawn !== drawn) {
+        v.drawn = drawn;
+        v.g.innerHTML = areaMarkup(a, INK, room);
+      }
+      v.g.setAttribute("transform", `translate(${a.x} ${a.y})`);
+      set(v.g.firstElementChild!, { width: a.w, height: a.h });
     }
     return busy;
   }
@@ -980,16 +987,14 @@ export class Board {
     const a = this.scene.areas.find((area) => area.name === service);
     if (a) this.bring(edgesOf(a), false);
   }
-  /** Bring the corner of an area with its name into view, only when it is out of sight:
-   *  the board stays still under an area that has just been drawn */
-  revealName(service: string): void {
-    const a = this.scene.areas.find((area) => area.name === service);
-    if (!a) return;
+  /** Only pan if the name is out of sight. It can be past another area in the corner. */
+  revealName(at: FlowPoint): void {
+    const x = at.x - 16, y = at.y - 23;
     const { viewport } = this.view;
     const { left, top } = viewport.getBoundingClientRect();
-    const [l, t, r, b] = this.onScreen([a.x, a.y, a.x + EMPTY[0] - 16, a.y + 23]);
+    const [l, t, r, b] = this.onScreen([x, y, x + EMPTY[0] - 16, at.y]);
     if ([[l, t], [r, b]].every(([x, y]) => viewport.contains(document.elementFromPoint(left + x, top + y)))) return;
-    this.bring([a.x, a.y, a.x + EMPTY[0], a.y + EMPTY[1]], true);
+    this.bring([x, y, x + EMPTY[0], y + EMPTY[1]], true);
   }
   private bring(edges: Edges, animate: boolean): void {
     // On its way to where all of it fits, the view shows this in a moment

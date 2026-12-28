@@ -3,7 +3,7 @@ import { join } from "node:path";
 import ELK from "elkjs";
 import { describe, expect, it } from "vitest";
 import { LABEL_HALF, LABEL_PAD, labelWidth } from "./geometry.ts";
-import { type FlowSvgOptions, NODE_KINDS, SHAPE_COLORS, compileFlow, toFlowSvg } from "./index.ts";
+import { type FlowSvgOptions, NODE_KINDS, SHAPE_COLORS, compileFlow, diffFlow, toFlowSvg } from "./index.ts";
 import { HEAD } from "./scene.ts";
 import { strokes } from "./svg.ts";
 
@@ -46,6 +46,26 @@ describe("toFlowSvg", () => {
     expect(scene.shapes[0].h).toBe(4 * 18 + 30);
     expect(svg).toContain(">Our shop</tspan>");
     expect(svg).toContain(">one two</text>");
+  });
+
+  it("makes room for a service heading, and keeps the full text when it has to shorten it", async () => {
+    const description = "Handles orders and refunds";
+    const source = `service shop "${description}" {\n  start a\n}\nservice desk {\n  end b\n}\na -> b`;
+    for (const direction of ["right", "down"] as const) {
+      const { svg, scene: { areas } } = await draw(source, { direction });
+      const shop = areas.find((a) => a.name === "shop")!;
+      expect(shop.w).toBeGreaterThan(230);
+      expect(svg).toContain(`>${description}</tspan>`);
+      const long = await draw(source.replace(description, "Orders ".repeat(80)), { direction });
+      expect(long.scene.areas[0].w).toBeLessThan(400);
+      expect(long.svg).toContain("…</tspan>");
+    }
+    const manual = await draw(source + "\nlayout {\n  service shop -66,-62 132,100\n  a 0,0\n  b 180,0\n}");
+    expect(manual.scene.areas[0].w).toBe(132);
+    expect(manual.svg).toContain("…</tspan>");
+    expect(manual.svg).toContain(`<title>shop ${description}</title>`);
+    const narrow = await draw('service orders "Shop" {\n}\nlayout {\n  service orders 0,0 92,84\n}');
+    expect(narrow.svg).toContain("…</text>");
   });
 
   it("paints no background in graphite, and a file of its own follows the reader's theme", async () => {
@@ -165,6 +185,26 @@ describe("what an answer means", () => {
     for (const other of ['"maybe"', '"no change"', '"nothing"', '"yesterday"', '"예약"', '"constructor"']) expect([pass, fail], other).not.toContain(await color(other));
   });
 
+  it("spells out a changed answer when the words on the arrow do not say it", async () => {
+    for (const label of ["", ' "accepted"']) {
+      const source = `start a\nend b\n- a -> b pass${label}\n+ a -> b fail${label}`;
+      const both = await draw(source, { view: "both", look: "light" });
+      const halves = both.svg.split("\n").filter((line) => line.includes('class="fl-line"'));
+      expect(halves.map((line) => colors(line, "b"))).toEqual([["#9A6700", "#9A6700", "#1A7F37"], ["#9A6700", "#9A6700", "#B42318"]]);
+      expect(halves[0]).toContain("pass");
+      expect(halves[1]).toContain("fail");
+      const changes = await draw(source);
+      expect(changes.svg).toMatch(/line-through[^>]*>pass<\/tspan><tspan dx="6">fail/);
+      if (label) expect(count(changes.svg, "accepted")).toBe(1);
+      else for (const view of ["as-is", "to-be"] as const) expect((await draw(source, { view })).svg).not.toContain("fl-label");
+    }
+  });
+
+  it("keeps an inferred answer when the other version overrides the same words", async () => {
+    const { scene } = await draw('start a\nend b\n- a -> b "yes"\n+ a -> b fail "yes"', { view: "both" });
+    expect(scene.lines.map((l) => [l.outcome, l.label])).toEqual([["pass", "pass (yes)"], ["fail", "fail (yes)"]]);
+  });
+
   it("leaves the lines to what differs in a drawing that marks it", async () => {
     const plan = `${ANSWERS}+ step more\n+ ok -> more fail "later"\n- ok -> old pass "so"\n+ ok -> old fail "so"\nstep old\n`;
     const [pass, added] = ["#1A7F37", "#1A7F37"];
@@ -186,6 +226,31 @@ describe("what an answer means", () => {
 
 describe("a flow as is and to be", () => {
   const group = (svg: string, name: string) => svg.split("\n").find((l) => l.includes(`data-name="${name}"`))!;
+
+  it("shows a move even where the two services cover exactly the same ground", async () => {
+    const source = "service desk {\n- step b\n}\nservice team {\n+ step b\n}\nlayout {\n  service desk -120,-96 240,192\n  service team -120,-96 240,192\n  b 0,0\n}";
+    const { scene, svg } = await draw(source, { view: "both" });
+    expect(scene.shapes.map((s) => s.service)).toEqual(["desk\nas-is", "team"]);
+    const halves = svg.split("\n").filter((line) => line.includes('data-name="b"'));
+    expect(halves[0]).toContain(">In desk</text>");
+    expect(halves[1]).toContain(">In team</text>");
+    expect((await draw(source)).svg).toContain(">desk → team</text>");
+    for (const view of ["as-is", "to-be"] as const) expect((await draw(source, { view })).svg).not.toContain("fl-move");
+  });
+
+  it("keeps both services and the arrow in the caption of a long move", async () => {
+    const desk = "SupportDesk".repeat(5);
+    const team = "Refunds".repeat(8);
+    const { svg } = await draw(`service ${desk} {\n- choice b\n}\nservice ${team} {\n+ choice b\n}`);
+    expect(svg).toMatch(/>Sup[^<]*… → Ref[^<]*…<\/text>/);
+    expect(svg).toContain(`<title>${desk} → ${team}</title>`);
+  });
+
+  it("keeps the old service when the last shape moved between two documents", async () => {
+    const model = diffFlow(compileFlow("service desk { step a }").model!, compileFlow("service team { step a }").model!);
+    const { scene } = await toFlowSvg(model, elk, { view: "both" });
+    expect(scene.areas.map((a) => a.name)).toEqual(["desk\nas-is", "team"]);
+  });
 
   it("marks what differs, in the colors of a schema's diff", async () => {
     for (const [look, hues] of [["graphite", ["#2DA44E", "#E5534B", "#C69026"]], ["light", ["#1A7F37", "#B42318", "#9A6700"]], ["dark", ["#3FB950", "#F97066", "#E3B341"]]] as const) {

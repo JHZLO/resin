@@ -6,7 +6,7 @@ import type { ChangeKind } from "../diff.ts";
 import { sansW } from "../svg.ts";
 import type { FlowVersion, NodeKind, Outcome, ShapeColor } from "./ast.ts";
 import { flowVersion } from "./diff.ts";
-import { AREA, type Direction, type FlowBox, LABEL_HALF, LABEL_PAD, STEP, labelWidth, saidBefore, sizeOf } from "./geometry.ts";
+import { AREA, type Direction, type FlowBox, LABEL_HALF, LABEL_PAD, STEP, answerOf, labelWidth, movedService, saidBefore, serviceWidth, sizeOf, withAnswers } from "./geometry.ts";
 import type { FlowModel, FlowPoint, FlowRect } from "./model.ts";
 import { type RouteArea, type RouteBox, routeLinks, routeMore } from "./route.ts";
 
@@ -33,11 +33,6 @@ interface Marked {
 
 /** What a color stands for */
 export type Hue = ChangeKind | Outcome;
-
-const PLAIN_ANSWERS: ReadonlyMap<string, Outcome> = new Map([["yes", "pass"], ["예", "pass"], ["네", "pass"], ["no", "fail"], ["아니오", "fail"], ["아니요", "fail"]]);
-/** What an answer means without a `pass` or `fail`: a plain yes or no, alone or in front of punctuation, so
- *  that "no, too late" is one and "no change" is not */
-const plainAnswer = (label: string | null): Outcome | null => PLAIN_ANSWERS.get(/^\p{L}+(?=\s*(?:$|[,.:;(]))/u.exec(label?.normalize() ?? "")?.[0].toLowerCase() ?? "") ?? null;
 
 export interface SceneShape extends FlowBox, Marked {
   kind: NodeKind;
@@ -71,6 +66,8 @@ export interface SceneArea extends FlowRect {
   description: string | null;
   /** The size it was given by hand. The area is larger where a shape reaches past it */
   given: FlowRect | null;
+  /** Space the automatic layout reserved for the heading */
+  minWidth?: number;
 }
 
 /** How far each version in `both` stands from its positions in the document */
@@ -130,10 +127,13 @@ export const shifted = <T extends FlowPoint>(p: T, by: FlowPoint, sign: 1 | -1 =
 
 function bothScene(model: FlowModel, at: ReadonlyMap<string, FlowPoint>, direction: Direction, kept?: ReadonlyMap<string, FlowPoint[]>, hold?: Hold): FlowScene {
   const was = hold?.halves;
+  // Keep the two meanings before each half loses its link to the other version.
+  const moved = new Set(model.shapes.filter(movedService).map((s) => s.name));
+  const comparison = { ...model, connections: model.connections.map((c) => withAnswers(c, true)) };
   const [asIs, toBe] = (["as-is", "to-be"] as const).map((version) => {
     const [half, stood] = version === "as-is" ? [AS_IS, was?.asIs] : ["", was?.toBe];
     const own = kept && new Map([...kept].flatMap(([key, points]) => (halfOf(key) === half ? [[ownName(key), points.map((p) => shifted(p, stood ?? ZERO, -1))] as const] : [])));
-    const scene = flowScene(flowVersion(model, version, true), at, direction, own);
+    const scene = flowScene(flowVersion(comparison, version, true), at, direction, own, moved);
     // Each version is drawn as it is: nothing in it is gone
     return { ...scene, shapes: scene.shapes.map((s) => ({ ...s, gone: false })), lines: scene.lines.map((l) => ({ ...l, hue: l.change, gone: false })) };
   });
@@ -171,8 +171,8 @@ function bothScene(model: FlowModel, at: ReadonlyMap<string, FlowPoint>, directi
 }
 
 /** `kept` has the corners of connectors, by their key, that stay as they are */
-export function flowScene(model: FlowModel, at: ReadonlyMap<string, FlowPoint>, direction: Direction, kept?: ReadonlyMap<string, FlowPoint[]>): FlowScene {
-  const shapes: SceneShape[] = model.shapes.map((s) => ({ name: s.name, kind: s.kind, service: s.service, color: s.color, ...marked(s), ...sizeOf(s), ...at.get(s.name)! }));
+export function flowScene(model: FlowModel, at: ReadonlyMap<string, FlowPoint>, direction: Direction, kept?: ReadonlyMap<string, FlowPoint[]>, moved?: ReadonlySet<string>): FlowScene {
+  const shapes: SceneShape[] = model.shapes.map((s) => ({ name: s.name, kind: s.kind, service: s.service, color: s.color, ...marked(s), ...sizeOf(s, moved?.has(s.name)), ...at.get(s.name)! }));
   // The larger one first: of two that lie on each other the smaller one is on top
   const areas: SceneArea[] = model.services.flatMap(({ name, description, area: given }) => {
     const own = shapes.filter((s) => s.service === name);
@@ -183,7 +183,8 @@ export function flowScene(model: FlowModel, at: ReadonlyMap<string, FlowPoint>, 
     const all = new Bounds();
     if (own.length) all.rect((left + right) / 2, (top + bottom) / 2, right - left, bottom - top);
     if (given) all.rect(given.x + given.w / 2, given.y + given.h / 2, given.w, given.h);
-    return [{ name, description, given, x: all.l, y: all.t, w: all.r - all.l, h: all.b - all.t }];
+    const minWidth = model.placed ? 0 : serviceWidth(name, description);
+    return [{ name, description, given, minWidth, x: all.l, y: all.t, w: Math.max(minWidth, all.r - all.l), h: all.b - all.t }];
   }).sort((a, b) => b.w * b.h - a.w * a.h);
 
   const index = new Map(shapes.map((s, i) => [s.name, i]));
@@ -191,8 +192,9 @@ export function flowScene(model: FlowModel, at: ReadonlyMap<string, FlowPoint>, 
   const keys = lineKeys(model.connections);
   const routes = routeLinks(shapes.map(boxOf), links, around(areas, shapes), direction === "down", keys.map((key) => kept?.get(key)));
   const plain = ![...model.shapes, ...model.connections].some((x) => x.change);
-  const lines: SceneLine[] = model.connections.map((c, i) => {
-    const outcome = c.outcome ?? plainAnswer(c.label);
+  const lines: SceneLine[] = model.connections.map((link, i) => {
+    const c = withAnswers(link);
+    const outcome = answerOf(c);
     return { key: keys[i], from: c.from, to: c.to, async: c.async, hue: c.change?.kind ?? (plain ? outcome : null), outcome, label: c.label, was: saidBefore(c), ...marked(c), points: routes[i], at: { x: 0, y: 0, horizontal: true } };
   });
   const placed: { x: number; y: number; w: number; h: number }[] = [];
@@ -214,15 +216,32 @@ const marked = ({ change }: { change?: { kind: ChangeKind } }): Marked => ({ cha
 
 const boxOf = (s: Pick<SceneShape, "x" | "y" | "w" | "h" | "kind">): RouteBox => ({ x: s.x, y: s.y, w: s.w, h: s.h, choice: s.kind === "choice" });
 
+/** The widest clear stretch of the heading. A smaller area can be entirely inside a larger one:
+ *  in that case it keeps its heading and the one underneath makes way. */
+export function headingRoom(a: FlowRect, areas: readonly FlowRect[]): { x: number; w: number } {
+  let free = [[a.x, a.x + a.w]];
+  for (const other of areas) {
+    if (other === a || other.x >= a.x + a.w || other.x + other.w <= a.x || other.y >= a.y + 34 || other.y + other.h <= a.y + 10) continue;
+    if (other.x <= a.x && other.x + other.w >= a.x + a.w && areas.indexOf(other) < areas.indexOf(a)) continue;
+    free = cut(free, other.x, other.x + other.w);
+  }
+  const [l, r] = free.reduce((best, span) => span[1] - span[0] > best[1] - best[0] ? span : best, [a.x, a.x]);
+  return { x: l - a.x + 16, w: a.h >= 34 ? Math.max(0, r - l - 32) : 0 };
+}
+
 const around = (areas: readonly SceneArea[], shapes: readonly SceneShape[]): RouteArea[] =>
-  areas.map((a) => ({
-    l: a.x,
-    t: a.y,
-    r: a.x + a.w,
-    b: a.y + a.h,
-    name: { w: 24 + sansW(a.name, 13) + (a.description ? 8 + sansW(a.description, 12) : 0), h: 36 },
-    shapes: new Set(shapes.flatMap((s, i) => (s.service === a.name ? [i] : []))),
-  }));
+  areas.map((a) => {
+    const room = headingRoom(a, areas);
+    const width = sansW(ownName(a.name), 13) + (a.description ? 8 + sansW(a.description, 12) : 0);
+    return {
+      l: a.x,
+      t: a.y,
+      r: a.x + a.w,
+      b: a.y + a.h,
+      name: { w: room.x + Math.min(width, room.w) + 8, h: 36 },
+      shapes: new Set(shapes.flatMap((s, i) => (s.service === a.name ? [i] : []))),
+    };
+  });
 
 /** The connector a new connection would get, to a shape or to a place where one may come to be.
  *  `without` is the connection it stands in for, while one of its ends is being moved */

@@ -5,9 +5,9 @@
 import type { ChangeKind } from "../diff.ts";
 import { CARD_RADIUS, type ElkLike, GRID_STEP, type Ink, SANS, STANDALONE_STYLE, type SvgLook, areaInk, diffInk, esc, fill, inkOf, stageOf, stageSvg, stroke } from "../svg.ts";
 import type { NodeKind, ShapeColor } from "./ast.ts";
-import { type Direction, FONT, LABEL_GAP, LABEL_HALF, LABEL_PAD, LINE, labelWidth, layoutFlow } from "./geometry.ts";
+import { type Direction, FONT, LABEL_GAP, LABEL_HALF, LABEL_PAD, LINE, headingWidth, labelWidth, layoutFlow, shorten } from "./geometry.ts";
 import type { FlowModel, FlowPoint } from "./model.ts";
-import { type FlowScene, type FlowView, HEAD, type Hue, type SceneArea, type SceneLine, type SceneShape, ownName, viewScene } from "./scene.ts";
+import { type FlowScene, type FlowView, HEAD, type Hue, type SceneArea, type SceneLine, type SceneShape, headingRoom, ownName, viewScene } from "./scene.ts";
 
 /** How the corners of a connector are rounded */
 const BENDS = 8;
@@ -77,16 +77,19 @@ function badge(s: Pick<SceneShape, "kind" | "w" | "h">, change: ChangeKind, ink:
 }
 
 /** What is inside a shape's group: its outline and what it says, around its own middle */
-export function shapeMarkup(s: Pick<SceneShape, "kind" | "w" | "h" | "lines" | "was" | "change" | "gone" | "color">, ink: FlowInk): string {
+export function shapeMarkup(s: Pick<SceneShape, "kind" | "w" | "h" | "lines" | "was" | "move" | "change" | "gone" | "color">, ink: FlowInk): string {
   const d = outline(s.kind, s.w, s.h);
   const solid = s.kind === "start";
   const hue: Ink | null = s.color ? [ink.colors[s.color], 1] : s.change && ink.hues[s.change];
   const rim = hue ? `${stroke(hue)} stroke-width="1.8"` : solid ? "" : s.kind === "end" ? `${stroke(ink.text)} stroke-width="1.8"` : `${stroke(ink.rim)} stroke-width="1.2"`;
   const lid = s.kind === "store" ? `<path d="M${-s.w / 2} ${f(-s.h / 2 + LID)}A${s.w / 2} ${LID} 0 0 0 ${s.w / 2} ${f(-s.h / 2 + LID)}" fill="none" ${rim}/>` : "";
   // The text of a store stands in the middle of its side, under the lid
-  const top = (s.kind === "store" ? LID : 0) - ((s.was.length + s.lines.length - 1) * LINE) / 2 + FONT * 0.35;
+  const count = s.was.length + s.lines.length;
+  const top = (s.kind === "store" ? LID : 0) - ((count + (s.move ? 1 : 0) - 1) * LINE) / 2 + FONT * 0.35;
+  const title = s.move && s.move.text !== s.move.full ? `<title>${esc(s.move.full)}</title>` : "";
+  const move = s.move ? `<text class="fl-move" y="${f(top + count * LINE)}" font-size="12" font-weight="400" ${fill(solid ? ink.onSolid : ink.muted)}>${esc(s.move.text)}</text>` : "";
   const text = [...s.was, ...s.lines].map((line, i) => `<text y="${f(top + i * LINE)}"${s.gone || i < s.was.length ? ` ${STRUCK} ${FADED}` : ""}>${esc(line)}</text>`).join("");
-  return `<path class="fl-shape" d="${d}" ${fill(solid ? ink.solid : ink.panel)} ${rim}/>${lid}<g class="fl-text" ${fill(solid ? ink.onSolid : ink.text)} text-anchor="middle" font-size="${FONT}" font-weight="500">${text}</g>${s.change ? badge(s, s.change, ink) : ""}`;
+  return `${title}<path class="fl-shape" d="${d}" ${fill(solid ? ink.solid : ink.panel)} ${rim}/>${lid}<g class="fl-text" ${fill(solid ? ink.onSolid : ink.text)} text-anchor="middle" font-size="${FONT}" font-weight="500">${text}${move}</g>${s.change ? badge(s, s.change, ink) : ""}`;
 }
 
 /** A line through corners, rounded */
@@ -169,9 +172,13 @@ export function lineMarkup(l: Pick<SceneLine, "points" | "label" | "was" | "at" 
 }
 
 /** What is inside a service's group, around the area's top left corner */
-export function areaMarkup(a: Pick<SceneArea, "name" | "description" | "w" | "h">, ink: FlowInk): string {
-  const description = a.description ? `<tspan dx="8" font-size="12" font-weight="400" ${fill(ink.muted)}>${esc(a.description)}</tspan>` : "";
-  return `<rect class="fl-area" width="${a.w}" height="${a.h}" rx="12" ${fill(ink.wash)} ${stroke(ink.edge)}/><text class="fl-area-name" x="16" y="27" font-size="13" font-weight="600" ${fill(ink.text)}>${esc(ownName(a.name))}${description}</text>`;
+export function areaMarkup(a: Pick<SceneArea, "name" | "description" | "w" | "h">, ink: FlowInk, room: ReturnType<typeof headingRoom>): string {
+  const full = ownName(a.name);
+  const detail = a.description && shorten(a.description, 12, room.w - headingWidth(full, 13) - 8);
+  const name = shorten(a.description && !detail ? full + "…" : full, 13, room.w);
+  const title = name !== full || detail !== a.description ? `<title>${esc(full)}${a.description ? " " + esc(a.description) : ""}</title>` : "";
+  const description = detail ? `<tspan dx="8" font-size="12" font-weight="400" ${fill(ink.muted)}>${esc(detail)}</tspan>` : "";
+  return `<rect class="fl-area" width="${a.w}" height="${a.h}" rx="12" ${fill(ink.wash)} ${stroke(ink.edge)}/>${title}<text class="fl-area-name" x="${f(room.x)}" y="27" font-size="13" font-weight="600" ${fill(ink.text)}>${esc(name)}${description}</text>`;
 }
 
 /** The size of what stands over a version in `both` */
@@ -188,7 +195,7 @@ export function painted(lines: readonly SceneLine[]): SceneLine[] {
 export function sceneMarkup(scene: FlowScene, ink: FlowInk): string {
   return [
     ...scene.titles.map((t) => titleMarkup(t, ink)),
-    ...scene.areas.map((a) => `<g class="fl-service" data-service="${esc(ownName(a.name))}" transform="translate(${a.x} ${a.y})">${areaMarkup(a, ink)}</g>`),
+    ...scene.areas.map((a) => `<g class="fl-service" data-service="${esc(ownName(a.name))}" transform="translate(${a.x} ${a.y})">${areaMarkup(a, ink, headingRoom(a, scene.areas))}</g>`),
     ...painted(scene.lines).map((l) => `<g class="fl-line" data-from="${esc(ownName(l.from))}" data-to="${esc(ownName(l.to))}">${lineMarkup(l, ink)}</g>`),
     ...scene.shapes.map((s) => `<g class="fl-node" data-name="${esc(ownName(s.name))}" transform="translate(${s.x} ${s.y})">${shapeMarkup(s, ink)}</g>`),
   ].join("\n");

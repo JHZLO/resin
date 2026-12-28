@@ -10,9 +10,9 @@ import checkout from "../../examples/checkout.flow";
 import refund from "../../examples/refund.flow";
 import type { Diagnostic } from "../../src/diagnostics.ts";
 import { addService, addShape, changesBetween, clearLayout, connect, freeServiceName, keepVersion, moveToService, nameFrom, place, reconnect, remove, removeService, renameService, renameShape, restore, setAsync, setColor, setConnectionLabel, setKind, setLabel, setOutcome } from "../../src/flow/edit.ts";
-import { STEP, beside, layoutFlow, placeFlow, snapEdge } from "../../src/flow/geometry.ts";
+import { STEP, beside, layoutFlow, movedService, placeFlow, snapEdge } from "../../src/flow/geometry.ts";
 import { type CompileFlowResult, type Direction, type FlowChange, type FlowLink, type FlowModel, type FlowNode, type FlowPoint, type FlowRect, type FlowVersion, type FlowView, NODE_KINDS, type NodeKind, compileFlow, diffFlowMarkdown, flowVersion, lintFlow } from "../../src/flow/index.ts";
-import { AS_IS, type FlowScene, flowScene, halfOf, lineKeys, ownName, shifted, standOf, viewScene } from "../../src/flow/scene.ts";
+import { AS_IS, type FlowScene, flowScene, halfOf, headingRoom, lineKeys, ownName, shifted, standOf, viewScene } from "../../src/flow/scene.ts";
 import { sceneSvg } from "../../src/flow/svg.ts";
 import { hasMarks, isIn } from "../../src/flow/versions.ts";
 import type { SvgLook } from "../../src/svg.ts";
@@ -526,12 +526,14 @@ function write(part: Part, fresh = false): void {
   } else if ("line" in part) {
     const l = board.scene.lines.find((line) => line.key === part.line);
     if (!l || l.gone) return;
-    writer.start({ at: l.at, width: 160, text: l.label ?? "", hint: "Label", label: "Label of the connection", look: "line" });
+    writer.start({ at: l.at, width: 160, text: linkOf(part.line)?.label ?? "", hint: "Label", label: "Label of the connection", look: "line" });
   } else {
     const a = board.scene.areas.find((area) => area.name === part.service);
     if (!a) return;
-    board.revealName(a.name);
-    writer.start({ at: { x: a.x + 16, y: a.y + 23 }, width: Math.max(120, a.w - 32), text: ownName(a.name), hint: "Service", label: "Name of the service", look: "service", align: "left" });
+    const room = headingRoom(a, board.scene.areas);
+    const at = { x: a.x + room.x, y: a.y + 23 };
+    board.revealName(at);
+    writer.start({ at, width: Math.max(120, room.w), text: ownName(a.name), hint: "Service", label: "Name of the service", look: "service", align: "left" });
   }
   board.hideText(part);
   if ("shape" in part && shapeOf(part.shape)?.change?.was) preview(nodeOf(part.shape)?.label?.text ?? ownName(part.shape));
@@ -690,8 +692,12 @@ function syncBar(): void {
   const name = only();
   const own = name === null ? undefined : nodeOf(name);
   const note = own && inView(told, hand()).find((d) => d.span.line === own.name.span.line)?.hint;
-  // What it said before is in the shape; what else changed is not
-  const details = picked.length === 1 ? picked[0].change?.details.filter((d) => !d.startsWith("text ")).join(", ") : "";
+  // Both edits the projected shape. Only the whole model knows the other service.
+  const whole = name && view() === "both" ? compiled.model?.shapes.find((s) => s.name === ownName(name)) : picked[0];
+  const move = whole && movedService(whole);
+  const change = move ? whole.change : picked[0].change;
+  const details = picked.length === 1 ? change?.details.filter((d) => !d.startsWith("text ")).join(", ") : "";
+  const hint = move ? [details, note].filter(Boolean).join(". ") : note || details || "";
   bar.show({
     is: "shapes",
     count: picked.length,
@@ -699,7 +705,7 @@ function syncBar(): void {
     service: services.size === 1 ? picked[0].service : undefined,
     color: picked.every((s) => s.color === picked[0].color) ? picked[0].color : undefined,
     services: compiled.model?.services ?? [],
-    note: plain((note || details || "").replace(/^./, (c) => c.toUpperCase())) || null,
+    note: plain(hint.replace(/^./, (c) => c.toUpperCase())) || null,
     back: backOf(board.scene.shapes.filter((s) => shapes.has(s.name))),
   });
 }
