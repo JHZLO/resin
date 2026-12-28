@@ -10,7 +10,7 @@ import checkout from "../../examples/checkout.flow";
 import refund from "../../examples/refund.flow";
 import type { Diagnostic } from "../../src/diagnostics.ts";
 import { addService, addShape, changesBetween, clearLayout, connect, freeServiceName, keepVersion, moveToService, nameFrom, place, reconnect, remove, removeService, renameService, renameShape, restore, setAsync, setColor, setConnectionLabel, setKind, setLabel, setOutcome } from "../../src/flow/edit.ts";
-import { STEP, beside, layoutFlow, movedService, placeFlow, snapEdge, suggestedAnswer, wrapWidth } from "../../src/flow/geometry.ts";
+import { LABEL_WIDTH, STEP, beside, layoutFlow, movedService, placeFlow, snapEdge, suggestedAnswer, wrapWidth } from "../../src/flow/geometry.ts";
 import { type CompileFlowResult, type Direction, type FlowChange, type FlowLink, type FlowModel, type FlowNode, type FlowPoint, type FlowRect, type FlowVersion, type FlowView, NODE_KINDS, type NodeKind, compileFlow, diffFlowMarkdown, flowVersion, lintFlow } from "../../src/flow/index.ts";
 import { AS_IS, type FlowScene, flowScene, halfOf, headingRoom, lineKeys, ownName, shifted, standOf, viewScene } from "../../src/flow/scene.ts";
 import { sceneSvg } from "../../src/flow/svg.ts";
@@ -133,7 +133,6 @@ interface Draw extends ShowOptions {
 const client = new RenderClient();
 /** Its model holds both versions of a flow with marks */
 let compiled: CompileFlowResult = compileFlow("");
-let compiledText = "";
 /** The model as the board shows it: one version, or both over each other. In `both` there is one for each
  *  half, by the end of the names in it */
 let shown: ReadonlyMap<string, FlowModel> = new Map();
@@ -179,6 +178,8 @@ async function layout(model: FlowModel): Promise<Map<string, FlowPoint> | null> 
     if (file.direction !== next.direction) {
       file.direction = next.direction;
       syncHistory();
+      // A large flowchart may be kept before its direction is decided
+      if (files.changed(file)) save();
     }
     return next.at;
   } catch (error) {
@@ -209,6 +210,13 @@ function draw(options: Draw = {}): void {
     const mine = turn;
     options.then?.();
     if (mine === turn) writer.rest();
+    // What someone is writing on was opened while the layout was under way
+    const place = writing && writer.open && placeOf(writing);
+    if (writing && place) {
+      writing.at = place.at;
+      writer.move(place);
+      preview(writer.text);
+    }
     if (!board.busy) point({ on: selectedLines(board.selection) });
     if (!typing && editor.view.hasFocus) {
       const { doc, selection } = editor.view.state;
@@ -259,7 +267,6 @@ function read(text: string, typed = false): void {
   clearTimeout(typing);
   typing = 0;
   compiled = compileFlow(text);
-  compiledText = text;
   if (compiled.model || first) marked = hasMarks(compiled.doc);
   findings = compiled.model ? lintFlow(compiled.doc) : [];
   waitToTell();
@@ -329,7 +336,7 @@ function apply(next: string, how: Draw & { join?: boolean; quiet?: boolean; turn
 /** Undo takes back the direction or the plan view with the edit that changed it. */
 type Setting = { direction: Direction } | { view: FlowView | undefined };
 const turning = StateEffect.define<{ from: Setting; to: Setting }>();
-const directions = [
+const settings = [
   invertedEffects.of((tr) => tr.effects.flatMap((e) => (e.is(turning) ? [turning.of({ from: e.value.to, to: e.value.from })] : []))),
   EditorView.updateListener.of((u) => {
     for (const e of u.transactions.flatMap((tr) => tr.effects)) {
@@ -521,7 +528,8 @@ function next(from: string, side: Side, animate: boolean): void {
 
 // ---- writing on the board ----
 
-let writing: (Part & { fresh?: boolean }) | null = null;
+/** `at`: where the field is */
+let writing: (Part & { fresh?: boolean; at?: FlowPoint }) | null = null;
 
 const writer = new Writer(
   byId("content"),
@@ -558,31 +566,45 @@ function preview(text: string): void {
       return written(c, text || null);
     }),
   };
-  board.show(both ? sceneOf(next) : flowScene(next, at, file.direction), file.direction);
+  const scene = both ? sceneOf(next) : flowScene(next, at, file.direction);
+  // The line makes room where the field is, not where the words go once they are written
+  const own = "line" in part && scene.lines.find((l) => l.key === part.line);
+  if (own) own.at = { ...own.at, ...part.at };
+  board.show(scene, file.direction);
+}
+
+/** Where the text of a part stands on the board, and how wide it can be; null for what is not there */
+function placeOf(part: Part): { at: FlowPoint; width: number } | null {
+  const { shapes, lines, areas } = board.scene;
+  if ("shape" in part) {
+    const s = shapes.find((shape) => shape.name === part.shape);
+    return s && !s.gone ? { at: { x: s.x, y: s.y + (s.kind === "store" ? 7 : 0) }, width: wrapWidth(s.kind) } : null;
+  }
+  if ("line" in part) {
+    const l = lines.find((line) => line.key === part.line);
+    return l && !l.gone ? { at: l.at, width: LABEL_WIDTH } : null;
+  }
+  const a = areas.find((area) => area.name === part.service);
+  if (!a) return null;
+  const room = headingRoom(a, areas);
+  return { at: { x: a.x + room.x, y: a.y + 23 }, width: Math.max(120, room.w) };
 }
 
 function write(part: Part, fresh = false): void {
   if (board.locked) return;
-  writing = { ...part, fresh };
+  const place = placeOf(part);
+  writing = { ...part, fresh, at: place?.at };
+  if (!place) return;
   if ("shape" in part) {
-    const s = board.scene.shapes.find((shape) => shape.name === part.shape);
-    if (!s || s.gone) return;
-    const label = nodeOf(s.name)?.label?.text ?? "";
+    const s = board.scene.shapes.find((shape) => shape.name === part.shape)!;
     board.reveal(s.name);
-    writer.start({ at: { x: s.x, y: s.y + (s.kind === "store" ? 7 : 0) }, width: wrapWidth(s.kind), text: label, hint: KIND_NAMES[s.kind], label: `Text of the ${s.kind} shape`, look: s.kind === "start" ? "solid" : "shape" });
+    writer.start({ ...place, text: nodeOf(s.name)?.label?.text ?? "", hint: KIND_NAMES[s.kind], label: `Text of the ${s.kind} shape`, look: s.kind === "start" ? "solid" : "shape" });
   } else if ("line" in part) {
-    const l = board.scene.lines.find((line) => line.key === part.line);
-    if (!l || l.gone) return;
-    const width = 160;
-    board.revealLabel(l.at, width);
-    writer.start({ at: l.at, width, text: linkOf(part.line)?.label ?? "", hint: "Label", label: "Label of the connection", look: "line" });
+    board.revealLabel(place.at, place.width);
+    writer.start({ ...place, text: linkOf(part.line)?.label ?? "", hint: "Label", label: "Label of the connection", look: "line" });
   } else {
-    const a = board.scene.areas.find((area) => area.name === part.service);
-    if (!a) return;
-    const room = headingRoom(a, board.scene.areas);
-    const at = { x: a.x + room.x, y: a.y + 23 };
-    board.revealName(at);
-    writer.start({ at, width: Math.max(120, room.w), text: ownName(a.name), hint: "Service", label: "Name of the service", look: "service", align: "left" });
+    board.revealName(place.at);
+    writer.start({ ...place, text: ownName(part.service), hint: "Service", label: "Name of the service", look: "service", align: "left" });
   }
   board.hideText(part);
   if ("shape" in part && shapeOf(part.shape)?.change?.was) preview(nodeOf(part.shape)?.label?.text ?? ownName(part.shape));
@@ -870,7 +892,7 @@ byId("isle").addEventListener("click", goToProblem);
 const editor = createEditor(byId("editor"), file.source, onText, (line, col) => {
   byId("cursor-pos").textContent = `Ln ${line}, Col ${col}`;
   if (byId("editor").contains(document.activeElement) && !typing) cue(line);
-}, undefined, { ...FLOW, language: [FLOW.language, directions, completions(() => compiledText === file.source ? compiled.doc : null)] });
+}, undefined, { ...FLOW, language: [FLOW.language, settings, completions(() => (typing ? null : compiled.doc))] });
 
 /** Point at what the cursor is on */
 function cue(line: number | null): void {
@@ -1543,6 +1565,8 @@ window.addEventListener("storage", (e) => {
 window.addEventListener("focus", followFile);
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) followFile();
+  // Firefox can skip `pagehide` while a tab closes
+  else flush();
 });
 
 // ---- start ----

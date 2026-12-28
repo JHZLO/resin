@@ -22,6 +22,26 @@ async function type(page: Page, text: string) {
   await page.keyboard.insertText(text);
 }
 
+/** As a large flowchart or a busy computer does */
+const slowLayouts = (page: Page) => page.evaluate(() => {
+  const send = Worker.prototype.postMessage;
+  Worker.prototype.postMessage = function (...args: unknown[]) { setTimeout(() => Reflect.apply(send, this, args), 400); };
+});
+
+test("keeps the direction a flowchart was given, and the selection, when the window comes back", async ({ page }) => {
+  await open(page);
+  await slowLayouts(page);
+  const source = Array.from({ length: 12 }, (_, i) => `step n${i}\n${i ? `n${i - 1} -> n${i}\n` : ""}`).join("");
+  await page.locator("#document-name").click();
+  await page.locator("#file-pick").setInputFiles({ name: "Long.flow", mimeType: "", buffer: Buffer.from(source) });
+  await shape(page, "n0").click();
+  await expect(page.locator("#direction")).toHaveAttribute("aria-label", "Read to the right");
+  await expect(page.locator("#save-status")).toHaveText("Saved locally");
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(shape(page, "n0")).toHaveClass(/is-selected/);
+  await expect(page.locator("#direction")).toHaveAttribute("aria-label", "Read to the right");
+});
+
 test("retires a service deletion's Undo when another shape changes", async ({ page }) => {
   await open(page, "Orders", 'service shop {\n  step cart "Cart"\n}\n' + flow);
   await page.locator(".fl-area").click({ position: { x: 12, y: 10 } });
@@ -69,12 +89,13 @@ test("keeps a shape label when the tab is closed before Enter", async ({ page, c
   await open(page);
   await shape(page).dblclick();
   await page.keyboard.insertText("Approved");
-  const closed = page.waitForEvent("close");
-  await page.close({ runBeforeUnload: true });
-  await closed;
   const again = await context.newPage();
-  await again.goto("/playground/flow/");
-  await expect(shape(again)).toHaveText("Approved");
+  await page.close();
+  // Another tab may see what this one stored a moment later
+  await expect(async () => {
+    await again.goto("/playground/flow/");
+    await expect(shape(again)).toHaveText("Approved", { timeout: 1000 });
+  }).toPass({ timeout: 15_000 });
 });
 
 test("finishes a shape in the old file before a link opens its namesake", async ({ page }) => {

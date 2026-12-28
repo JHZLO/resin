@@ -1,7 +1,7 @@
 // Writing on the board: a text field that stands exactly where the text it changes is, with its type
 // and its place, so a shape seems to be written on directly.
 
-import { wrap } from "../../src/flow/geometry.ts";
+import { labelSize, wrap } from "../../src/flow/geometry.ts";
 import type { FlowPoint } from "../../src/flow/index.ts";
 import { SANS } from "../../src/svg.ts";
 
@@ -100,10 +100,12 @@ export class Writer {
       if (e.inputType === "insertLineBreak" && !this.shift) e.preventDefault();
     });
     this.field.addEventListener("blur", () => this.end("blur"));
+    // What was typed for a shape that is still being laid out stays with it when the hand goes elsewhere
+    document.addEventListener("pointerdown", () => this.early && this.commit(), true);
   }
 
   /** What is drawn: the drawing breaks a line where it needs to, and only a shape has lines of its own */
-  private get text(): string {
+  get text(): string {
     const { value } = this.field;
     return this.lines ? value : value.replace(/\s+/g, " ").trim();
   }
@@ -134,10 +136,7 @@ export class Writer {
     this.box.classList.remove("is-early");
     this.box.dataset.look = page.look;
     this.box.dataset.align = page.align ?? "center";
-    this.box.style.left = `${page.at.x}px`;
-    this.box.style.top = `${page.at.y}px`;
-    this.width = page.width;
-    this.box.style.setProperty("--w", `${page.width}px`);
+    this.move(page);
     const typed = early !== null && this.field.value !== "";
     if (!typed) this.field.value = page.text;
     this.field.placeholder = page.hint;
@@ -147,6 +146,13 @@ export class Writer {
     if (typed) this.input(this.text);
     else this.field.select();
     if (early?.how) this.end(early.how);
+  }
+
+  move({ at, width }: Pick<Page, "at" | "width">): void {
+    this.box.style.left = `${at.x}px`;
+    this.box.style.top = `${at.y}px`;
+    this.width = width;
+    this.box.style.setProperty("--w", `${width}px`);
   }
 
   /** The file is going away. Even a field waiting for layout has to finish now. */
@@ -179,12 +185,13 @@ export class Writer {
     // A proportional font cannot reproduce the drawing's line breaks at any one width.
     // Leave the original text, undo and composition to the field and show the drawing's lines.
     this.rows.hidden = true;
-    if (!this.lines || this.early) {
+    const { value } = this.field;
+    if (this.early || this.box.dataset.look === "service") {
       this.field.style.height = "0";
       this.field.style.height = `${this.field.scrollHeight}px`;
       return;
     }
-    const lines = wrap(this.field.value, this.width);
+    const lines = this.lines ? wrap(value, this.width) : (labelSize({ label: value }).rows?.map((r) => r.text) ?? [value]);
     this.field.style.height = `${lines.length}lh`;
     if (lines.length === 1 && this.field.scrollHeight <= this.field.clientHeight + 1) return;
     this.rows.hidden = false;

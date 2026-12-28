@@ -246,7 +246,7 @@ path.fl-size { fill: none; stroke: transparent; stroke-width: calc(12px * var(--
 .fl-band:not([width]) { display: none; }
 
 /* writing on the board: the text stands where the drawing has it */
-.fl-write { position: absolute; z-index: 1; display: block; width: var(--w); transform: translate(-50%, -50%) scale(var(--k, 1)); --k: 1; color: var(--fl-text); }
+.fl-write { position: absolute; z-index: 1; display: block; width: calc(var(--w) / var(--k)); transform: translate(-50%, -50%) scale(var(--k)); --k: 1; color: var(--fl-text); }
 .fl-write[data-align="left"] { transform: translate(0, -50%) scale(var(--k)); transform-origin: left center; }
 .fl-write.is-early { opacity: 0; }
 .fl-write :is(textarea, .fl-rows) { font-family: inherit; text-align: center; font-size: 13px; font-weight: 500; line-height: 18px; }
@@ -259,10 +259,10 @@ path.fl-size { fill: none; stroke: transparent; stroke-width: calc(12px * var(--
 @keyframes fl-caret { 50% { border-color: transparent; } }
 .fl-write textarea::placeholder { color: var(--fl-muted); opacity: .8; }
 .fl-write[data-look="solid"] { color: var(--fl-stage); }
-.fl-write[data-look="line"] textarea { font-size: 12px; font-weight: 400; color: var(--fl-muted); }
+.fl-write[data-look="line"] :is(textarea, .fl-rows) { font-size: 12px; font-weight: 400; color: var(--fl-muted); }
 .fl-write[data-look="service"] textarea { text-align: left; font-weight: 600; }
 /* a phone zooms into any field with smaller type than this, so there the field is large and scaled down */
-@media (pointer: coarse) { .fl-write { --k: .8125; width: calc(var(--w) / .8125); } .fl-write :is(textarea, .fl-rows) { font-size: 16px; line-height: 22.15px; } }
+@media (pointer: coarse) { .fl-write { --k: .8125; } .fl-write :is(textarea, .fl-rows) { font-size: 16px; line-height: 22.15px; } .fl-write[data-look="line"] { --k: .75; } .fl-write[data-look="line"] :is(textarea, .fl-rows) { font-size: 16px; line-height: 24px; } }
 
 /* ---- what floats over the board ---- */
 /* a narrow board has the shapes in the lowest row */

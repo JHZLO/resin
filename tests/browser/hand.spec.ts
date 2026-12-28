@@ -51,6 +51,69 @@ for (const [where, source] of [["a shape", 'choice ok "결제 승인?"\n'], ["an
   });
 }
 
+/** As a large flowchart or a busy computer does */
+const slowLayouts = (page: Page) => page.evaluate(() => {
+  const send = Worker.prototype.postMessage;
+  Worker.prototype.postMessage = function (...args: unknown[]) { setTimeout(() => Reflect.apply(send, this, args), 400); };
+});
+
+test("words typed for a new shape stay with it when another one is opened", async ({ page }) => {
+  await open(page);
+  await slowLayouts(page);
+  const done = (await shape(page, "done").boundingBox())!;
+  await shape(page, "cart").click();
+  await page.keyboard.press("Tab");
+  await page.keyboard.insertText("Check");
+  await page.mouse.dblclick(done.x + done.width / 2, done.y + done.height / 2);
+  await expect(page.locator(".fl-write:not(.is-early) textarea")).toHaveValue("Receipt");
+  expect(await code(page)).toContain('done "Receipt"');
+  expect(await code(page)).toMatch(/step \w+ "Check"/);
+});
+
+test("a shape opened during a layout takes the keys at once, and its field goes along with it", async ({ page }) => {
+  await open(page);
+  await slowLayouts(page);
+  const before = (await shape(page, "done").boundingBox())!;
+  await shape(page, "cart").click();
+  await page.keyboard.press("Tab");
+  await page.keyboard.insertText("Check");
+  await page.mouse.dblclick(before.x + before.width / 2, before.y + before.height / 2);
+  await page.keyboard.press("Backspace");
+  await page.keyboard.insertText("5 days");
+  await expect.poll(async () => (await shape(page, "done").boundingBox())!.y).not.toBe(before.y);
+  await expect.poll(async () => {
+    const [field, drawn] = [(await page.locator(".fl-write").boundingBox())!, (await shape(page, "done").locator(".fl-shape").boundingBox())!];
+    return Math.hypot(field.x + field.width / 2 - drawn.x - drawn.width / 2, field.y + field.height / 2 - drawn.y - drawn.height / 2);
+  }).toBeLessThan(3);
+  await page.keyboard.press("Enter");
+  await expect.poll(() => code(page)).toContain('done "5 days"');
+});
+
+test("opening a shape of As is and leaving it changes nothing", async ({ page }) => {
+  await open(page, '- step b "Beta"\n+ choice b "Beta or not"\nstep a "Alpha"\na -> b\n');
+  await page.getByRole("button", { name: "Both", exact: true }).click();
+  const before = await code(page);
+  await page.locator(".fl-node", { hasText: /^Beta$/ }).dblclick();
+  await expect(page.locator(".fl-write textarea")).toHaveValue("Beta");
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".fl-write")).toBeHidden();
+  expect(await code(page)).toBe(before);
+});
+
+test("the line makes room for its words where they are written", async ({ page }) => {
+  await open(page, 'step a "A"\nstep b "B"\na -> b\n');
+  const [a, b] = [(await shape(page, "a").boundingBox())!, (await shape(page, "b").boundingBox())!];
+  await page.mouse.dblclick((a.x + a.width + b.x) / 2, a.y + a.height / 2);
+  await page.locator(".fl-write textarea").fill("paid in full");
+  const field = (await page.locator(".fl-write").boundingBox())!;
+  const gap = await page.locator(".fl-line .fl-stroke").first().evaluate((path: SVGPathElement) => {
+    const at = (l: number) => path.getPointAtLength(l).matrixTransform(path.getScreenCTM()!);
+    return Array.from({ length: Math.ceil(path.getTotalLength()) }, (_, l) => at(l)).map(({ x, y }) => [x, y]);
+  });
+  const middle = field.x + field.width / 2;
+  expect(gap.filter(([x, y]) => Math.abs(x - middle) < 24 && y > field.y && y < field.y + field.height)).toEqual([]);
+});
+
 test("late advice leaves the button under the pointer", async ({ page }) => {
   await open(page, 'start cart\nstep pay\ncart -> pay\n');
   await shape(page, "pay").click();
@@ -68,7 +131,7 @@ test("late advice leaves the button under the pointer", async ({ page }) => {
 test("writing brings an offscreen arrow label into view", async ({ page }) => {
   await open(page, 'start cart\nend done\ncart -> done "Paid"\n');
   const label = page.locator(".fl-label");
-  const box = (await label.boundingBox())!;
+  const box = await label.evaluate(el => el.getBoundingClientRect().toJSON());
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await expect(page.locator(".fl-line.is-selected")).toHaveCount(1);
   await page.mouse.move(1200, 800);
@@ -189,17 +252,16 @@ test("the cue follows the current line after an editor change", async ({ page })
   await expect(page.locator(".fl-node.is-cued")).toHaveAttribute("data-name", "pay");
 });
 
-test("Shift+Tab reaches the selection bar and Escape goes back to the shape", async ({ page }) => {
+test("Shift+Tab reaches the selection bar and Escape goes back to the shape", async ({ page, browserName }) => {
   await open(page);
   const board = page.locator("#viewport");
   await board.focus();
   await page.keyboard.press("ArrowRight");
   await expect(shape(page, "cart")).toHaveClass(/is-selected/);
   await page.keyboard.press("Shift+Tab");
-  const start = page.locator('#ctx [data-kind="start"]');
-  await expect(start).toBeFocused();
-  await expect(start).toHaveAttribute("title", /Shift.*Tab/);
-  await page.keyboard.press("Tab");
+  await expect(page.locator('#ctx [data-kind="start"]')).toBeFocused();
+  // Safari leaves buttons to Option + Tab
+  await page.keyboard.press(browserName === "webkit" ? "Alt+Tab" : "Tab");
   await page.keyboard.press("Enter");
   await expect.poll(() => code(page)).toMatch(/step +cart/);
   await page.keyboard.press("Escape");
@@ -216,7 +278,11 @@ test.describe("phone", () => {
   test("the editor blocks board keys even when its text loses focus", async ({ page }) => {
     await open(page);
     await page.locator("#editor-show").tap();
-    await page.locator("#editor-hide").focus();
+    await page.locator("#editor-hide").evaluate(el => {
+      // Safari types where the caret is, whatever has the focus
+      getSelection()!.removeAllRanges();
+      (el as HTMLElement).focus();
+    });
     await page.keyboard.press("2");
     await expect(page.locator('#tools [data-tool="step"]')).toHaveAttribute("aria-pressed", "false");
     await page.locator("#editor-hide").evaluate(el => (el as HTMLElement).blur());

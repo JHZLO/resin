@@ -230,7 +230,6 @@ export class Bar {
       const area = button('data-do="write"', "Name (Enter)", ICONS.text) + button('data-do="fit"', "Fit to its shapes", ICONS.fit) + button('data-do="dissolve"', "Remove the area, keep its shapes", ICONS.dissolve) + button('data-do="remove"', "", ICONS.remove);
       if (gone) this.inner.innerHTML = `<span class="ctx-count"></span>${restore}`;
       else this.inner.innerHTML = shape === "service" ? area : shape === "line" ? lines + write + end : shape === "shape" ? kinds + write + color + service + end : `<span class="ctx-count"></span>${color}${service}${end}`;
-      if (shape === "shape" && !gone) this.inner.querySelector("button")!.title += " (Shift + Tab to focus the bar)";
       const row = this.inner.querySelector<HTMLElement>(".pills");
       this.pill = row && new Pill(row);
     }

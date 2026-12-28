@@ -33,11 +33,15 @@ test("keeps overlapping services' headings apart as an area shrinks", async ({ p
   await expect.poll(fits).toBe(true);
   await page.mouse.up();
   await expect.poll(fits).toBe(true);
-  const heading = (await shop.locator("text").boundingBox())!;
+  // The heading is drawn anew while the area settles
+  const heading = await shop.evaluate(g => {
+    const text = g.querySelector("text")!;
+    return text.getStartPositionOfChar(0).matrixTransform(text.getScreenCTM()!).x;
+  });
   await page.keyboard.press("Enter");
   const field = page.getByRole("textbox", { name: "Name of the service" });
   await expect(field).toHaveValue("shop");
-  expect(Math.abs((await field.boundingBox())!.x - heading.x)).toBeLessThan(2);
+  expect(Math.abs((await field.boundingBox())!.x - heading)).toBeLessThan(2);
 });
 
 test("shows a reversal in Both without adding words to the editable label", async ({ page }) => {
@@ -45,7 +49,8 @@ test("shows a reversal in Both without adding words to the editable label", asyn
   await page.locator('[data-view="both"]').click();
   const labels = page.locator(".fl-line .fl-label");
   await expect(labels).toHaveText(["pass", "fail"]);
-  await labels.last().dblclick();
+  const last = await labels.last().evaluate(el => el.getBoundingClientRect().toJSON());
+  await page.mouse.dblclick(last.x + last.width / 2, last.y + last.height / 2);
   await expect(page.getByRole("textbox", { name: "Label of the connection" })).toHaveValue("");
   await page.keyboard.press("Enter");
   await page.locator('[data-view="changes"]').click();

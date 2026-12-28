@@ -66,7 +66,7 @@ test("edits the As is copy of two identical arrows in Both", async ({ page }) =>
   await open(page, source, "both");
   const asIs = page.locator('.fl-line[data-key$="as-is"] .fl-label');
   const toBe = page.locator('.fl-line:not([data-key$="as-is"]) .fl-label');
-  const first = (await asIs.boundingBox())!;
+  const first = await asIs.evaluate(el => el.getBoundingClientRect().toJSON());
   await page.mouse.dblclick(first.x + first.width / 2, first.y + first.height / 2);
   await page.locator(".fl-write textarea").fill("Review");
   await expect(asIs).toHaveText("Review");
