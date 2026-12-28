@@ -197,14 +197,17 @@ one of them says which: `to be, nothing leads to ...`.
 ## 7. Drawing
 
 The middles of shapes laid out for you stand on a 12 unit grid. A shape's size follows from what it
-says, and shapes whose middles line up are joined by a straight line.
+says. Shapes whose middles line up are joined by a straight line when there is room for the arrowhead.
 
-Connectors run at right angles, around the shapes, and leave a shape in the middle of a side. The same
-rules draw a flow laid out for you and one laid out by hand. Moving a shape changes the connectors at
-that shape, and those that have to make way for it.
+Connectors run at right angles around the shapes. They meet the middle of a side and prefer separate
+sides for different colors, changes or dash patterns. When all four sides of a step are taken, two
+arrows can meet a side just apart. Moving a shape changes the connectors at that shape and those
+that have to make way for it.
 
-What a connector says stands in a gap cut into its line. In a plain SVG file the background is
-transparent and the ink follows the reader's `prefers-color-scheme` setting.
+What a connector says stands in its line or beside it when the line is too short. Long text can wrap
+in the drawing and stays on one line in the model. Every line that passes under the words is cut for
+them. In a plain SVG file the background is transparent and the ink follows the reader's
+`prefers-color-scheme` setting.
 
 A `pass` connector is green, a `fail` one red, and so is what they say. A drawing that marks what differs
 between two versions needs these colors for the lines. There an outcome colors only what the connector

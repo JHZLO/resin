@@ -395,7 +395,9 @@ In a document with [marks](#as-is-and-to-be) the rules look at each version as a
 
 A flowchart has the looks of a schema: `graphite`, with no background, and the whiteboard, `light` or `dark`. [Plain SVG files](svg.md#looks) use the reader's light or dark setting for the ink. A shape is as large as its text needs, and long text wraps.
 
-Connectors run at right angles around the shapes and leave a shape in the middle of a side. What a connector says stands in a gap cut into its line. The same rules draw a flow laid out for you and one laid out by hand. The same document always gives the same SVG.
+Connectors run at right angles around the shapes. Arrows of different colors or kinds try to use separate sides. They meet the middle of a side. On a busy step they can stand just apart there.
+
+What an arrow says stands in a gap in its line. On a short arrow the words can stand beside it. Long text wraps in the drawing and stays on one line in the document. Any line that passes under the words leaves a gap. The same rules draw a flow laid out for you and one laid out by hand. The same document always gives the same SVG.
 
 In the `changes` view an added shape is green with a `+` badge, a removed one red, faded and struck through with a `-` badge, and a changed one amber with a `~` badge, with what it said struck through above what it says. Connectors take the same colors. A shape with a [color of its own](#colors) keeps that one, and has the badge. Where something differs, `pass` and `fail` color only what an arrow says, and only on arrows that are in both versions: a green line then always means an added one. The `both` view does the same.
 

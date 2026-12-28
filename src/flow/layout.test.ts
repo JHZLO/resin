@@ -104,6 +104,16 @@ describe("layoutFlow without a layout block", () => {
     }
   });
 
+  it("makes room for a long label only at the layer that needs it", async () => {
+    const flow = (label: string) => modelOf('step a\nstep b\nstep c\nstep d\na -> b\nb -> c "' + label + '"\nc -> d');
+    const gaps = async (label: string) => {
+      const [a, b, c, d] = [...(await layoutFlow(flow(label), elk, "right")).values()];
+      return [b.x - a.x, d.x - c.x];
+    };
+    expect(await gaps("ready for collection")).toEqual(await gaps(""));
+    expect(await gaps("order accepted for manual processing unless an earlier reply has already been sent to the customer")).toEqual(await gaps(""));
+  });
+
   it("does not spread the shapes for what a connection says that leads back around them", async () => {
     const flow = (label: string) => modelOf(`step a\nstep b\nstep c\na -> b\nb -> c\nc -> a ${label}`);
     expect(await layoutFlow(flow('"start all over again from here"'), elk, "right")).toEqual(await layoutFlow(flow(""), elk, "right"));

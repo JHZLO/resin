@@ -7,13 +7,21 @@
 // where the hand is, off the grid; its connectors follow it. Let go, and it settles on the grid.
 
 import type { FlowPoint, FlowRect, NodeKind } from "../../src/flow/index.ts";
-import { AREA, type Direction, labelWidth, snap, snapEdge } from "../../src/flow/geometry.ts";
-import { AS_IS, type FlowScene, type SceneArea, type SceneLine, type SceneShape, halfOf, headingRoom, ownName, routeTo } from "../../src/flow/scene.ts";
+import { AREA, type Direction, snap, snapEdge } from "../../src/flow/geometry.ts";
+import { AS_IS, type FlowScene, type LabelBox, type SceneArea, type SceneLine, type SceneShape, halfOf, headingRoom, labelBox, ownName, routeTo } from "../../src/flow/scene.ts";
 import { DASH, type FlowInk, areaMarkup, arrival, headPath, labelMarkup, linePath, outline, painted, saidHue, shapeMarkup, strokes, TITLE_SIZE, titleMarkup } from "../../src/flow/svg.ts";
 import { SANS } from "../../src/svg.ts";
 import { PanZoom, placeGrid } from "../../viewer/view.ts";
 import { DRAW, LAYOUT_MS, LEAN, type Motion, POP, REROUTE_MS, SETTLE, Spring, chase, spring, still, tween } from "./motion.ts";
 import { along, bend, locate, match, pad, part, regular, turns } from "./polyline.ts";
+
+/** Keep the offset of words beside a short arrow when its ends move. */
+function labelOn(line: SceneLine, points: readonly FlowPoint[]): FlowPoint {
+  const place = locate(line.points, line.at);
+  const before = along(line.points, place);
+  const now = along(points, place);
+  return { x: now.x + line.at.x - before.x, y: now.y + line.at.y - before.y };
+}
 
 /** The colors, as the page's custom properties: changing the theme repaints nothing */
 const INK: FlowInk = {
@@ -512,7 +520,7 @@ export class Board {
     const next = this.follow(line);
     const [p, q] = match(from, next);
     v.rest = p.map((c, i) => ({ x: c.x - q[i].x, y: c.y - q[i].y }));
-    const spot = along(next, locate(line.points, line.at));
+    const spot = labelOn(line, next);
     v.labelRest = { x: at.x - spot.x, y: at.y - spot.y };
     v.motion = motion;
   }
@@ -522,7 +530,7 @@ export class Board {
     const base = this.follow(v.line);
     const left = v.motion?.left(now) ?? 0;
     v.points = v.motion ? between(base, v.rest, left) : base;
-    const spot = along(base, locate(v.line.points, v.line.at));
+    const spot = labelOn(v.line, base);
     v.at = { x: spot.x + v.labelRest.x * left, y: spot.y + v.labelRest.y * left };
   }
 
@@ -641,7 +649,13 @@ export class Board {
       const left = titles.motion?.left(now) ?? 0;
       el.setAttribute("transform", `translate(${r1(titles.rest[i].x * left)} ${r1(titles.rest[i].y * left)})`);
     });
-    for (const v of this.lines.values()) busy = this.paintLine(v, now) || busy;
+    const labels: LabelBox[] = [];
+    for (const v of this.lines.values()) {
+      if (v.motion?.over(now)) v.motion = null;
+      this.trace(v, now);
+      if (v.line.label || v.line.was) labels.push(labelBox(v.line, v.at));
+    }
+    for (const v of this.lines.values()) busy = this.paintLine(v, now, labels) || busy;
     const areas = this.scene.areas.map((area) => {
       const v = this.areas.get(area.name)!;
       if (v.motion?.over(now)) v.motion = null;
@@ -663,19 +677,17 @@ export class Board {
     return busy;
   }
 
-  private paintLine(v: LineView, now: number): boolean {
-    if (v.motion?.over(now)) v.motion = null;
+  private paintLine(v: LineView, now: number, labels: readonly LabelBox[]): boolean {
     if (v.draw?.over(now)) v.draw = null;
     if (v.pop?.over(now)) v.pop = null;
     const { line } = v;
-    this.trace(v, now);
 
     // Drawing itself: first the line, then the arrowhead lands
     const share = v.draw ? Math.min(1, 1 - v.draw.left(now)) : 1;
     if (v.draw && share > 0.97 && !v.pop && !v.head.dataset.on) v.pop = spring(now, ...POP);
     const visible = share > 0.97;
     if (visible) v.head.dataset.on = "1";
-    const d = share < 0.97 ? linePath(part(v.points, share)) : strokes(v.points, labelWidth(line), { ...v.at, horizontal: line.at.horizontal }).map(linePath).join("");
+    const d = share < 0.97 ? linePath(part(v.points, share)) : strokes(v.points, labels).map(linePath).join("");
     const end = v.points[v.points.length - 1];
     // The arrowhead stands square on the shape, whatever its line is doing on the way
     const [dx, dy] = arrival(line.points);
@@ -688,7 +700,7 @@ export class Board {
       v.head.setAttribute("d", headPath({ x: end.x, y: end.y }, dx, dy));
       v.head.setAttribute("transform", size === 1 ? "" : `translate(${r1(end.x * (1 - size))} ${r1(end.y * (1 - size))}) scale(${size.toFixed(3)})`);
       v.head.style.opacity = visible ? "" : "0";
-      set(v.label, { x: r1(v.at.x), y: r1(v.at.y + 4) });
+      v.label.setAttribute("transform", `translate(${r1(v.at.x)} ${r1(v.at.y + 4)})`);
       v.label.style.opacity = visible ? "" : "0";
     }
     return v.motion !== null || v.draw !== null || v.pop !== null;
@@ -923,10 +935,11 @@ export class Board {
     const { from, to, at } = line.line;
     // Between two shapes in a row there is room over the shapes, not over the connector
     const ends = [from, to].flatMap((n) => this.shapes.get(n)?.shape ?? []).filter((s) => at.horizontal && Math.abs(s.y - at.y) < s.h / 2);
-    const top = Math.min(line.at.y - 10, ...ends.map((s) => s.y - s.h / 2));
-    const bottom = Math.max(line.at.y + 10, ...ends.map((s) => s.y + s.h / 2));
+    const { w, h } = labelBox(line.line);
+    const top = Math.min(line.at.y - h / 2, ...ends.map((s) => s.y - s.h / 2));
+    const bottom = Math.max(line.at.y + h / 2, ...ends.map((s) => s.y + s.h / 2));
     // One that runs up or down has the shape it comes from over it: there the sides come first
-    const half = at.horizontal ? 0 : labelWidth(line.line) / 2;
+    const half = at.horizontal ? 0 : w / 2;
     return { box: this.onScreen([line.at.x - half, top, line.at.x + half, bottom]), sides: at.horizontal ? [3, 1] : [0, 2, 3, 1] };
   }
 
@@ -1322,7 +1335,7 @@ export class Board {
     const left = w.motion?.left(now) ?? 0;
     w.points = w.motion ? between(route, w.rest, left) : route;
     const [dx, dy] = arrival(route);
-    w.stroke.setAttribute("d", strokes(w.points, 0, { x: 0, y: 0, horizontal: true }).map(linePath).join(""));
+    w.stroke.setAttribute("d", strokes(w.points).map(linePath).join(""));
     w.head.setAttribute("d", headPath(w.points[w.points.length - 1], dx, dy));
     w.ghost.classList.toggle("is-on", open);
     w.ghost.setAttribute("d", outline("step", size.w, size.h));

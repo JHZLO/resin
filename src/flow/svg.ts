@@ -5,9 +5,9 @@
 import type { ChangeKind } from "../diff.ts";
 import { CARD_RADIUS, type ElkLike, GRID_STEP, type Ink, SANS, STANDALONE_STYLE, type SvgLook, areaInk, diffInk, esc, fill, inkOf, stageOf, stageSvg, stroke } from "../svg.ts";
 import type { NodeKind, ShapeColor } from "./ast.ts";
-import { type Direction, FONT, LABEL_GAP, LABEL_HALF, LABEL_PAD, LINE, headingWidth, labelWidth, layoutFlow, shorten } from "./geometry.ts";
+import { type Direction, FONT, LABEL_GAP, LABEL_PAD, LINE, headingWidth, labelSize, layoutFlow, shorten } from "./geometry.ts";
 import type { FlowModel, FlowPoint } from "./model.ts";
-import { type FlowScene, type FlowView, HEAD, type Hue, type SceneArea, type SceneLine, type SceneShape, headingRoom, ownName, viewScene } from "./scene.ts";
+import { type FlowScene, type FlowView, HEAD, type Hue, type LabelBox, type SceneArea, type SceneLine, type SceneShape, cut, headingRoom, labelBox, ownName, viewScene } from "./scene.ts";
 
 /** How the corners of a connector are rounded */
 const BENDS = 8;
@@ -122,35 +122,62 @@ export function arrival(points: readonly FlowPoint[]): [number, number] {
   return [(q.x - p.x) / long, (q.y - p.y) / long];
 }
 
-/** The stretches of a connector that are drawn: without the arrowhead, and cut for its label of width `w` */
-export function strokes(points: readonly FlowPoint[], w: number, at: SceneLine["at"]): FlowPoint[][] {
+/** Leave a gap for every label the stroke passes under, even on a transparent drawing. */
+export function strokes(points: readonly FlowPoint[], labels: readonly LabelBox[] = []): FlowPoint[][] {
   const [dx, dy] = arrival(points);
   const end = points[points.length - 1];
   const line = [...points.slice(0, -1), { x: end.x - dx * (HEAD - 1), y: end.y - dy * (HEAD - 1) }];
-  if (!w) return [line];
-  const half = at.horizontal ? w / 2 + LABEL_PAD : LABEL_HALF;
+  if (!labels.length) return [line];
+  const out: FlowPoint[][] = [];
+  let part: FlowPoint[] = [line[0]];
   for (let i = 1; i < line.length; i++) {
     const [p, q] = [line[i - 1], line[i]];
-    const [s, e, c] = at.horizontal ? [p.x, q.x, at.x] : [p.y, q.y, at.y];
-    if (at.horizontal ? Math.abs(p.y - q.y) > 0.5 || Math.abs(p.y - at.y) > 0.5 : Math.abs(p.x - q.x) > 0.5 || Math.abs(p.x - at.x) > 0.5) continue;
-    if (c < Math.min(s, e) || c > Math.max(s, e)) continue;
-    const sign = Math.sign(e - s) || 1;
-    const point = (v: number): FlowPoint => (at.horizontal ? { x: v, y: p.y } : { x: p.x, y: v });
-    const out: FlowPoint[][] = [];
-    if ((c - half * sign - s) * sign > 1) out.push([...line.slice(0, i), point(c - half * sign)]);
-    else if (i > 1) out.push(line.slice(0, i));
-    if ((e - (c + half * sign)) * sign > 1) out.push([point(c + half * sign), ...line.slice(i)]);
-    else if (i < line.length - 1) out.push(line.slice(i));
-    return out;
+    const horizontal = p.y === q.y;
+    const [a, b] = horizontal ? [p.x, q.x] : [p.y, q.y];
+    const [lo, hi] = [Math.min(a, b), Math.max(a, b)];
+    let free: number[][] | undefined;
+    for (const r of labels) {
+      const [hw, hh] = [r.w / 2 + LABEL_PAD, r.h / 2];
+      if (horizontal ? Math.abs(p.y - r.y) >= hh : Math.abs(p.x - r.x) >= hw) continue;
+      const [c, half] = horizontal ? [r.x, hw] : [r.y, hh];
+      if (c + half <= lo || c - half >= hi) continue;
+      free = cut(free ?? [[lo, hi]], c - half, c + half);
+    }
+    if (!free) {
+      part.push(q);
+      continue;
+    }
+    const point = (v: number): FlowPoint => (horizontal ? { x: v, y: p.y } : { x: p.x, y: v });
+    for (const span of a < b ? free : free.reverse()) {
+      const [start, stop] = a < b ? span : span.reverse();
+      if (start !== a) {
+        if (part.length > 1) out.push(part);
+        part = [point(start)];
+      }
+      part.push(point(stop));
+      if (stop !== b) {
+        out.push(part);
+        part = [];
+      }
+    }
+    if (!free.length && part.length > 1) out.push(part);
+    if (!free.length || !part.length) part = [q];
   }
-  return [line];
+  if (part.length > 1) out.push(part);
+  return out;
 }
 
 export const DASH = "5 4";
 
 /** What a connector says, after what it said before. The color of an answer is that of the new one only */
-export function labelMarkup(l: Pick<SceneLine, "label" | "was" | "gone" | "change" | "outcome">, ink: FlowInk): string {
+export function labelMarkup(l: Pick<SceneLine, "label" | "was" | "gone" | "change" | "outcome">, ink: FlowInk, x = 0): string {
   const { label, was, gone } = l;
+  const { rows } = labelSize(l);
+  if (rows) return rows.map((row, i) => {
+    const dy = i ? LINE : -((rows.length - 1) * LINE) / 2;
+    const style = row.before || gone ? ` ${STRUCK}${row.before && saidHue(l) ? ` ${fill(ink.muted)}` : ""}` : "";
+    return `<tspan x="${f(x)}" dy="${dy}"${style}>${esc(row.text)}</tspan>`;
+  }).join("");
   const before = was ? `<tspan ${STRUCK}${saidHue(l) ? ` ${fill(ink.muted)}` : ""}>${esc(was)}</tspan>` : "";
   if (!label) return before;
   return was || gone ? `${before}<tspan${was ? ` dx="${LABEL_GAP}"` : ""}${gone ? ` ${STRUCK}` : ""}>${esc(label)}</tspan>` : esc(label);
@@ -161,13 +188,13 @@ export function labelMarkup(l: Pick<SceneLine, "label" | "was" | "gone" | "chang
 export const saidHue = (l: Pick<SceneLine, "change" | "outcome">): Hue | null => (l.change === "added" || l.change === "removed" ? null : l.outcome);
 
 /** What is inside a connector's group */
-export function lineMarkup(l: Pick<SceneLine, "points" | "label" | "was" | "at" | "async" | "hue" | "outcome" | "change" | "gone">, ink: FlowInk): string {
+export function lineMarkup(l: SceneLine, ink: FlowInk, labels: readonly LabelBox[]): string {
   const end = l.points[l.points.length - 1];
-  const w = labelWidth(l);
+  const hasLabel = l.label || l.was;
   const color = l.hue ? ink.hues[l.hue] : ink.line;
   const said = saidHue(l);
-  const d = strokes(l.points, w, l.at).map(linePath).join("");
-  const label = w ? `<text class="fl-label" x="${f(l.at.x)}" y="${f(l.at.y + 4)}" text-anchor="middle" font-size="12" ${fill(said ? ink.hues[said] : ink.muted)}${ink.board ? ` ${stroke(ink.board)} stroke-width="4" stroke-linejoin="round" paint-order="stroke"` : ""}>${labelMarkup(l, ink)}</text>` : "";
+  const d = strokes(l.points, labels).map(linePath).join("");
+  const label = hasLabel ? `<text class="fl-label" x="${f(l.at.x)}" y="${f(l.at.y + 4)}" text-anchor="middle" font-size="12" ${fill(said ? ink.hues[said] : ink.muted)}${ink.board ? ` ${stroke(ink.board)} stroke-width="4" stroke-linejoin="round" paint-order="stroke"` : ""}>${labelMarkup(l, ink, l.at.x)}</text>` : "";
   return `<path class="fl-stroke" d="${d}" fill="none" ${stroke(color)} stroke-width="1.5"${l.gone ? ` ${FADED}` : ""}${l.async ? ` stroke-dasharray="${DASH}"` : ""}/><path class="fl-head" d="${headPath(end, ...arrival(l.points))}" ${fill(color)} ${stroke(color)} stroke-width="1" stroke-linejoin="round"${l.gone ? ` ${FADED}` : ""}/>${label}`;
 }
 
@@ -193,10 +220,11 @@ export function painted(lines: readonly SceneLine[]): SceneLine[] {
 
 /** The whole scene, in the order it is painted */
 export function sceneMarkup(scene: FlowScene, ink: FlowInk): string {
+  const labels = scene.lines.filter((l) => l.label || l.was).map((l) => labelBox(l));
   return [
     ...scene.titles.map((t) => titleMarkup(t, ink)),
     ...scene.areas.map((a) => `<g class="fl-service" data-service="${esc(ownName(a.name))}" transform="translate(${a.x} ${a.y})">${areaMarkup(a, ink, headingRoom(a, scene.areas))}</g>`),
-    ...painted(scene.lines).map((l) => `<g class="fl-line" data-from="${esc(ownName(l.from))}" data-to="${esc(ownName(l.to))}">${lineMarkup(l, ink)}</g>`),
+    ...painted(scene.lines).map((l) => `<g class="fl-line" data-from="${esc(ownName(l.from))}" data-to="${esc(ownName(l.to))}">${lineMarkup(l, ink, labels)}</g>`),
     ...scene.shapes.map((s) => `<g class="fl-node" data-name="${esc(ownName(s.name))}" transform="translate(${s.x} ${s.y})">${shapeMarkup(s, ink)}</g>`),
   ].join("\n");
 }

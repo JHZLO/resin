@@ -4,8 +4,8 @@ import ELK from "elkjs";
 import { describe, expect, it } from "vitest";
 import { LABEL_HALF, LABEL_PAD, labelWidth } from "./geometry.ts";
 import { type FlowSvgOptions, NODE_KINDS, SHAPE_COLORS, compileFlow, diffFlow, toFlowSvg } from "./index.ts";
-import { HEAD } from "./scene.ts";
-import { strokes } from "./svg.ts";
+import { HEAD, labelBox } from "./scene.ts";
+import { sceneSvg, strokes } from "./svg.ts";
 
 const EXAMPLES = join(import.meta.dirname, "../../examples");
 const elk = new ELK();
@@ -66,6 +66,19 @@ describe("toFlowSvg", () => {
     expect(manual.svg).toContain(`<title>shop ${description}</title>`);
     const narrow = await draw('service orders "Shop" {\n}\nlayout {\n  service orders 0,0 92,84\n}');
     expect(narrow.svg).toContain("…</text>");
+  });
+
+  it("wraps long words on the drawing and keeps the original label in the scene", async () => {
+    const label = "모든 상품이 준비되면 배송 기사에게 보관 중인 물건을 전부 인계하고 수령을 요청하는 경우";
+    const { svg, scene } = await draw('step a\nstep b\na -> b "' + label + '"', { direction: "down" });
+    const [line] = scene.lines;
+    expect(line.label).toBe(label);
+    const rows = [...svg.matchAll(/<tspan [^>]*>([^<]*)<\/tspan>/g)].map((m) => m[1]);
+    expect(rows.length).toBeGreaterThan(1);
+    expect(rows.join(" ")).toBe(label);
+    const box = labelBox(line);
+    expect(box.h).toBeGreaterThan(2 * LABEL_HALF);
+    for (const s of scene.shapes) expect(Math.abs(s.y - box.y)).toBeGreaterThan((s.h + box.h) / 2);
   });
 
   it("paints no background in graphite, and a file of its own follows the reader's theme", async () => {
@@ -287,10 +300,31 @@ describe("a flow as is and to be", () => {
 });
 
 describe("strokes", () => {
+  it("keeps the arrowhead and the whole word clear of close shapes", async () => {
+    for (const gap of [1, 8, 12, 24, 36, 60, 84]) {
+      for (const [x, y] of [[120 + gap, 0], [-120 - gap, 0], [0, 48 + gap], [0, -48 - gap]]) {
+        const { scene } = await draw(`step a\nstep b\na -> b "approved"\nlayout {\n  a 0,0\n  b ${x},${y}\n}`);
+        const [l] = scene.lines;
+        const [p, q] = l.points.slice(-2);
+        expect(Math.hypot(q.x - p.x, q.y - p.y)).toBeGreaterThan(HEAD);
+        expect((q.x - p.x) * (x - q.x) + (q.y - p.y) * (y - q.y)).toBeGreaterThan(0);
+        expect(strokes(l.points, l.label ? [labelBox(l)] : []).length).toBeGreaterThan(0);
+        for (const s of scene.shapes) expect(Math.abs(s.x - l.at.x) >= (s.w + labelWidth(l)) / 2 || Math.abs(s.y - l.at.y) >= s.h / 2 + LABEL_HALF).toBe(true);
+      }
+    }
+  });
+
+  it("cuts even another line under words that have nowhere else to go", async () => {
+    const { scene } = await draw('step a\nstep b\nstep c\nstep d\na -> b "paid"\nc -> d\nlayout {\n  a -200,0\n  b 200,0\n  c 0,-200\n  d 0,200\n}');
+    scene.lines[0].at = { x: 0, y: 0, horizontal: true };
+    const { svg } = sceneSvg(scene);
+    expect(svg).toContain('d="M0 -176L0 -10M0 10L0 168"');
+  });
+
   it("cuts the line for what it says and ends it inside the arrowhead", async () => {
     for (const direction of ["right", "down"] as const)
       for (const l of (await draw(CHECKOUT, { direction })).scene.lines) {
-        const parts = strokes(l.points, labelWidth(l), l.at);
+        const parts = strokes(l.points, l.label ? [labelBox(l)] : []);
         const end = l.points[l.points.length - 1];
         const tip = parts[parts.length - 1].at(-1)!;
         expect(parts[0][0]).toEqual(l.points[0]);

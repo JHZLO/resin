@@ -6,9 +6,9 @@ import type { ChangeKind } from "../diff.ts";
 import { sansW } from "../svg.ts";
 import type { FlowVersion, NodeKind, Outcome, ShapeColor } from "./ast.ts";
 import { flowVersion } from "./diff.ts";
-import { AREA, type Direction, type FlowBox, LABEL_HALF, LABEL_PAD, STEP, answerOf, labelWidth, movedService, saidBefore, serviceWidth, sizeOf, withAnswers } from "./geometry.ts";
+import { AREA, type Direction, type FlowBox, LABEL_PAD, STEP, answerOf, labelSize, movedService, saidBefore, serviceWidth, sizeOf, withAnswers } from "./geometry.ts";
 import type { FlowModel, FlowPoint, FlowRect } from "./model.ts";
-import { type RouteArea, type RouteBox, routeLinks, routeMore } from "./route.ts";
+import { HEAD, type RouteArea, type RouteBox, routeLinks, routeMore } from "./route.ts";
 
 /** What a drawing shows of a flow that holds two versions: one of them, the two next to each other, or
  *  over each other with what differs marked */
@@ -95,8 +95,7 @@ export interface FlowScene {
   bounds: { x: number; y: number; w: number; h: number };
 }
 
-/** The arrowhead's length */
-export const HEAD = 9;
+export { HEAD };
 
 /** What each connector is known by: the shapes it joins, and which one between those two it is */
 export function lineKeys(connections: readonly { from: string; to: string }[]): string[] {
@@ -188,20 +187,34 @@ export function flowScene(model: FlowModel, at: ReadonlyMap<string, FlowPoint>, 
   }).sort((a, b) => b.w * b.h - a.w * a.h);
 
   const index = new Map(shapes.map((s, i) => [s.name, i]));
-  const links = model.connections.map((c) => ({ from: index.get(c.from)!, to: index.get(c.to)! }));
-  const keys = lineKeys(model.connections);
-  const routes = routeLinks(shapes.map(boxOf), links, around(areas, shapes), direction === "down", keys.map((key) => kept?.get(key)));
   const plain = ![...model.shapes, ...model.connections].some((x) => x.change);
-  const lines: SceneLine[] = model.connections.map((link, i) => {
-    const c = withAnswers(link);
+  const connections = model.connections.map((c) => withAnswers(c));
+  const links = connections.map((c) => {
     const outcome = answerOf(c);
-    return { key: keys[i], from: c.from, to: c.to, async: c.async, hue: c.change?.kind ?? (plain ? outcome : null), outcome, label: c.label, was: saidBefore(c), ...marked(c), points: routes[i], at: { x: 0, y: 0, horizontal: true } };
+    const label = c.from === c.to ? labelSize({ label: c.label, was: saidBefore(c) }) : undefined;
+    return { from: index.get(c.from)!, to: index.get(c.to)!, label, async: c.async, hue: c.change?.kind ?? (plain ? outcome : null), outcome };
   });
-  const placed: { x: number; y: number; w: number; h: number }[] = [];
-  for (const line of lines) {
-    line.at = labelSpot(line, lines, shapes, areas, placed);
-    const w = labelWidth(line);
-    if (w) placed.push({ x: line.at.x, y: line.at.y, w, h: 2 * LABEL_HALF });
+  const keys = lineKeys(connections);
+  const routes = routeLinks(shapes.map(boxOf), links, around(areas, shapes), direction === "down", keys.map((key) => kept?.get(key)));
+  const lines: SceneLine[] = connections.map((c, i) => {
+    const { hue, outcome } = links[i];
+    return { key: keys[i], from: c.from, to: c.to, async: c.async, hue, outcome, label: c.label, was: saidBefore(c), ...marked(c), points: routes[i], at: { x: 0, y: 0, horizontal: true } };
+  });
+  const placed: LabelBox[] = [];
+  const taken: LabelBox[] = [...shapes];
+  for (const { points } of lines) {
+    const [a, b] = [points[points.length - 2], points[points.length - 1]];
+    taken.push({ x: b.x - Math.sign(b.x - a.x) * HEAD / 2, y: b.y - Math.sign(b.y - a.y) * HEAD / 2, w: HEAD, h: HEAD });
+  }
+  // Loops have the least room to move their words.
+  for (const line of [...lines].sort((a, b) => Number(b.from === b.to) - Number(a.from === a.to))) {
+    const box = labelBox(line);
+    line.at = labelSpot(line, lines, shapes[index.get(line.from)!].kind === "choice", areas, taken, box);
+    if (box.w) {
+      const label = { ...box, x: line.at.x, y: line.at.y };
+      placed.push(label);
+      taken.push(label);
+    }
   }
 
   const all = new Bounds();
@@ -214,7 +227,7 @@ export function flowScene(model: FlowModel, at: ReadonlyMap<string, FlowPoint>, 
 
 const marked = ({ change }: { change?: { kind: ChangeKind } }): Marked => ({ change: change?.kind ?? null, gone: change?.kind === "removed" });
 
-const boxOf = (s: Pick<SceneShape, "x" | "y" | "w" | "h" | "kind">): RouteBox => ({ x: s.x, y: s.y, w: s.w, h: s.h, choice: s.kind === "choice" });
+const boxOf = (s: Pick<SceneShape, "x" | "y" | "w" | "h" | "kind">): RouteBox => ({ x: s.x, y: s.y, w: s.w, h: s.h, choice: s.kind === "choice", step: s.kind === "step" });
 
 /** The widest clear stretch of the heading. A smaller area can be entirely inside a larger one:
  *  in that case it keeps its heading and the one underneath makes way. */
@@ -249,9 +262,10 @@ export function routeTo(scene: FlowScene, from: string | FlowPoint, to: string |
   const boxes = scene.shapes.map(boxOf);
   const index = new Map(scene.shapes.map((s, i) => [s.name, i]));
   const at = (end: string | FlowPoint | Pick<FlowBox, "x" | "y" | "w" | "h">): number => (typeof end === "string" ? index.get(end)! : boxes.push({ w: 0, h: 0, ...end }) - 1);
-  const link = { from: at(from), to: at(to) };
+  const before = scene.lines.find((l) => l.key === without);
+  const link = { from: at(from), to: at(to), hue: before?.hue ?? null, async: before?.async ?? false, label: before && labelSize(before) };
   const lines = scene.lines.filter((l) => l.key !== without);
-  return routeMore(boxes, lines.map((l) => ({ from: index.get(l.from)!, to: index.get(l.to)! })), lines.map((l) => l.points), around(scene.areas, scene.shapes), link, direction === "down");
+  return routeMore(boxes, lines.map((l) => ({ from: index.get(l.from)!, to: index.get(l.to)!, hue: l.hue, async: l.async })), lines.map((l) => l.points), around(scene.areas, scene.shapes), link, direction === "down");
 }
 
 class Bounds {
@@ -267,63 +281,84 @@ class Bounds {
   }
 }
 
-/** Where a connector's label stands: in a stretch no other connector shares, wide enough for it,
- *  clear of the shapes and of the labels placed before it */
-function labelSpot(line: SceneLine, lines: readonly SceneLine[], shapes: readonly SceneShape[], areas: readonly SceneArea[], placed: readonly { x: number; y: number; w: number; h: number }[]): FlowPoint & { horizontal: boolean } {
-  const w = labelWidth(line);
-  // An answer is read where the choice is, anything else in the middle of its way
-  const early = shapes.find((s) => s.name === line.from)?.kind === "choice";
-  const taken = [...shapes, ...placed];
+/** The space around the middle of a label */
+export interface LabelBox extends FlowPoint {
+  w: number;
+  h: number;
+}
+export const labelBox = (line: SceneLine, at: FlowPoint = line.at): LabelBox => ({ x: at.x, y: at.y, ...labelSize(line) });
+
+/** An answer is read where the choice is, anything else in the middle of its way. */
+function labelSpot(line: SceneLine, lines: readonly SceneLine[], early: boolean, areas: readonly SceneArea[], taken: readonly LabelBox[], { w, h }: LabelBox): SceneLine["at"] {
   let best = { x: 0, y: 0, horizontal: true };
   let score = -Infinity;
+  let fitsBest = false;
+  const hits = (spot: FlowPoint) => taken.find((r) => Math.abs(r.x - spot.x) < (r.w + w) / 2 + 4 && Math.abs(r.y - spot.y) < (r.h + h) / 2);
   for (let i = 1; i < line.points.length; i++) {
     const [p, q] = [line.points[i - 1], line.points[i]];
     const horizontal = p.y === q.y;
     const [a, b] = horizontal ? [p.x, q.x] : [p.y, q.y];
     const at = horizontal ? p.y : p.x;
-    // The arrowhead is not part of the line
     const end = i === line.points.length - 1 ? b - Math.sign(b - a) * HEAD : b;
     const whole = [Math.min(a, end), Math.max(a, end)];
+    const spotIn = ([lo, hi]: number[]) => (horizontal ? { x: (lo + hi) / 2, y: at, horizontal } : { x: at, y: (lo + hi) / 2, horizontal });
+    const need = horizontal ? w + 2 * LABEL_PAD : h;
+    const reach = horizontal ? h / 2 : w / 2 + 4;
     let free = [whole];
-    for (const other of lines) {
+    // A nearby line can run through the words even if the two lines never meet.
+    if (w) for (const other of lines) {
       if (other === line) continue;
       for (let k = 1; k < other.points.length; k++) {
         const [u, v] = [other.points[k - 1], other.points[k]];
-        if ((u.y === v.y) !== horizontal) {
-          // A label does not stand on a crossing either
-          const [c, lo, hi] = horizontal ? [u.x, Math.min(u.y, v.y), Math.max(u.y, v.y)] : [u.y, Math.min(u.x, v.x), Math.max(u.x, v.x)];
-          if (lo <= at && hi >= at) free = cut(free, c - 2, c + 2);
-        } else if ((horizontal ? u.y : u.x) === at) free = cut(free, Math.min(horizontal ? u.x : u.y, horizontal ? v.x : v.y), Math.max(horizontal ? u.x : u.y, horizontal ? v.x : v.y));
+        const [x, y] = horizontal ? [u.y, v.y] : [u.x, v.x];
+        if (Math.min(x, y) >= at + reach || Math.max(x, y) <= at - reach) continue;
+        const [c, d] = horizontal ? [u.x, v.x] : [u.y, v.y];
+        if (Math.max(c, d) + 2 > whole[0] && Math.min(c, d) - 2 < whole[1]) free = cut(free, Math.min(c, d) - 2, Math.max(c, d) + 2);
       }
     }
-    const spotIn = ([lo, hi]: number[]) => (horizontal ? { x: (lo + hi) / 2, y: at, horizontal } : { x: at, y: (lo + hi) / 2, horizontal });
-    const hits = (spot: FlowPoint) => taken.filter((r) => Math.abs(r.x - spot.x) < (r.w + w) / 2 + 4 && Math.abs(r.y - spot.y) < r.h / 2 + LABEL_HALF);
-    // Beside a shape the label moves along its line to where there is room
     const clear = (span: number[]): number[][] => {
-      if (!hits(spotIn(span)).length) return [span];
-      const beside = taken.filter((r) => (horizontal ? Math.abs(r.y - at) < r.h / 2 + LABEL_HALF : Math.abs(r.x - at) < (r.w + w) / 2 + 4));
-      const rest = beside.reduce((spans, r) => (horizontal ? cut(spans, r.x - r.w / 2, r.x + r.w / 2) : cut(spans, r.y - r.h / 2, r.y + r.h / 2)), [span]);
+      if (!w || !hits(spotIn(span))) return [span];
+      let rest = [span];
+      for (const r of taken) {
+        const near = horizontal ? Math.abs(r.y - at) < (r.h + h) / 2 : Math.abs(r.x - at) < (r.w + w) / 2 + 4;
+        if (near) rest = horizontal ? cut(rest, r.x - r.w / 2, r.x + r.w / 2) : cut(rest, r.y - r.h / 2, r.y + r.h / 2);
+      }
       return rest.length ? rest : [span];
     };
-    // A stretch another connector shares is still better than standing on a shape
-    const places = [...free.flatMap(clear).map((span) => ({ span, shared: false })), ...clear(whole).map((span) => ({ span, shared: true }))];
+    // A stretch another connector shares is still better than standing on a shape.
+    const places = free.flatMap(clear).map((span) => ({ span, shared: false }));
+    if (free[0] !== whole) for (const span of clear(whole)) places.push({ span, shared: true });
     for (const { span: [lo, hi], shared } of places) {
-      const need = horizontal ? w + 2 * LABEL_PAD : 2 * LABEL_HALF;
       const spot = spotIn([lo, hi]);
-      const fits = hi - lo >= need && !hits(spot).length;
-      // Across the edge of an area only when there is no other place
+      const fits = hi - lo >= need + 4 && (!w || !hits(spot));
       const onEdge = areas.some((r) => {
         const cross = (at: number, lo: number, hi: number, half: number, a: number, b: number) => (Math.abs(at - lo) < half || Math.abs(at - hi) < half) && b > a;
-        return cross(spot.x, r.x, r.x + r.w, w / 2 + 4, Math.max(r.y, spot.y - LABEL_HALF), Math.min(r.y + r.h, spot.y + LABEL_HALF)) || cross(spot.y, r.y, r.y + r.h, LABEL_HALF, Math.max(r.x, spot.x - w / 2), Math.min(r.x + r.w, spot.x + w / 2));
+        return cross(spot.x, r.x, r.x + r.w, w / 2 + 4, Math.max(r.y, spot.y - h / 2), Math.min(r.y + r.h, spot.y + h / 2)) || cross(spot.y, r.y, r.y + r.h, h / 2, Math.max(r.x, spot.x - w / 2), Math.min(r.x + r.w, spot.x + w / 2));
       });
-      const value = (fits ? 10000 : 0) - (shared ? 7000 : 0) - (onEdge ? 5000 : 0) + (horizontal ? 200 : 0) + (early ? -200 * i : 0) + Math.min(hi - lo, 1000);
+      const value = (fits ? 20000 : 0) - (shared && fits ? 7000 : 0) - (onEdge ? 5000 : 0) + (horizontal ? 200 : 0) + (early && fits ? -200 * i : 0) + Math.min(hi - lo, 1000);
       if (value > score) {
         score = value;
         best = spot;
+        fitsBest = fits;
       }
     }
   }
-  return best;
+  if (!w || fitsBest) return best;
+
+  // A short arrow stays whole. Put its words just outside the gap, on the nearer free side.
+  const { horizontal } = best;
+  const beside = (sign: number) => {
+    const spot = { ...best };
+    const axis = horizontal ? "y" : "x";
+    const half = (horizontal ? h : w) / 2;
+    spot[axis] += sign * (half + 6);
+    for (let hit = hits(spot); hit; hit = hits(spot)) spot[axis] = hit[axis] + sign * ((horizontal ? hit.h : hit.w) / 2 + half + 6);
+    return spot;
+  };
+  const [a, b] = [beside(-1), beside(1)];
+  const distance = (p: FlowPoint) => Math.abs(p.x - best.x) + Math.abs(p.y - best.y);
+  return distance(a) <= distance(b) ? a : b;
 }
 
-const cut = (spans: number[][], lo: number, hi: number): number[][] => spans.flatMap(([a, b]) => [[a, Math.min(b, lo)], [Math.max(a, hi), b]].filter(([x, y]) => y - x > 0.5 && y > a - 1 && x < b + 1));
+/** The stretches still visible after taking out one interval */
+export const cut = (spans: number[][], lo: number, hi: number): number[][] => spans.flatMap(([a, b]) => [[a, Math.min(b, lo)], [Math.max(a, hi), b]].filter(([x, y]) => y - x > 0.5));

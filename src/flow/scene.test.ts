@@ -3,7 +3,7 @@ import { join } from "node:path";
 import ELK from "elkjs";
 import { describe, expect, it } from "vitest";
 import { sansW } from "../svg.ts";
-import { type Direction, LABEL_HALF, LINE, labelWidth, layoutFlow } from "./geometry.ts";
+import { type Direction, LINE, labelSize, layoutFlow } from "./geometry.ts";
 import { compileFlow } from "./index.ts";
 import type { FlowPoint } from "./model.ts";
 import { AS_IS, FLOW_VIEWS, type FlowScene, type FlowView, type SceneLine, flowScene, halfOf, lineKeys, ownName, routeTo, shifted, standOf, viewScene } from "./scene.ts";
@@ -29,7 +29,7 @@ const overlap = (a: Rect, b: Rect) => Math.abs(a.x - b.x) < (a.w + b.w) / 2 && M
 const stretches = (l: SceneLine) => l.points.slice(1).map((q, i) => [l.points[i], q] as const);
 /** A stretch as a rectangle without a width */
 const thin = ([p, q]: readonly [FlowPoint, FlowPoint]): Rect => ({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2, w: Math.abs(p.x - q.x), h: Math.abs(p.y - q.y) });
-const labelBox = (l: SceneLine): Rect => ({ x: l.at.x, y: l.at.y, w: labelWidth(l), h: 2 * LABEL_HALF });
+const labelBox = (l: SceneLine): Rect => ({ x: l.at.x, y: l.at.y, ...labelSize(l) });
 const labelled = (scene: FlowScene) => scene.lines.filter((l) => l.label);
 /** Whether a label stands in a stretch of its own line that runs the way it says */
 const onLine = (l: SceneLine) => stretches(l).some((s) => (s[0].y === s[1].y) === l.at.horizontal && Math.abs(thin(s).x - l.at.x) <= thin(s).w / 2 && Math.abs(thin(s).y - l.at.y) <= thin(s).h / 2);
@@ -129,6 +129,32 @@ describe("flowScene", () => {
     expect(bounds).toEqual({ x: -12, y: 24, w: 240, h: 120 });
   });
 
+  it("keeps different colors, dashes and changes apart at either end", async () => {
+    for (const source of [
+      'start a\nchoice b\nend c\nend d\nstore e\na -> b\nb -> c "yes"\nb -> d "no"\na ~> e',
+      'start a\n- step b\nstep c\na -> b\nb -> c\n+ a -> c',
+      'step a\nstep b\nstore c\na -> b\na ~> c\nlayout {\n  a 0,0\n  b 300,0\n  c 300,180\n}',
+    ]) {
+      for (const direction of DIRECTIONS) {
+        const { lines } = await sceneOf(source, direction);
+        for (const [i, l] of lines.entries()) for (const other of lines.slice(i + 1)) {
+          if (l.hue === other.hue && l.async === other.async) continue;
+          if (l.from === other.from) expect(l.points[0], l.key).not.toEqual(other.points[0]);
+          if (l.to === other.to) expect(l.points.at(-1), l.key).not.toEqual(other.points.at(-1));
+        }
+      }
+    }
+  });
+
+  it("leaves a fifth connection visible when a step has no free side", async () => {
+    const source = 'start a\n- step b\n- step c "Notify"\n+ step c "Send\\na message"\n+ store log\nchoice q\nend z\na -> b\nb -> c\n+ a -> c\n- c -> q "mail"\n+ c -> q "phone"\n+ c ~> log\nq -> z "yes"\nq -> c "no"';
+    for (const direction of DIRECTIONS) {
+      const { lines } = await sceneOf(source, direction);
+      const ends = lines.flatMap((l) => l.to === "c" ? [l.points.at(-1)!] : l.from === "c" ? [l.points[0]] : []);
+      expect(new Set(ends.map((p) => JSON.stringify(p))).size).toBe(5);
+    }
+  });
+
   it("tells apart the connections between the same two shapes", async () => {
     const { lines } = await sceneOf(FLOWS["more than one connection"]);
     expect(new Set(lines.map((l) => l.key)).size).toBe(lines.length);
@@ -148,6 +174,19 @@ describe("where a label stands", () => {
     expect(line.points).toHaveLength(2);
     expect(line.at.x).toBe(0);
     expect(on).toEqual([]);
+  });
+
+  it("moves a label clear of a nearby connector even when their lines never meet", async () => {
+    const { scene, line } = await one('step a\nstep b\nstep c\nstep d\na -> b "amount due after the refund"\nc -> d\nlayout {\n  a 0,0\n  b 0,600\n  c 84,180\n  d 84,420\n}', "amount due after the refund", "down");
+    expect(onLine(line)).toBe(true);
+    expect(stretches(scene.lines[1]).some((s) => overlap(thin(s), labelBox(line)))).toBe(false);
+  });
+
+  it("keeps a long retry label by its loop instead of the step that leads to it", async () => {
+    const label = "check the order again after 30 seconds";
+    const { line, scene } = await one(`start a\nstep b\nstep c\na -> b\nb -> b "${label}"\nb -> c`, label, "down");
+    expect(onLine(line)).toBe(true);
+    expect(stretches(scene.lines[0]).some((s) => overlap(thin(s), labelBox(line)))).toBe(false);
   });
 
   it("rather stands on a line two connectors share than on a shape", async () => {

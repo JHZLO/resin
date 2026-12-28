@@ -16,11 +16,17 @@ export interface RouteBox {
   h: number;
   /** A `choice`: its answers may leave by any side */
   choice?: boolean;
+  /** A step has flat sides even just off the middle */
+  step?: boolean;
 }
 
 export interface RouteLink {
   from: number;
   to: number;
+  hue?: string | null;
+  async?: boolean;
+  /** The room needed for the words on a loop */
+  label?: { w: number; h: number };
 }
 
 /** A service's area. Connectors may cross it, but not its name, and do not run along its edge */
@@ -36,6 +42,8 @@ export interface RouteArea {
   shapes: ReadonlySet<number>;
 }
 
+/** The arrowhead's length */
+export const HEAD = 9;
 /** How far outside a shape a connector turns */
 const OUT = 24;
 /** How close a connector may pass a shape */
@@ -106,10 +114,10 @@ export function routeLinks(boxes: readonly RouteBox[], links: readonly RouteLink
   const routes: FlowPoint[][] = links.map((_, i) => kept[i] ?? []);
   routes.forEach((route, i) => kept[i] && draw(board, i, route));
   // Short connections first: they get the straight lines, and the long ones go around them. The ones
-  // that lead back come last
-  const far = ({ from, to }: RouteLink) => {
+  // that lead back come last. A removed detour yields the straight approach to a live connection.
+  const far = ({ from, to, hue }: RouteLink) => {
     const [dx, dy] = [boxes[to].x - boxes[from].x, boxes[to].y - boxes[from].y];
-    return Math.abs(dx) + Math.abs(dy) + ((down ? dy : dx) < 0 ? BACK : 0);
+    return Math.abs(dx) + Math.abs(dy) + ((down ? dy : dx) < 0 ? BACK : 0) + (hue === "removed" && dx && dy ? BACK / 2 : 0);
   };
   const order = links.map((_, i) => i).filter((i) => !kept[i]).sort((a, b) => far(links[a]) - far(links[b]) || a - b);
   for (const i of order) draw(board, i, (routes[i] = routeOf(board, i)));
@@ -146,9 +154,16 @@ const segments = (link: number, route: readonly FlowPoint[]): Segment[] =>
 function loop({ boxes, rects, links, drawn, down }: Board, i: number): FlowPoint[] {
   const own = links[i].from;
   const b = boxes[own];
-  const routes = (down ? [[-1, 1], [1, -1], [1, 1], [-1, -1]] : [[1, 1], [-1, -1], [-1, 1], [1, -1]]).map(([dx, dy]) => {
+  // A fifth loop needs another turn around the shape to leave space for its label.
+  const previous = links.slice(0, i).filter((l) => l.from === own && l.to === own).length;
+  const out = OUT * (1 + Math.floor(previous / 4));
+  const label = links[i].label;
+  const across = down && label ? Math.max(out, label.w / 2 + 8) : out;
+  const along = down && label ? Math.max(out, label.h - b.h / 2 + 12) : out;
+  const corners = down ? [[-1, 1], [1, -1], [1, 1], [-1, -1]] : [[1, 1], [-1, -1], [-1, 1], [1, -1]];
+  const routes = (w: number, h: number) => corners.map(([dx, dy]) => {
     const [side, end] = [{ x: b.x + (dx * b.w) / 2, y: b.y }, { x: b.x, y: b.y + (dy * b.h) / 2 }];
-    const [x, y] = [side.x + dx * OUT, end.y + dy * OUT];
+    const [x, y] = [side.x + dx * w, end.y + dy * h];
     const route = [side, { x, y: b.y }, { x, y }, { x: b.x, y }, end];
     return down ? route.reverse() : route;
   });
@@ -158,7 +173,9 @@ function loop({ boxes, rects, links, drawn, down }: Board, i: number): FlowPoint
       const over = drawn.reduce((m, s) => m + (s.horizontal === horizontal && s.at === at ? Math.max(0, Math.min(hi, s.hi) - Math.max(lo, s.lo)) : 0), 0);
       return sum + (hit ? BACK : 0) + over;
     }, 0);
-  return routes.reduce((best, route) => (inTheWay(route) < inTheWay(best) ? route : best));
+  const best = (w: number, h: number) => routes(w, h).reduce((a, b) => inTheWay(b) < inTheWay(a) ? b : a);
+  const route = best(across, along);
+  return (across > OUT || along > OUT) && inTheWay(route) >= BACK ? best(OUT, OUT) : route;
 }
 
 /** Shapes too close or on top of each other: the shortest elbow, whatever it crosses */
@@ -185,10 +202,28 @@ function search({ boxes, rects, links, areas, drawn, down }: Board, index: numbe
   const [a, b] = [rects[from], rects[to]];
   const [ba, bb] = [boxes[from], boxes[to]];
 
+  const different = (s: Segment) => links[s.link].hue !== links[index].hue || links[s.link].async !== links[index].async;
+  // When every side already carries another kind of stroke, a step can split at its port.
+  const crowded = (box: RouteBox) => box.step && [0, 1, 2, 3].every((side) => {
+    const p = portOf(box, side);
+    return drawn.some((s) => (same(s.first, p) || same(s.last, p)) && different(s));
+  });
+  const split = [crowded(ba), crowded(bb)];
+  const ports = (box: RouteBox, extra: boolean | undefined) => [0, 1, 2, 3].flatMap((side) => {
+    const p = portOf(box, side);
+    return (extra ? [0, -12, 12] : [0]).map((off) => ({ side, off, point: { x: p.x + DY[side] * off, y: p.y + DX[side] * off } }));
+  });
+  const starts = ports(ba, split[0]);
+  const ends = ports(bb, split[1]);
+
   // Lines a connector would rather turn on: beside the shape several connectors share, else mid-gap
   const best = { x: new Map<number, number>(), y: new Map<number, number>() };
   const xs = new Set<number>([a.l, a.r, ba.x, b.l, b.r, bb.x]);
   const ys = new Set<number>([a.t, a.b, ba.y, b.t, b.b, bb.y]);
+  if (split[0] || split[1]) for (const { point } of [...starts, ...ends]) {
+    xs.add(point.x);
+    ys.add(point.y);
+  }
   const prefer = (axis: "x" | "y", lo: "r" | "b", hi: "l" | "t") => {
     for (const [p, q, backwards] of [[a, b, false], [b, a, true]] as const) {
       const gap = q[hi] - p[lo];
@@ -207,6 +242,13 @@ function search({ boxes, rects, links, areas, drawn, down }: Board, index: numbe
   rects.forEach((r, i) => {
     xs.add(r.l - OUT).add(r.r + OUT);
     ys.add(r.t - OUT).add(r.b + OUT);
+    // Between close neighbours neither of the usual turning lines may fit.
+    for (const end of [a, b]) {
+      if (r.l - end.r >= 2 * clear && r.l - end.r < OUT + clear) xs.add((end.r + r.l) / 2);
+      if (r.t - end.b >= 2 * clear && r.t - end.b < OUT + clear) ys.add((end.b + r.t) / 2);
+      if (end.l - r.r >= 2 * clear && end.l - r.r < OUT + clear) xs.add((r.r + end.l) / 2);
+      if (end.t - r.b >= 2 * clear && end.t - r.b < OUT + clear) ys.add((r.b + end.t) / 2);
+    }
     // Room for a second connector around the two shapes joined
     if (i === from || i === to) {
       xs.add(r.l - OUT * 1.5).add(r.r + OUT * 1.5);
@@ -244,15 +286,19 @@ function search({ boxes, rects, links, areas, drawn, down }: Board, index: numbe
       // The two shapes joined may be approached along the middle of a side
       if (i !== from && i !== to) return Infinity;
       const box = boxes[i];
-      if (horizontal ? at !== box.y || (lo < r.r && hi > r.l) : at !== box.x || (lo < r.b && hi > r.t)) return Infinity;
+      const off = Math.abs(at - (horizontal ? box.y : box.x));
+      if (off && !(off === 12 && split[i === from ? 0 : 1])) return Infinity;
+      if (horizontal ? lo < r.r && hi > r.l : lo < r.b && hi > r.t) return Infinity;
     }
     let cost = 0;
     for (const s of lane.drawn) {
       if (s.horizontal === horizontal) {
         const over = Math.min(hi, s.hi) - Math.max(lo, s.lo);
         const [leaves, enters] = [links[s.link].from === from, links[s.link].to === to];
-        // Connectors that leave one shape, or enter one, may share their line; ones that do both may not
-        if (over > 0) cost += leaves && enters ? TWIN : leaves || enters ? 0 : over * OVER;
+        // Only like strokes can share a trunk without changing what the other one says.
+        if (over <= 0) continue;
+        if (different(s)) cost += TWIN + over * OVER;
+        else cost += leaves && enters ? TWIN : leaves || enters ? 0 : over * OVER;
       } else if (s.at > lo && s.at <= hi) cost += CROSS;
     }
     for (const r of areas) {
@@ -284,17 +330,17 @@ function search({ boxes, rects, links, areas, drawn, down }: Board, index: numbe
   const yi = new Map(Y.map((v, i) => [v, i]));
   const guess = (x: number, y: number): number => Math.max(0, b.l - x, x - b.r) + Math.max(0, b.t - y, y - b.b);
   const goals = new Map<number, number>();
-  for (let side = 0; side < 4; side++) {
-    const end = portOf(bb, side);
-    goals.set((xi.get(end.x)! * ny + yi.get(end.y)!) * 4 + ((side + 2) % 4), sideCost(side, forward, false, true) + (drawn.some((s) => same(s.first, end)) ? MIXED : 0));
+  for (const { side, off, point: end } of ends) {
+    // Even a straight connection needs room for its head. In a narrower gap use another side.
+    if (Math.abs(ba.x - end.x - DX[side] * (HEAD + 1)) <= ba.w / 2 && Math.abs(ba.y - end.y - DY[side] * (HEAD + 1)) <= ba.h / 2) continue;
+    goals.set((xi.get(end.x)! * ny + yi.get(end.y)!) * 4 + ((side + 2) % 4), sideCost(side, forward, false, true) + (off ? MIXED : 0) + (drawn.some((s) => same(s.first, end)) ? MIXED : 0));
   }
-  for (let side = 0; side < 4; side++) {
-    const start = portOf(ba, side);
+  for (const { side, off, point: start } of starts) {
     const state = (xi.get(start.x)! * ny + yi.get(start.y)!) * 4 + side;
     // Shapes that touch leave no room between them for a connector: it goes around
     if (goals.has(state)) continue;
     const taken = ba.choice && drawn.some((s) => links[s.link].from === from && same(s.first, start));
-    cost[state] = sideCost(side, forward, ba.choice === true, false) + (taken ? SAME_EXIT : 0) + (drawn.some((s) => same(s.last, start)) ? MIXED : 0);
+    cost[state] = sideCost(side, forward, ba.choice === true, false) + (off ? MIXED : 0) + (taken ? SAME_EXIT : 0) + (drawn.some((s) => same(s.last, start)) ? MIXED : 0);
     used.states.push(state);
     heap.push(state, cost[state] + guess(start.x, start.y));
   }

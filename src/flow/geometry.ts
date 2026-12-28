@@ -142,8 +142,21 @@ function layoutSize(shape: ToPlace): Pick<FlowBox, "w" | "h"> {
 /** Between what a connector said before and what it says */
 export const LABEL_GAP = 6;
 
-/** The room that takes which a connector says, after what it said before when it shows both */
-export const labelWidth = ({ label, was }: { label: string | null; was?: string | null }): number => (was ? sansW(was, 12) : 0) + (was && label ? LABEL_GAP : 0) + (label ? sansW(label, 12) : 0);
+interface Label {
+  label: string | null;
+  was?: string | null;
+}
+
+/** A long label wraps only in the drawing. Keep the old words on their own rows for the strike. */
+export function labelSize({ label, was }: Label): { w: number; h: number; rows?: { text: string; before: boolean }[] } {
+  const w = (was ? sansW(was, 12) : 0) + (was && label ? LABEL_GAP : 0) + (label ? sansW(label, 12) : 0);
+  if (w <= 192) return { w, h: 2 * LABEL_HALF };
+  const lines = (value: string | null | undefined, before: boolean) => value ? wrap(value, 132, 12).map((text) => ({ text, before })) : [];
+  const rows = [...lines(was, true), ...lines(label, false)];
+  return { w: rows.reduce((m, r) => Math.max(m, sansW(r.text, 12)), 0), h: 2 * LABEL_HALF + (rows.length - 1) * LINE, rows };
+}
+
+export const labelWidth = (line: Label): number => labelSize(line).w;
 
 const PLAIN_ANSWERS: ReadonlyMap<string, Outcome> = new Map([["yes", "pass"], ["예", "pass"], ["네", "pass"], ["no", "fail"], ["아니오", "fail"], ["아니요", "fail"]]);
 /** What an answer means without a `pass` or `fail`: a plain yes or no, alone or in front of punctuation, so
@@ -190,21 +203,30 @@ export async function layoutFlow(model: FlowModel, elk: ElkLike, direction: Dire
   );
   // A connection that closes a loop leads back around the shapes, where its label has room anyway
   const back = (c: FlowLink) => rank.get(ends(c)[1])! < rank.get(ends(c)[0])!;
-  // ELK reads the room between shapes from the block they are in. Layers are as far apart as the
-  // widest label between them needs: beside it the line turns, and ends in its arrowhead
+  // Short labels set the usual gap. Reserve room for longer words only after their source.
+  const extra = new Map<string, number>();
+  const gaps = new Map<string | null, number>();
+  const ahead = model.connections.filter((c) => c.from !== c.to && !back(c)).map((c) => ({ from: c.from, block: home(c), ...labelSize({ label: c.label, was: saidBefore(c) }) }));
+  const room = (w: number) => w + 2 * LABEL_PAD + 56;
+  const gap = (block: string | null) => gaps.get(block) ?? 72;
+  for (const l of ahead) if (!down && !l.rows && l.w <= 120) gaps.set(l.block, Math.max(gap(l.block), room(l.w)));
+  for (const l of ahead) {
+    const pad = (down ? l.h + 40 : room(l.w)) - gap(l.block);
+    if (pad > 0) extra.set(l.from, Math.max(extra.get(l.from) ?? 0, pad));
+  }
   const spacing = (name: string | null) => {
-    const ahead = model.connections.filter((c) => c.from !== c.to && home(c) === name && !back(c));
-    const widest = down ? 0 : ahead.reduce((m, c) => Math.max(m, labelWidth({ label: c.label, was: saidBefore(c) })), 0);
     return {
       "elk.spacing.nodeNode": "36",
       "elk.spacing.edgeNode": "24",
-      "elk.layered.spacing.nodeNodeBetweenLayers": `${Math.max(72, widest && widest + 2 * LABEL_PAD + 56)}`,
+      "elk.layered.spacing.nodeNodeBetweenLayers": String(gap(name)),
       "elk.layered.spacing.edgeNodeBetweenLayers": "24",
       "elk.layered.nodePlacement.strategy": "BRANDES_KOEPF",
     };
   };
   const node = (s: FlowShape) => {
-    const { w, h } = layoutSize(s);
+    const size = layoutSize(s);
+    const pad = extra.get(s.name) ?? 0;
+    const [w, h] = [size.w + (down ? 0 : pad), size.h + (down ? pad : 0)];
     const own = id.get(s.name)!;
     // Connections meet a shape in the middle of a side, so shapes in a row get one middle line
     const port = (side: "in" | "out", x: number, y: number) => ({ id: `${own}${side}`, x, y, width: 0, height: 0, layoutOptions: {} });
@@ -251,7 +273,11 @@ export async function layoutFlow(model: FlowModel, elk: ElkLike, direction: Dire
     for (const n of nodes) {
       const [left, top] = [x + (n.x ?? 0), y + (n.y ?? 0)];
       if (n.children?.length) walk(n.children, left, top);
-      else at.set(model.shapes[Number(n.id.slice(1))].name, { x: snap(left + (n.width ?? 0) / 2), y: snap(top + (n.height ?? 0) / 2) });
+      else {
+        const name = model.shapes[Number(n.id.slice(1))].name;
+        const pad = extra.get(name) ?? 0;
+        at.set(name, { x: snap(left + ((n.width ?? 0) - (down ? 0 : pad)) / 2), y: snap(top + ((n.height ?? 0) - (down ? pad : 0)) / 2) });
+      }
     }
   };
   walk(out.children ?? [], 0, 0);
