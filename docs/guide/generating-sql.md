@@ -133,7 +133,7 @@ Importing the SQL gives the same document, except for what SQL has no place for:
 
 ## In the playground
 
-Export, then SQL DDL, shows the SQL in the side panel, with the database, the service, Copy, Download and the notes. See [Playground](playground.md).
+Export, then SQL DDL, shows the SQL over the board, with the database, the service, Copy and the notes. See [Playground](playground.md).
 
 ## In code
 

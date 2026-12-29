@@ -95,6 +95,17 @@ const toggle = (part: CardPart) => {
 picker.replaceChildren(cardParts(new Set(hide), toggle));
 ```
 
+## Language
+
+The panels are in English. `setLanguage("ko")` or `setLanguage("ja")` puts them, and the few words resin adds to a drawing, into Korean or Japanese from then on. Call it before you draw the first diagram; what is on the page already does not change. `LANGUAGES` lists the languages with the name each has for itself.
+
+```ts
+import { LANGUAGES, setLanguage } from "@jhzlo/resin/viewer";
+
+const asked = navigator.language.split("-")[0];
+if (asked in LANGUAGES) setLanguage(asked as keyof typeof LANGUAGES);
+```
+
 ## Styles
 
 `@jhzlo/resin/viewer.css` styles the canvas, the details and the parts of a row. It reads these custom properties, with light defaults; set them on `:root` or any ancestor, dark values included, to match the page:
@@ -104,6 +115,7 @@ picker.replaceChildren(cardParts(new Set(hide), toggle));
 | `--rz-ink`, `--rz-muted`, `--rz-faint` | Text, from strongest to faintest |
 | `--rz-rule`, `--rz-panel`, `--rz-code` | Rules between rows, the panel's background, chips |
 | `--rz-accent`, `--rz-accent-soft`, `--rz-active-line` | Links and the picked row; rows under the pointer |
-| `--rz-k-pk`, `--rz-k-uk`, `--rz-k-fk`, `--rz-warn` | Key labels (amber for `PK` and gray for the others by default, as on the cards), `NULL` in the panel, a warning in the service panel |
+| `--rz-k-pk`, `--rz-fk`, `--rz-uk`, `--rz-warn` | In the details: `PK` and `NULL` (amber by default), `FK` and SQL keywords (blue), `UK` and SQL strings (green), a warning in the service panel |
+| `--rz-k-fk` | The key label in the parts of a row (gray by default) |
 | `--rz-stage` | Under the drawing until the first drawing brings its board's color |
 | `--rz-font-body`, `--rz-font-mono` | The two typefaces |

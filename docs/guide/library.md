@@ -174,6 +174,8 @@ if (model) {
 | `fold` | Names of [services to draw as one card each](flowcharts.md#folded-services); names the flow does not have are ignored | none |
 | `standalone` | Adds a style that picks the ink color from the reader's theme, for files embedded with `<img>` | `false` |
 
+The few words resin adds to a drawing, such as the titles over the two versions of `both`, are in English. After `setLanguage("ko")` or `setLanguage("ja")` they are in Korean or Japanese, here and in `toSvg`. So is what `diffMarkdown` and `diffFlowMarkdown` say of a change; the names and texts of the document stay as they are.
+
 `parseFlow`, `checkFlow` and `lowerFlow` are the steps `compileFlow` runs.
 
 In the model of a flow as is and to be, a shape or a connection that differs has a `change`: its `kind` (`added`, `removed` or `changed`), the `details`, and `was`, the way it is today. Three functions work with it:

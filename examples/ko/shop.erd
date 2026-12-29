@@ -1,0 +1,107 @@
+%% 테이블이 더 많을 때의 배치를 보여 주려고 만든 작은 쇼핑몰입니다. users.id와
+%% orders.id에는 여러 관계가 모이고, categories는 자기 자신을 참조합니다.
+%% 서비스마다 테이블을 따로 갖고 있어서 서비스 사이의 참조는 논리 참조(~>)입니다.
+%% shipments는 어느 서비스에도 속하지 않습니다.
+service accounts "계정 서비스" {
+  external table users "로그인하는 사용자" {
+    id  bigint  pk
+  }
+}
+
+service catalog "카탈로그 서비스" {
+  table categories "카테고리" {
+    id         bigint       pk
+    parent_id  bigint?      -> categories  index  "상위 카테고리"
+    name       varchar(50)
+  }
+
+  table products "상품" {
+    id           bigint         pk
+    category_id  bigint         -> categories  index as ix_category_id
+    name         varchar(100)
+    price        decimal(12,2)
+    status       varchar        enum(ON_SALE, SOLD_OUT, HIDDEN)  index as ix_status
+    created_at   datetime
+  }
+
+  table product_options "상품 옵션" {
+    id           bigint         pk
+    product_id   bigint         -> products  index as ix_product_id
+    name         varchar(50)
+    extra_price  decimal(12,2)
+    stock        int
+  }
+}
+
+service ordering "주문 서비스" {
+  table carts "장바구니" {
+    id          bigint    pk
+    user_id     bigint    uk as uk_user_id  ~> users
+    updated_at  datetime
+  }
+
+  table cart_items "장바구니 상품" {
+    id         bigint  pk
+    cart_id    bigint  -> carts
+    option_id  bigint  ~> product_options  index
+    quantity   int
+    unique(cart_id, option_id) as uk_cart_option
+  }
+
+  table coupons "쿠폰" {
+    id          bigint         pk
+    code        varchar(20)    uk as uk_code
+    discount    decimal(12,2)
+    expires_at  datetime
+  }
+
+  table orders "주문" {
+    id          bigint       pk
+    user_id     bigint       ~> users  index as ix_user_id
+    order_no    varchar(32)  uk as uk_order_no
+    coupon_id   bigint?      ~> coupons  index
+    status      varchar      enum(PENDING, PAID, CANCELED)
+    created_at  datetime
+  } audit envers(status)
+
+  table order_items "주문 상품" {
+    id         bigint         pk
+    order_id   bigint         -> orders  index
+    option_id  bigint         ~> product_options  index
+    quantity   int
+    price      decimal(12,2)
+  }
+
+  table coupon_usages "쿠폰 사용 내역" {
+    id         bigint    pk
+    coupon_id  bigint    -> coupons  index
+    user_id    bigint    ~> users  index
+    order_id   bigint    uk  ~> orders
+    used_at    datetime
+  }
+}
+
+service payments "결제 서비스" {
+  table payments "결제" {
+    id        bigint         pk
+    order_id  bigint         uk  ~> orders
+    amount    decimal(12,2)
+    method    varchar        enum(CARD, BANK_TRANSFER)
+    paid_at   datetime?
+  }
+
+  table refunds "환불" {
+    id          bigint         pk
+    payment_id  bigint         -> payments  index
+    amount      decimal(12,2)
+    reason      varchar(200)?
+  }
+}
+
+table shipments "배송" {
+  id           bigint        pk
+  order_id     bigint        -> orders  index
+  carrier      varchar(20)
+  tracking_no  varchar(40)?
+  shipped_at   datetime?
+}

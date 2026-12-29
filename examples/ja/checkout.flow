@@ -1,0 +1,27 @@
+%% カートの商品が、支払い済みの注文になるまで。
+
+service storefront "お客さまが買い物をする場所" {
+  start  cart      "カートの準備完了"
+  step   place     "注文する"
+  end    thanks    "領収書を表示"
+}
+
+service payments {
+  step   charge    "カードで決済"
+  choice accepted  "決済成功？"
+  step   retry     "別のカードの入力を依頼"
+}
+
+service orders {
+  store  book      "orders"
+  step   confirm   "注文を確定"
+}
+
+cart     -> place
+place    -> charge
+charge   -> accepted
+accepted -> confirm  pass "はい"
+accepted -> retry    fail "いいえ"
+retry    -> charge
+confirm  -> book
+confirm  ~> thanks   "注文確定の通知"

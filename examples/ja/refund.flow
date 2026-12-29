@@ -1,0 +1,31 @@
+%% 返金の流れの、今とこれから:
+%% `-`は現状だけ、`+`は変更後だけにあります。
+
+service support "お客さまの問い合わせ対応" {
+  start  asked     "返金の依頼"
+- step   copy      "メールの内容を転記"
+- step   check     "注文を探す"
++ step   check     "注文番号で検索"
+  choice allowed   "規定の範囲内？"
+- step   approve   "上長の承認待ち"
+  end    declined  "お断りの理由を説明"
+}
+
+service payments {
+- step   pay       "手作業で振り込む"
++ step   pay       "カードに返金"
++ store  refunds   "refunds"
+  end    done      "お客さまが返金を受け取る"
+}
+
+asked   -> copy
+copy    -> check
++ asked -> check
+check   -> allowed
+allowed -> approve   "はい"
+approve -> pay
++ allowed -> pay     "はい"
+allowed -> declined  "いいえ"
+- pay   -> done      "5日後"
++ pay   -> done      "当日"
++ pay   ~> refunds

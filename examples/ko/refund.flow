@@ -1,0 +1,31 @@
+%% 환불 절차의 현재와 변경 후입니다.
+%% `-`는 현재에만, `+`는 변경 후에만 있습니다.
+
+service support "고객 문의 응대" {
+  start  asked     "환불 요청"
+- step   copy      "메일 내용 옮겨 적기"
+- step   check     "주문 찾아보기"
++ step   check     "주문 번호로 찾기"
+  choice allowed   "규정에 맞나요?"
+- step   approve   "관리자 승인 대기"
+  end    declined  "거절 사유 안내"
+}
+
+service payments {
+- step   pay       "직접 계좌 이체"
++ step   pay       "카드로 환불"
++ store  refunds   "refunds"
+  end    done      "고객이 환불금 수령"
+}
+
+asked   -> copy
+copy    -> check
++ asked -> check
+check   -> allowed
+allowed -> approve   "예"
+approve -> pay
++ allowed -> pay     "예"
+allowed -> declined  "아니요"
+- pay   -> done      "5일 뒤"
++ pay   -> done      "당일"
++ pay   ~> refunds

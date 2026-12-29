@@ -6,6 +6,12 @@ Drag the editor's right edge to make it wider or narrower. Both pages of the pla
 
 Flowcharts have [a page of their own](#flowcharts). Both pages have the same header.
 
+## Language
+
+The playground is in English, Korean and Japanese. It starts in the language of your browser. Press the globe in the header to choose another one: the page starts again in it with the same diagram, and this browser remembers it for the playground and for these docs. Where the browser blocks local storage there is no globe, and the page stays in the browser's language.
+
+Only the page changes. Your documents keep the words you wrote, resin itself is the same in every language, and a link you share opens in the language of whoever opens it. What the page itself writes in a drawing is in the language of the page, also in what you export: how many columns are folded, what changed, the titles over the two versions of a flowchart.
+
 ## ERD and Flowchart
 
 The switch in the header says which kind of diagram you are on. Press the other kind to go to its page, or drag the pill onto it.
@@ -44,13 +50,13 @@ Updating an import matches table and column identities. It retains existing desc
 
 ## Lint
 
-The playground runs the [lint rules](lint.md) on every change. The status bar under the editor counts the findings next to the compiler's own problems, as in `3 lint findings`; press the count to list them under the editor, and again to close the list. The playground remembers whether it was open. In the editor a finding has a dotted underline and a dot in the gutter; hover over it for the message, the hint and the rule. Errors and warnings of the compiler open the list by themselves, as before.
+The playground runs the [lint rules](lint.md) on every change. The status bar under the editor counts the findings next to the compiler's own problems, as in `3 lint findings`; press the count to list them under the editor, and again to close the list. The playground remembers whether it was open. In the editor a finding has a dotted underline and a dot in the gutter; hover over it for the message, the hint and the rule. Errors and warnings of the compiler open the list by themselves.
 
 ## Reading a diagram
 
-Click a table's name for a side panel that lists its columns, indexes and references as tables. Its left edge resizes it. Click a column, on the diagram or in the panel, for a small card with its details; its text can be selected and copied. A column that holds or receives a reference also highlights that reference. The copy button on the card, and on a column's row in the panel (on the row under the pointer and on the picked row), copies the column's name, and the one next to the table's name at the top of the panel copies the table's name.
+Click a table's name for a side panel that lists its columns, indexes and references as tables. Its left edge resizes it. Click a column on the diagram for a small card with its details; its text can be selected and copied. Click one in the panel, and its details open there. A column that holds or receives a reference also highlights that reference. The copy button next to a column's name, on the card and in the panel, copies that name, and the one next to the table's name copies the table's name.
 
-Arrows point to the referenced table. On a small map, click a neighbor to open it. When the map needs more than six positions, the current table stays on the left while you scroll through its neighbors on the right. Search by table name or by a column on either end of a reference.
+In the relation map at the top of the panel, arrows point to the referenced table. On a small map, click a neighbor to open it. When the map needs more than six positions, the current table stays on the left while you scroll through its neighbors on the right. Search by table name or by a column on either end of a reference.
 
 Hover over a row or focus it to see both ends of each reference below the map. Click the row to pin those details and click again to release them. The chevron on the right opens that table. A neighbor appears once even if several keys connect it. Arrows at both ends mean the tables reference each other. A dashed line means all references to that neighbor are logical.
 
@@ -60,29 +66,29 @@ Clicking the same table name again keeps the panel open. Close it with its Close
 
 The wheel zooms around the pointer, dragging pans, and a double click fits the drawing to the screen.
 
-Dragging a table by its header moves it. Its connectors are drawn again between the sides of the two cards that face each other, and a service's area follows its tables. A moved table stays where you put it while you look; editing the document, or changing how it is drawn (All, Keys, Names, Services, audit tables, Angular or Curved, Right or Down, the parts of a row), lays the diagram out again.
+Dragging a table by its header moves it. Its connectors are drawn again between the sides of the two cards that face each other, and a service's area follows its tables. A moved table stays where you put it while you look; editing the document, or changing how it is drawn (All, Keys, Names, Services, Angular or Curved, Right or Down, Room, the parts of a row), lays the diagram out again.
 
 ## Finding a table
 
-Find a table, in the diagram's header, or Ctrl or Cmd + K opens a search over the tables. It matches table names first, then descriptions, then column names; a table found by a column shows which one. Up and Down move through the results, Enter goes to the table and opens its side panel, and Shift Enter shows the table with only its related tables. Esc closes the search.
+Find a table, in the dock at the bottom of the board, or Ctrl or Cmd + K opens a search over the tables. It matches table names first, then descriptions, then column names; a table found by a column shows which one. Up and Down move through the results, Enter goes to the table and opens its side panel, and Shift Enter shows the table with only its related tables. Esc closes the search.
 
 ## Related tables only
 
 **Show only these on the board** in the side panel draws just that table and its neighbors, laid out again to fit. A pill at the top of the canvas names the table, says how many tables are with it and switches between 1 step (the tables it references and the ones referencing it) and 2 steps (their neighbors too). Show all, or Esc once the panel is closed, brings every table back.
 
-The related controls move below the view options when both groups cannot fit on one row. Long table names shorten with an ellipsis so the step controls and Show all remain visible on narrow screens.
+On narrow screens long table names shorten with an ellipsis so the step controls and Show all remain visible.
 
-Following a reference in the side panel to a table the view leaves out moves the view to that table, so you can walk a large schema one table at a time. The header counts what is shown, as in `7 of 13 tables`.
+Following a reference in the side panel to a table the view leaves out moves the view to that table, so you can walk a large schema one table at a time. The status bar under the editor counts what is shown, as in `7 of 13 tables`.
 
 ## Services
 
-When the document has services, the view options add Services to All, Keys and Names. It draws each service as one card, with a row per table and its number of columns, and counts the references inside the service under the rows. A reference that leaves a service runs from the row of its table, so the connectors show where the services depend on each other. Tables outside every service keep their name only. The header counts services and tables, as in `4 services, 13 tables`.
+When the document has services, the view options add Services to All, Keys and Names. It draws each service as one card, with a row per table and its number of columns, and counts the references inside the service under the rows. A reference that leaves a service runs from the row of its table, so the connectors show where the services depend on each other. Tables outside every service keep their name only. The status bar counts services and tables, as in `4 services, 13 tables`.
 
 Click a service's card header, or a service's label on its area in the other views, for the service panel. Its header names what the service owns and the services on either side of it: Tables, Depends on and Used by. Below, Tables lists the service's tables with their number of columns, and Depends on and Used by list the references that cross the service's edge, under a row for each service on the other side, written as resin writes them (`carts.user_id ~> users.id`). A foreign key across services, which the compiler warns about, has its arrow in the warning color. References inside the service are in the panels of its tables.
 
 Rows are pressed as a whole. A table's row, in the panel or on a folded card, opens that table's panel; a reference's row highlights the reference on the diagram. Service names are links to their own panel, and a table's panel links back to its service.
 
-Service only, in the service panel's header, draws the service's tables at the current level (in full from the Services view) and folds the services they reference or are referenced by into cards around them. The header counts the tables drawn in full, as in `6 of 13 tables`. A pill at the top of the canvas names the service; Show all, or Esc once the panel is closed, brings every table back, and so does choosing Services, which shows the whole schema by service. SQL, next to it, opens the [SQL view](#sharing-and-exporting) with the service already chosen.
+Service only, in the service panel's header, draws the service's tables at the current level (in full from the Services view) and folds the services they reference or are referenced by into cards around them. The status bar counts the tables drawn in full, as in `6 of 13 tables`. A pill at the top of the canvas names the service; Show all, or Esc once the panel is closed, brings every table back, and so does choosing Services, which shows the whole schema by service. SQL, next to it, opens the [SQL view](#sharing-and-exporting) with the service already chosen.
 
 ## Exploration tools
 
@@ -110,7 +116,7 @@ A filter bar identifies path, service and comparison filters. Reset view returns
 
 The Compare tab of Explore opens an older `.erd` or `.sql` file, or accepts its source. Compare versions lists changes and marks them on the diagram. Show changed tables and their neighbors narrows the drawing to the affected area.
 
-A link can carry two versions of a document, as the one in a [pull request comment](diff.md#on-pull-requests) does. The playground then marks on the diagram what changed since the older one, a line under the editor counts the tables added, removed and changed, and the side panel tags each table and says what happened to each column. The editor holds the newer version, and edits are compared as you type. Stop comparing, on that line, draws the document alone.
+A link can carry two versions of a document, as the one in a [pull request comment](diff.md#on-pull-requests) does. The playground then marks on the diagram what changed since the older one, a line under the editor's header counts the tables added, removed and changed, and the side panel tags each table and says what happened to each column. The editor holds the newer version, and edits are compared as you type. Stop comparing, on that line, draws the document alone.
 
 ## View options
 
@@ -118,15 +124,15 @@ A link can carry two versions of a document, as the one in a [pull request comme
 |---|---|
 | All, Keys, Names | Every column; only key and reference columns, folding the rest into `+N columns`; or the table names alone, with the connectors between them |
 | Services | Each service as one card with a row per table; shown when the document has services (see [Services](#services)) |
-| Audit tables | Draws `revinfo` and the `*_aud` tables instead of folding them into a tag |
 | Angular, Curved | Right-angled connectors, or S-bends |
 | Layout: Right, Down | References run left to right (the default), or top to bottom. In a link's state this is `layout: "down"`; leave it out for Right |
-| Parts | A sample row of a card: press a part (key labels, tags, descriptions, types, NULL) to leave it out of the cards or bring it back. The column's name always stays, and the side panel still lists everything. Indexes turns the list of indexes and keys under the rows on or off |
+| Room: Comfy, Snug, Tight | The gaps between the cards: wide (the default), smaller, or close together |
+| Parts of a row | A switch for each part (type, null marks, key labels, tags, descriptions): off leaves it out of the cards. The column's name always stays, and the side panel still lists everything. Indexes turns the list of indexes and keys under the rows on or off |
 | Grid | The dot grid |
 
 ## Sharing and exporting
 
-Copy link puts the document, column visibility, audit setting, connector style, layout direction, the parts of a row left out, related view, one service's view, path, service filter and comparison base in the address. Theme, grid, zoom and panel size remain local browser preferences. A link with an unchanged document can still apply different view options.
+Share copies a link with the document, column visibility, audit setting, connector style, layout direction, room, the parts of a row left out, related view, one service's view, path, service filter and comparison base in the address. Theme, grid, zoom and panel size remain local browser preferences. A link with an unchanged document can still apply different view options.
 
 Copy reading link, in the Export menu, copies a link that opens with the source editor hidden. Recipients can explore the diagram and use Edit a copy to work on their own local document. The link contains the source, and anyone with the link can read it. It can also be [part of a page](embedding.md#a-diagram-in-a-page).
 
@@ -134,7 +140,7 @@ Copy image, first in the Export menu, copies the diagram as it is shown, in the 
 
 The Export menu exports the current document with its display filters, related view and comparison included: plain, or on the light or dark board with its dots. [Plain SVG](svg.md#looks) has a transparent background and its ink follows the reader's system theme. The image and the PNG have the current theme and up to 2x resolution, with a maximum side of 8192 pixels and 32 million pixels total. Export checks the current source. If it has errors, correct them before exporting the drawing.
 
-SQL DDL, at the end of the Export menu, shows the document as SQL in the side panel: choose the database (MySQL, PostgreSQL, SQLite, SQL Server or Oracle) and, when the document has services, all of them or one, then Copy or Download. The SQL follows your edits while the panel is open, and the notes under it say what was written in an unexpected way. The playground remembers the database. See [Generating SQL](generating-sql.md).
+SQL DDL, at the end of the Export menu, shows the document as SQL over the board: choose the database (MySQL, PostgreSQL, SQLite, SQL Server or Oracle) and, when the document has services, all of them or one, then Copy. The SQL follows your edits while it is open, and the notes under it say what was written in an unexpected way. The playground remembers the database. See [Generating SQL](generating-sql.md).
 
 ## Keyboard
 
@@ -170,7 +176,7 @@ Use Up or Down to choose, Tab or Enter to accept, and Esc to close the list. Aft
 - **Reconnect**: drag an arrow by its head onto another shape. To lead its start elsewhere, click the arrow first, then drag the ring at that end. Dropped on the empty board, it goes back. It also goes back if a connection in that direction already has the same arrow and label. Different labels can share a route. On a touch screen, tap the arrow before you drag either end.
 - **Write**: double-click a shape, or select it and press Enter. Shift + Enter starts a new line in a shape, which the text keeps as `\n`. A connection takes a label the same way, on one line. If the label is off the screen, the board brings it into view when you start writing.
 - **Keep going**: with a shape selected, Tab adds the next step and lets you write it.
-- **Answer a choice** by drawing its first arrow. The page suggests `yes`, or its Korean equivalent if any shape or arrow has Korean text. If the first arrow says yes or no, the second gets the opposite in the same language.
+- **Answer a choice** by drawing its first arrow. The page suggests `yes`, or the word for it in the language of the flowchart if that is Korean or Japanese. If the first arrow says yes or no, the second gets the opposite in the same language.
 - **Select several**: hold Shift and drag around them.
 - **Duplicate** with Ctrl or Cmd + D. The copies stay selected, ready to drag or duplicate again. They keep their text, colors, services and the arrows between them. Select a service by its area to make a new service with its shapes. Automatic layout stays on. With a `layout`, the copies go down and to the right.
 - **Copy, cut and paste** with Ctrl or Cmd + C, X and V. The clipboard holds one flow as plain `.flow` text, with its positions and without comments or plan marks. Paste it into the editor, a chat or another flowchart. On the board, paste gives the shapes free names and writes their positions. From a flowchart with a plan it takes the flow as it is to be. A copy from another file or out of sight goes in the middle of the view. Paste again to put the next copy a step farther.

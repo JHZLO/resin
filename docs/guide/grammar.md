@@ -63,12 +63,20 @@ table orders "Customer orders" {
   updated_at  datetime
 } audit envers(user_id, status)
 
+external table offers "Products in the catalog service" {
+  product_id  bigint  pk
+  seller_id   bigint  pk
+}
+
 table order_items "Order lines" {
   id          bigint    pk
   order_id    bigint    -> orders.id
-  product_id  bigint    "Product in the catalog service"
+  product_id  bigint
+  seller_id   bigint
   quantity    int
   created_at  datetime
+  foreign(product_id, seller_id) ~> offers(product_id, seller_id)
   unique(order_id, product_id) as uk_order_product
+  index(product_id, seller_id)
 }
 ```

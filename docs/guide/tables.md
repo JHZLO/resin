@@ -11,7 +11,7 @@ table orders "Customer orders" {
 
 ## Names and descriptions
 
-Table names are unique within a document, external tables included. The description, in double quotes, is for people: it shows next to the name in the diagram and in the side panel, and resin reads nothing into it.
+Table names are unique within a [service](services.md), and among the tables outside every service, external tables included. The description, in double quotes, is for people: it shows next to the name in the diagram and in the side panel, and resin reads nothing into it.
 
 A short table can sit on one line:
 

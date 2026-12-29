@@ -101,7 +101,7 @@ address -> hold     "no"
 
 Whether yes is good news depends on the question: after "Is anything missing?" it is not. A `pass` or `fail` in front of the string wins over a yes or no in it. Or turn the question around, "Is everything there?", and leave the words out.
 
-resin reads yes and no in English and in Korean (`예`, `네`, `아니오`, `아니요`), also when more follows, as in `"no, too late"`. `pass` and `fail` work with every language. Any arrow may have one of them, not only those out of a `choice`. Color alone does not say which answer an arrow is, so keep the string next to it.
+resin reads yes and no in English, in Korean (`예`, `네`, `아니오`, `아니요`) and in Japanese (`はい`, `いいえ`), also when more follows, as in `"no, too late"`. `pass` and `fail` work with every language. Any arrow may have one of them, not only those out of a `choice`. Color alone does not say which answer an arrow is, so keep the string next to it.
 
 ## Services
 
@@ -394,7 +394,7 @@ checkout.flow:7:13: error: no shape is called `acepted`
 | ``unknown kind of shape `x` `` | A shape is `start`, `step`, `choice`, `store` or `end` |
 | ``duplicate shape `x` ``, ``duplicate service `x` `` | Give each shape, and each service, its own name. To replace a shape, mark the old line `-` and the new one `+` |
 | `a connection joins two shapes` | Write the next arrow on its own line |
-| ``service `s` is missing its closing `}` ``, `` `colors` is missing its closing `}` ``, `` `layout` is missing its closing `}` `` | Add `}` before the indicated line, or at the end if the error points to the block header |
+| ``service `s` is missing its closing `}` ``, `` `colors` is missing its closing `}` ``, `` `layout` is missing its closing `}` `` | Add `}` before the indicated line, or at the end of the block if the error points to its first line |
 | ``unexpected `}` ``, ``unexpected `{` `` | Remove the extra brace or give the block a header |
 | `connections are written outside services` | Move it below the service's closing `}` |
 | `services cannot be nested` | Close the outer service before opening another |

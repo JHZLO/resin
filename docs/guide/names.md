@@ -17,7 +17,7 @@ A backtick name can hold any character except a backtick or a newline: hyphens, 
 
 ## Keywords are not reserved
 
-`table`, `external`, `pk`, `uk`, `enc`, `enum`, `index`, `unique`, `as` and `audit` are keywords only where they make sense, so a column may be called `index`. A backtick name is never a keyword.
+`service`, `table`, `external`, `pk`, `uk`, `enc`, `enum`, `index`, `unique`, `foreign`, `as` and `audit` are keywords only where they make sense, so a column may be called `index`. A backtick name is never a keyword.
 
 ## Strings
 

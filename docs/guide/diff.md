@@ -68,6 +68,8 @@ The drawing is the newer version with what is gone put back where it was.
 | A new, removed or changed column | A bar at the left of its row in the same colors; a removed column is struck through. Its tooltip says what changed: `now NOT NULL`, `type int → bigint` |
 | A new, removed or changed connector | Drawn in the same colors, a removed one faded |
 
+In the playground the tags and tooltips are in [the language of the page](playground.md#language).
+
 A column changes when its type, nullability, keys, encryption, enum values, index, reference or description changes. A table changes when one of its columns does, or its description, service, composite constraints or audit. Generated audit tables are not compared on their own.
 
 ## On pull requests
@@ -112,7 +114,7 @@ The comparison is also written to the workflow's job summary. If the token canno
 
 ## In the playground
 
-The link in the comment opens the [playground](playground.md) comparing the two versions: the diagram is marked as above, a line under the editor counts the tables added, removed and changed, and the side panel says what happened to each column. The editor holds the newer version; edits are compared with the older one as you type. Stop comparing draws the document alone.
+The link in the comment opens the [playground](playground.md) comparing the two versions: the diagram is marked as above, a line under the editor's header counts the tables added, removed and changed, and the side panel says what happened to each column. The editor holds the newer version; edits are compared with the older one as you type. Stop comparing draws the document alone.
 
 ## Flowcharts
 

@@ -22,4 +22,4 @@ Declaring `revinfo` or `<table>_aud` yourself is an error, since resin generates
 
 ## In the diagram
 
-By default the audit tables are folded into an `ENVERS` tag on the audited table. Turn on Audit tables in the playground, or pass `--expand-audit` on the [command line](cli.md), to draw `revinfo` and the `*_aud` tables.
+By default the audit tables are folded into an `ENVERS` tag on the audited table. Pass `--expand-audit` on the [command line](cli.md) to draw `revinfo` and the `*_aud` tables. In the playground, open one of them from the side panel of the audited table.

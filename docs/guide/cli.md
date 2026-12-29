@@ -77,7 +77,7 @@ An error leaves standard output empty, including with `--model` and `--ast`. `--
 
 Drawing needs elkjs. Without it, a drawing ends with `resin: drawing needs the elkjs package (npm install elkjs)` and status 1, while the modes that print no SVG still work. So does drawing a flowchart without `--services` when it has a `layout` block, or services to stand in `--lanes`.
 
-Unknown options, extra files and conflicting output modes are errors. Choose one of `--model`, `--ast`, `--lint`, `--from-sql` or `--to-sql`, or omit them for SVG. Drawing options require SVG output; only one of `--keys`, `--names` and `--services` can be given. `--markdown` requires `diff`, `--check` requires `fmt`, `--service` requires `--to-sql`, and `--infer-refs` requires `--from-sql`.
+Unknown options, extra files and conflicting output modes are errors. Choose one of `--model`, `--ast`, `--lint`, `--from-sql` or `--to-sql`, or omit them for SVG. Drawing options require SVG output; only one of `--keys`, `--names` and `--services` can be given. `--markdown` requires `diff` or a flowchart, `--check` requires `fmt`, `--service` requires `--to-sql`, and `--infer-refs` requires `--from-sql`.
 
 ## Lint
 
@@ -115,8 +115,8 @@ npx resin schema.sql --from-sql > schema.erd
 For the PostgreSQL dump in the repository, `pnpm resin examples/sql/postgres.sql --from-sql` notes, among others:
 
 ```text
+examples/sql/postgres.sql:59:1: note: table `orders`: partial unique index orders_one_open on (user_id) WHERE (deleted_at IS NULL), drawn as a plain index
 examples/sql/postgres.sql:60:1: note: table `users`: not converted: index users_lower_email on (lower((email)::text))
-examples/sql/postgres.sql:68:5: note: table `order_items`: not converted: composite foreign key (shop_id, sku) -> shop_items (shop_id, sku)
 ```
 
 [Importing SQL](sql.md) describes what converts.

@@ -15,6 +15,7 @@ schema.erd:8:27: error: referenced table `customer` is not in this document
 - The parser skips the line an error is on and keeps reading, so one run reports several errors.
 - When there are syntax errors, the semantic checks do not run: on a broken tree they would report errors that are not real.
 - When there is any error, there is no model and no output. Warnings never stop the output.
+- Messages are in English. The playground shows them in [the language of the page](playground.md#language).
 
 ## Errors
 
@@ -30,9 +31,9 @@ schema.erd:8:27: error: referenced table `customer` is not in this document
 | ``column `c` has no type`` | A column is written `name type`, as in `id bigint pk` |
 | `duplicate ...` | A modifier appears twice on one column |
 | ``unknown modifier `x` `` | A column accepts `pk`, `uk`, `enc`, `enum`, `index`, `->`, `~>` and a description |
-| ``audit` cannot be used on an external table``, ``audit` needs a primary key`` | Audit only tables of your own that have a primary key |
+| `` `audit` cannot be used on an external table ``, `` `audit` needs a primary key `` | Audit only tables of your own that have a primary key |
 | ``unknown audit method `x` `` | The only method is `envers` |
-| `` `revinfo` clashes with a table that `audit` generates`` | Remove it and let `audit` generate it, or rename it |
+| `` `revinfo` clashes with a table that `audit` generates `` | Remove it and let `audit` generate it, or rename it |
 | `services cannot be nested` | Close the outer service before opening another |
 | ``expected `table` or `external table` in service `s`, found `x` `` | A service holds tables only |
 | ``service `s` is missing its closing `}` ``, ``service `s` is declared twice`` | Close it; give each service its own name |
@@ -45,7 +46,7 @@ schema.erd:8:27: error: referenced table `customer` is not in this document
 | Message | What it means |
 |---|---|
 | ``type mismatch: `c` is int but `t.id` is bigint`` | A reference joins columns of different types. Lengths are not compared |
-| `` `unique(...)` over a single column`` | Use the column modifier `uk`, or `index` for `index(...)` |
+| `` `unique(...)` over a single column `` | Use the column modifier `uk`, or `index` for `index(...)` |
 | ``primary key `id` is always part of the audit table`` | Drop it from the `audit envers(...)` list |
 | ``service `s` has no tables`` | Put tables inside it, or remove it |
 | ``foreign key `t.c` crosses from service `a` into `b` `` | A FOREIGN KEY ties two services' data together; write `~>` for a logical reference. See [Services](services.md) |
