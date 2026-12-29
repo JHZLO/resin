@@ -73,13 +73,13 @@ test("changes the language in the menu, and with it an example nobody has change
   await page.getByRole("menuitemradio", { name: "한국어" }).click();
   await expect(page.locator("html")).toHaveAttribute("lang", "ko");
   await expect(title(page)).toHaveText("Checkout");
-  expect(await code(page)).toBe(example("checkout").replace("Place the order", "My own words"));
+  await expect.poll(() => code(page)).toBe(example("checkout").replace("Place the order", "My own words"));
 
   // The other file is still the example, so it is the one in Korean by now
   await page.locator("#workspace-open").click();
   await page.locator("#files-menu [data-file]").filter({ hasText: "환불" }).locator(".card-open").click();
   await expect(title(page)).toHaveText("환불");
-  expect(await code(page)).toBe(example("ko/refund"));
+  await expect.poll(() => code(page)).toBe(example("ko/refund"));
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("lang", "ko");
   await expect(title(page)).toHaveText("환불");
@@ -87,11 +87,11 @@ test("changes the language in the menu, and with it an example nobody has change
   await page.locator("#language").click();
   await page.getByRole("menuitemradio", { name: "日本語" }).click();
   await expect(title(page)).toHaveText("返金");
-  expect(await code(page)).toBe(example("ja/refund"));
+  await expect.poll(() => code(page)).toBe(example("ja/refund"));
   await page.locator("#language").click();
   await page.getByRole("menuitemradio", { name: "English" }).click();
   await expect(title(page)).toHaveText("Refund");
-  expect(await code(page)).toBe(example("refund"));
+  await expect.poll(() => code(page)).toBe(example("refund"));
 });
 
 test.describe("a link for reading", () => {
