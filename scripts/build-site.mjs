@@ -525,7 +525,9 @@ async function renderLanding() {
     compare: t("Watch: compare with an older version and see what changed."),
   };
   const tab = (label, demo) => `<button type="button" role="tab" aria-selected="${demo === "try"}" data-cap="${esc(caps[demo])}"${demo === "try" ? "" : ` data-demo="${demo}"`}>${t(label)}</button>`;
+  // Google Search Console asks for the verification tag again and again, so it stays
   const html = `${head("", t("resin: ERDs and flowcharts, written as text"), description, "landing.css", "dark")}
+<meta name="google-site-verification" content="I_Ybh5wUOdoV3xqlzdmntiJfhK5-Y2YWYgNFeuyxcOE">
 </head>
 <body>
 <nav class="nav"><a class="brand" href="./" aria-label="${t("resin home")}">${MARK}resin</a><div class="links" id="links"><span class="hover-pill" id="hp"></span><a href="docs/">${ICON.book}${t("Docs")}</a><a href="${root}playground/">${ICON.play}${t("Playground")}</a><a class="changelog" href="${REPO}/blob/main/CHANGELOG.md" target="_blank" rel="noopener">${t("Changelog")}</a><a class="gh" href="${REPO}" target="_blank" rel="noopener">${ICON.github}GitHub</a></div>${languageMenu("")}</nav>
