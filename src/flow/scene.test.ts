@@ -149,12 +149,13 @@ describe("flowScene", () => {
     for (const source of [
       'start a\nchoice b\nend c\nend d\nstore e\na -> b\nb -> c "yes"\nb -> d "no"\na ~> e',
       'start a\n- step b\nstep c\na -> b\nb -> c\n+ a -> c',
+      'choice a\nstep b\nend c\nend d\n+ step e\na -> b\na -> c "yes"\n+ a -> d "yes"\n+ a -> e "no"',
       'step a\nstep b\nstore c\na -> b\na ~> c\nlayout {\n  a 0,0\n  b 300,0\n  c 300,180\n}',
     ]) {
       for (const direction of DIRECTIONS) {
         const { lines } = await sceneOf(source, direction);
         for (const [i, l] of lines.entries()) for (const other of lines.slice(i + 1)) {
-          if (l.hue === other.hue && l.async === other.async) continue;
+          if (l.outcome === other.outcome && l.change === other.change && l.async === other.async) continue;
           if (l.from === other.from) expect(l.points[0], l.key).not.toEqual(other.points[0]);
           if (l.to === other.to) expect(l.points.at(-1), l.key).not.toEqual(other.points.at(-1));
         }
@@ -253,6 +254,21 @@ describe("where a label stands", () => {
     expect(onLine(line)).toBe(true);
   });
 
+  it("keeps the badge of a removed arrow on the arrow, also on a short one", async () => {
+    for (const gap of [12, 24, 36, 60]) {
+      const { lines } = await sceneOf(`step a\nstep b\nstep c\n- a -> b\n+ a -> c\nb -> c\nlayout {\n  a 0,0\n  b 0,${48 + gap}\n  c 0,${2 * (48 + gap)}\n}`, "down");
+      expect(onLine(lines[0]), `${gap}`).toBe(true);
+    }
+    // With room for it, it is clear of the shapes and of the other lines
+    const { shapes, lines } = await sceneOf('- choice a\nstep b\nchoice c\nstep d\nchoice e\n- a -> d\n- a -> e\n- a -> c "yes"');
+    for (const l of lines.filter((l) => !l.label)) {
+      const badge = { ...l.at, w: 16, h: 16 };
+      expect(onLine(l)).toBe(true);
+      for (const s of shapes) expect(overlap(badge, s), s.name).toBe(false);
+      for (const other of lines) if (other !== l) for (const s of stretches(other)) expect(overlap(badge, thin(s)), other.key).toBe(false);
+    }
+  });
+
   it("stays in its line when there are more connections than ways", async () => {
     const { lines } = await sceneOf(`step a\nstep b\n${[1, 2, 3, 4, 5, 6].map((i) => `a -> b "way ${i}"`).join("\n")}\n${[1, 2, 3, 4, 5, 6].map((i) => `a -> a "turn ${i}"`).join("\n")}`);
     expect(lines.filter((l) => !onLine(l)).map((l) => l.key)).toEqual([]);
@@ -274,6 +290,11 @@ describe("routeTo", () => {
     const scene = await sceneOf("step a\nstep b\na -> b");
     expect(routeTo(scene, "a", "b", "right", scene.lines[0].key)).toEqual(scene.lines[0].points);
     expect(routeTo(scene, "a", "b", "right")).not.toEqual(scene.lines[0].points);
+    // As different from the others as the one it stands in for
+    const plan = await sceneOf("choice a\nstep b\n- end c\n- c -> a\nb -> a");
+    expect(routeTo(plan, "c", "a", "right", plan.lines[0].key).at(-1)).not.toEqual(plan.lines[1].points.at(-1));
+    const said = await sceneOf('choice a\nend b\nchoice c\nb -> c\na -> b "no"');
+    expect(routeTo(said, "a", "c", "right", said.lines[1].key).at(-1)).not.toEqual(said.lines[0].points.at(-1));
   });
 });
 

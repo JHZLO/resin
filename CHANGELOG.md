@@ -23,6 +23,7 @@ the grammar; the parser then points old syntax at its new form.
 
 ### Changed
 
+- In a flowchart plan green and red now only say what an answer means. What is added has a blue band behind it, what changes an amber one, and what is removed is gray. An added arrow that says no was green until now. In the library `hue` of a connector in `scene.lines` is `pass`, `fail` or null for the same reason, and `change` says how it differs. See [In the diagram](https://jhzlo.github.io/resin/docs/flowcharts/#in-the-diagram).
 - The two pages of the playground have one header, with a new switch between ERD and Flowchart: a pill you press or drag across, with an icon for each. Pressed once more, the switch opens into the files, and shows those of the other page too. See [ERD and Flowchart](https://jhzlo.github.io/resin/docs/playground/#erd-and-flowchart).
 - Both pages of the playground show what the browser keeps, documents on the one and flowcharts on the other, as cards with a small drawing each. A card is renamed, duplicated and deleted in its place, also the one that is open, and a deleted one comes back with Undo.
 - Both, the view with the two versions of a flowchart next to each other, is edited on the board like the other views. An edit under To be is part of the plan, and one under As is changes the flow as it is today. Until now it was only for looking. See [As is and to be](https://jhzlo.github.io/resin/docs/playground/#as-is-and-to-be).

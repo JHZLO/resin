@@ -187,7 +187,7 @@ export function suggestedAnswer(doc: FlowDocument, first: string | null): string
 
 export const answerOf = (link: FlowLink): Outcome | null => link.outcome ?? plainAnswer(link.label);
 
-/** A changed line uses its color for the change. Spell out a reversal that its words alone cannot show. */
+/** Spell out a reversal of the answer that the words alone cannot show. */
 export function withAnswers(link: FlowLink, both = false): FlowLink {
   if (!link.change?.was) return link;
   const was = link.change.was;

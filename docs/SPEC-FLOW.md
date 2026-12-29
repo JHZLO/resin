@@ -214,19 +214,21 @@ in the drawing and stays on one line in the model. Every line that passes under 
 them. In a plain SVG file the background is transparent and the ink follows the reader's
 `prefers-color-scheme` setting.
 
-A `pass` connector is green, a `fail` one red, and so is what they say. A drawing that marks what differs
-between two versions needs these colors for the lines. There an outcome colors only what the connector
-says, on connectors that are in both versions. When the outcome reverses and the words alone do
-not show it, `both` spells out each outcome and `changes` strikes through the old one before the new one.
+A `pass` connector is green, a `fail` one red, and so is what they say. How two versions differ never
+has these colors, so a connector keeps its own in every view, and loses it only in `changes` when it is
+removed. When the outcome reverses and the words alone do not show it, `both` spells out each outcome
+and `changes` strikes through the old one before the new one.
 
-In `changes` a shape that is added is green with a `+` badge, one that is removed red, faded and struck
-through with a `-` badge, one that changes amber with a `~` badge, what it said struck through above
-what it says. Connectors take the same colors. In `both` the version on the left, or above, is the one
-as is. The badges stay there; nothing is struck through, because each version is drawn as it is.
+In `changes` what is added has a blue band behind it and what changes an amber one, both shapes and
+connectors. An added shape also has a blue edge and a `+` badge, a changed one an amber edge and a `~`
+badge, with what it said struck through above what it says. What is removed steps back: it is gray and
+faded, and struck through. A removed shape has a `-` badge, and so has a removed connector that says
+nothing. In `both` the version on the left, or above, is the one as is. What is removed has a gray band
+there and is not faded or struck through, because each version is drawn as it is.
 
 A shape that moves between services names its service in each half of `both`. In `changes` it shows
 the old and new services with an arrow between them. A move into or out of a service uses
 "No service" for the other side.
 
 A shape with a color of its own has it on its edge, a `store` also on its lid. It keeps that color where
-it differs between two versions: its badge says how it differs.
+it differs between two versions, faded where it is removed: its badge says how it differs.

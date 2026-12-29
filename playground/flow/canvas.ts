@@ -8,8 +8,8 @@
 
 import type { FlowPoint, FlowRect, NodeKind } from "../../src/flow/index.ts";
 import { AREA, type Direction, snap, snapEdge } from "../../src/flow/geometry.ts";
-import { AS_IS, type FlowScene, type LabelBox, type SceneArea, type SceneLine, type SceneShape, halfOf, headingRoom, labelBox, ownName, routeTo } from "../../src/flow/scene.ts";
-import { DASH, type FlowInk, areaMarkup, arrival, headPath, labelMarkup, linePath, outline, painted, saidHue, shapeMarkup, strokes, TITLE_SIZE, titleMarkup } from "../../src/flow/svg.ts";
+import { AS_IS, type FlowScene, type LabelBox, type SceneArea, type SceneLine, type SceneShape, halfOf, headingRoom, labelBox, lineHasBadge, ownName, routeTo } from "../../src/flow/scene.ts";
+import { CHANGE_KINDS, DASH, type FlowInk, areaMarkup, arrival, badgeMarkup, bandMarkup, bandPath, headPath, isBanded, labelMarkup, linePath, outline, painted, shapeMarkup, strokes, TITLE_SIZE, titleMarkup } from "../../src/flow/svg.ts";
 import { SANS } from "../../src/svg.ts";
 import { PanZoom, placeGrid } from "../../viewer/view.ts";
 import { DRAW, LAYOUT_MS, LEAN, type Motion, POP, REROUTE_MS, SETTLE, Spring, chase, spring, still, tween } from "./motion.ts";
@@ -35,7 +35,7 @@ const INK: FlowInk = {
   wash: ["var(--fl-wash)", 1],
   edge: ["var(--fl-rim)", 1],
   board: ["var(--fl-stage)", 1],
-  hues: { added: ["var(--fl-added)", 1], removed: ["var(--fl-removed)", 1], changed: ["var(--fl-changed)", 1], pass: ["var(--fl-added)", 1], fail: ["var(--fl-removed)", 1] },
+  hues: { added: ["var(--fl-added)", 1], removed: ["var(--fl-removed)", 1], changed: ["var(--fl-changed)", 1], pass: ["var(--fl-pass)", 1], fail: ["var(--fl-fail)", 1] },
   colors: { red: "var(--shape-red)", orange: "var(--shape-orange)", yellow: "var(--shape-yellow)", green: "var(--shape-green)", teal: "var(--shape-teal)", blue: "var(--shape-blue)", purple: "var(--shape-purple)", pink: "var(--shape-pink)" },
   onChange: ["var(--fl-stage)", 1],
 };
@@ -122,6 +122,7 @@ interface LineView {
   head: SVGPathElement;
   hit: SVGPathElement;
   label: SVGTextElement;
+  badge: SVGGElement;
   /** What is left of the last change of route, corner by corner, and of the label's place */
   rest: FlowPoint[];
   labelRest: FlowPoint;
@@ -227,7 +228,7 @@ export class Board {
   private writing = false;
   private readonly on: BoardEvents;
   private readonly svg: SVGSVGElement;
-  private readonly layers: { titles: SVGGElement; areas: SVGGElement; lines: SVGGElement; shapes: SVGGElement; over: SVGGElement };
+  private readonly layers: { titles: SVGGElement; areas: SVGGElement; diffs: SVGGElement; lines: SVGGElement; shapes: SVGGElement; over: SVGGElement };
   private readonly shapes = new Map<string, ShapeView>();
   private readonly lines = new Map<string, LineView>();
   private readonly areas = new Map<string, AreaView>();
@@ -272,7 +273,8 @@ export class Board {
     set(this.svg, { class: "fl", width: 1, height: 1, overflow: "visible", "font-family": SANS });
     content.append(this.svg);
     this.room = make("rect", "fl-room", this.svg);
-    this.layers = { titles: make("g", "fl-titles", this.svg), areas: make("g", "fl-areas", this.svg), lines: make("g", "fl-lines", this.svg), shapes: make("g", "fl-shapes", this.svg), over: make("g", "fl-over", this.svg) };
+    this.layers = { titles: make("g", "fl-titles", this.svg), areas: make("g", "fl-areas", this.svg), diffs: make("g", "fl-diffs", this.svg), lines: make("g", "fl-lines", this.svg), shapes: make("g", "fl-shapes", this.svg), over: make("g", "fl-over", this.svg) };
+    this.layers.diffs.innerHTML = CHANGE_KINDS.map((kind) => bandMarkup(kind, "", INK)).join("");
     const over = this.layers.over;
     this.guides = make("path", "fl-guides", over);
     this.band = make("rect", "fl-band", over);
@@ -493,7 +495,7 @@ export class Board {
       const head = make("path", "fl-head", g);
       const label = make("text", "fl-label", g);
       set(label, { "text-anchor": "middle", "font-size": 12 });
-      v = { line, g, stroke, head, hit, label, rest: [], labelRest: { x: 0, y: 0 }, motion: null, draw: null, pop: null, points: line.points, at: line.at, drawn: "" };
+      v = { line, g, stroke, head, hit, label, badge: make("g", "fl-badge", g), rest: [], labelRest: { x: 0, y: 0 }, motion: null, draw: null, pop: null, points: line.points, at: line.at, drawn: "" };
       this.lines.set(line.key, v);
       const from = this.seed?.half === halfOf(line.key) ? this.seed.points : null;
       if (animate && from && from.length > 1) this.reroute(v, line, from, line.at, tween(now, REROUTE_MS));
@@ -506,11 +508,12 @@ export class Board {
     v.line = line;
     v.g.dataset.key = line.key;
     v.label.innerHTML = labelMarkup(line, INK);
-    for (const [el, hue] of [[v.g, line.hue], [v.label, saidHue(line)]] as const) {
-      if (hue) el.dataset.hue = hue;
-      else delete el.dataset.hue;
-    }
+    // Drawn again under the pointer it would lose the press
+    if (lineHasBadge(line) !== v.badge.hasChildNodes()) v.badge.innerHTML = lineHasBadge(line) ? badgeMarkup("removed", INK) : "";
+    if (line.hue) v.g.dataset.hue = line.hue;
+    else delete v.g.dataset.hue;
     v.g.classList.toggle("is-gone", line.gone);
+    v.g.classList.toggle("is-banded", isBanded(line));
     if (line.async) v.stroke.setAttribute("stroke-dasharray", DASH);
     else v.stroke.removeAttribute("stroke-dasharray");
   }
@@ -656,6 +659,7 @@ export class Board {
       if (v.line.label || v.line.was) labels.push(labelBox(v.line, v.at));
     }
     for (const v of this.lines.values()) busy = this.paintLine(v, now, labels) || busy;
+    this.paintDiffs(now);
     const areas = this.scene.areas.map((area) => {
       const v = this.areas.get(area.name)!;
       if (v.motion?.over(now)) v.motion = null;
@@ -675,6 +679,20 @@ export class Board {
       set(v.g.firstElementChild!, { width: a.w, height: a.h });
     }
     return busy;
+  }
+
+  /** The bands behind what differs go along with it. A connector whose end is in the hand leaves its band */
+  private paintDiffs(now: number): void {
+    const lines = [...this.lines.values()].filter((v) => isBanded(v.line) && !v.g.classList.contains("is-lifted")).map((v) => ({ ...v.line, points: v.draw ? part(v.points, Math.min(1, 1 - v.draw.left(now))) : v.points }));
+    const shapes = [...this.shapes.values()].filter((v) => isBanded(v.shape)).map((v) => {
+      const [l, t, r, b] = this.boxOf(v, now);
+      return { ...v.shape, x: (l + r) / 2, y: (t + b) / 2, w: r - l, h: b - t };
+    });
+    CHANGE_KINDS.forEach((kind, i) => {
+      const band = this.layers.diffs.children[i];
+      const d = bandPath(kind, { lines, shapes });
+      if (band.getAttribute("d") !== d) band.setAttribute("d", d);
+    });
   }
 
   private paintLine(v: LineView, now: number, labels: readonly LabelBox[]): boolean {
@@ -702,6 +720,7 @@ export class Board {
       v.head.style.opacity = visible ? "" : "0";
       v.label.setAttribute("transform", `translate(${r1(v.at.x)} ${r1(v.at.y + 4)})`);
       v.label.style.opacity = visible ? "" : "0";
+      v.badge.setAttribute("transform", `translate(${r1(v.at.x)} ${r1(v.at.y)})`);
     }
     return v.motion !== null || v.draw !== null || v.pop !== null;
   }

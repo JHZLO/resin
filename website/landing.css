@@ -13,7 +13,7 @@ button.btn{background:none;color:inherit;font-family:inherit;cursor:pointer}
 .pill{display:inline-flex;align-items:center;gap:8px;height:28px;padding:0 12px;border:1px solid var(--hair2);border-radius:999px;color:var(--t2);font-size:12.5px}
 .pill b{color:var(--amber);font-weight:600}
 .code{background:var(--bg2);border:1px solid var(--hair);border-radius:14px;padding:16px 18px;font-size:13px;line-height:1.7;overflow:auto;margin:0}
-.gone{color:#f97066}.new{color:var(--uk)}
+.gone{color:#98989d}.new{color:#60a5fa}
 .k{color:#c792ea}.t{color:#82aaff}.m{color:var(--amber)}.s{color:#c3e88d}.c{color:var(--t3)}
 .board{background:radial-gradient(circle,rgba(255,255,255,.07) 1px,transparent 1.2px) 0 0/18px 18px,#141416;border:1px solid var(--hair);border-radius:16px;overflow:hidden}
 .board img{display:block;width:100%;height:auto}

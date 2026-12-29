@@ -166,8 +166,8 @@ describe("the color of a shape", () => {
   it("stays on a shape that differs, whose badge says how", async () => {
     const { svg } = await draw("+ step new\n- step old\nstep a\ncolors {\n  new purple\n}", { look: "light" });
     expect(edges(svg, "new")[0]).toBe("#7C3AED");
-    expect(edges(svg, "old")[0]).toBe("#B42318");
-    expect(svg.split("\n").find((l) => l.includes('data-name="new"'))).toContain("#1A7F37");
+    expect(edges(svg, "old")[0]).toBe("#7C7C80");
+    expect(svg.split("\n").find((l) => l.includes('data-name="new"'))).toContain("#2563EB");
     const both = (await draw("- step a\n+ choice a\ncolors {\n  a pink\n}", { look: "light", view: "both" })).svg;
     expect(count(both, "#C9317F")).toBe(2);
   });
@@ -203,7 +203,7 @@ describe("what an answer means", () => {
       const source = `start a\nend b\n- a -> b pass${label}\n+ a -> b fail${label}`;
       const both = await draw(source, { view: "both", look: "light" });
       const halves = both.svg.split("\n").filter((line) => line.includes('class="fl-line"'));
-      expect(halves.map((line) => colors(line, "b"))).toEqual([["#9A6700", "#9A6700", "#1A7F37"], ["#9A6700", "#9A6700", "#B42318"]]);
+      expect(halves.map((line) => colors(line, "b"))).toEqual([["#1A7F37", "#1A7F37", "#1A7F37"], ["#B42318", "#B42318", "#B42318"]]);
       expect(halves[0]).toContain("pass");
       expect(halves[1]).toContain("fail");
       const changes = await draw(source);
@@ -218,22 +218,26 @@ describe("what an answer means", () => {
     expect(scene.lines.map((l) => [l.outcome, l.label])).toEqual([["pass", "pass (yes)"], ["fail", "fail (yes)"]]);
   });
 
-  it("leaves the lines to what differs in a drawing that marks it", async () => {
-    const plan = `${ANSWERS}+ step more\n+ ok -> more fail "later"\n- ok -> old pass "so"\n+ ok -> old fail "so"\nstep old\n`;
-    const [pass, added] = ["#1A7F37", "#1A7F37"];
+  it("colors a connector the same in a drawing that marks what differs, unless it is gone", async () => {
+    const plan = `${ANSWERS}+ step more\n+ ok -> more fail "later"\n- ok -> old pass "so"\n+ ok -> old fail "so"\nstep old\n- step out\n- ok -> out pass "out"\n`;
+    const [pass, fail] = ["#1A7F37", "#B42318"];
+    for (const view of ["changes", "both", "to-be"] as const) {
+      const { svg } = await draw(plan, { look: "light", view });
+      expect(colors(svg, "go"), view).toEqual([pass, pass, pass]);
+      expect(colors(svg, "stop"), view).toEqual([fail, fail, fail]);
+      expect(colors(svg, "more"), view).toEqual([fail, fail, fail]);
+    }
     const { svg } = await draw(plan, { look: "light" });
-    const plain = colors(svg, "ask");
-    expect(colors(svg, "go")).toEqual([plain[0], plain[1], pass]);
-    expect(colors(svg, "more")).toEqual([added, added, plain[2]]);
+    expect(colors(svg, "out")).toEqual(colors(svg, "ask"));
     const both = (await draw(plan, { look: "light", view: "both" })).svg;
-    expect(count(both, 'stroke="#1A7F37"')).toBeGreaterThan(0);
-    expect(colors(both, "go")).toEqual([plain[0], plain[1], pass]);
-    const changed = (await draw('choice a\nend b\n- a -> b pass "yes"\n+ a -> b fail "no"', { look: "light" })).svg;
-    expect(changed).toMatch(/fill="#B42318"[^>]*><tspan [^>]*fill="#[^"]+"[^>]*>yes<\/tspan><tspan dx="6">no</);
-    expect(changed).not.toContain(pass);
     // What the answer was, and what it is to be
-    expect(both.split("\n").filter((l) => l.includes('data-to="old"')).map((l) => colors(l, "old"))).toEqual([["#9A6700", "#9A6700", pass], ["#9A6700", "#9A6700", "#B42318"]]);
-    expect(colors((await draw(plan, { look: "light", view: "to-be" })).svg, "go")).toEqual([pass, pass, pass]);
+    expect(both.split("\n").filter((l) => l.includes('data-to="old"')).map((l) => colors(l, "old"))).toEqual([[pass, pass, pass], [fail, fail, fail]]);
+    expect(colors(both, "out")).toEqual([pass, pass, pass]);
+    const changed = (await draw('choice a\nend b\n- a -> b pass "yes"\n+ a -> b fail "no"', { look: "light" })).svg;
+    expect(changed).toMatch(/fill="#B42318"[^>]*><tspan [^>]*fill="#1D1D1F" fill-opacity="0.6"[^>]*>yes<\/tspan><tspan dx="6">no</);
+    expect(changed).not.toContain(pass);
+    // An outline in the color of the board would cut the band
+    expect(changed).not.toContain("paint-order");
   });
 });
 
@@ -265,8 +269,11 @@ describe("a flow as is and to be", () => {
     expect(scene.areas.map((a) => a.name)).toEqual(["desk\nas-is", "team"]);
   });
 
-  it("marks what differs, in the colors of a schema's diff", async () => {
-    for (const [look, hues] of [["graphite", ["#2DA44E", "#E5534B", "#C69026"]], ["light", ["#1A7F37", "#B42318", "#9A6700"]], ["dark", ["#3FB950", "#F97066", "#E3B341"]]] as const) {
+  /** The bands behind what differs: their color, and the parts each one goes along */
+  const bands = (svg: string) => [...svg.matchAll(/<path class="fl-diff" d="([^"]+)" fill="none" stroke="([^"]+)"/g)].map((m) => [m[2], m[1].split("M").length - 1]);
+
+  it("marks what differs in colors that no answer has", async () => {
+    for (const [look, hues] of [["graphite", ["#3B82F6", "#8E8E93", "#C69026"]], ["light", ["#2563EB", "#7C7C80", "#9A6700"]], ["dark", ["#60A5FA", "#98989D", "#E3B341"]]] as const) {
       const { svg } = await draw(REFUND, { look });
       const [added, removed, changed] = ["refunds", "copy", "check"].map((name) => group(svg, name));
       [added, removed, changed].forEach((g, i) => {
@@ -278,6 +285,18 @@ describe("a flow as is and to be", () => {
       expect(group(svg, "asked")).not.toContain("fl-badge");
       expect(svg).toMatch(/line-through"[^>]*>in 5 days<\/tspan><tspan dx="6">the same day<\/tspan>/);
     }
+  });
+
+  it("has one band behind all that is added and one behind all that changes", async () => {
+    const plan = 'step a\n- step b "Old"\n+ step b "New"\n+ step c\n- step d\na -> b "yes"\n+ b -> c\n- a -> d\n- b -> d "no"\n';
+    const [added, removed, changed] = ["#2563EB", "#7C7C80", "#9A6700"];
+    const { svg } = await draw(plan, { look: "light" });
+    expect(bands(svg)).toEqual([[changed, 1], [added, 2]]);
+    // What is gone steps back, with a badge where no words are struck through
+    const gone = svg.split("\n").filter((l) => /class="fl-line".*data-to="d"/.test(l));
+    expect(gone.map((l) => [count(l, 'opacity="0.6"'), count(l, "fl-badge"), count(l, "line-through")])).toEqual([[2, 1, 0], [2, 0, 1]]);
+    expect(bands((await draw(plan, { look: "light", view: "both" })).svg)).toEqual([[removed, 3], [changed, 2], [added, 2]]);
+    for (const view of ["as-is", "to-be"] as const) expect(bands((await draw(plan, { view })).svg)).toEqual([]);
   });
 
   it("strikes nothing through when it draws one version, or each on its own", async () => {

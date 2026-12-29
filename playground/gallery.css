@@ -72,9 +72,12 @@ input.card-name:focus { outline: none; }
 .sketch :is(.sk-name, .sk-rows) { fill: none; stroke: var(--g-text); stroke-width: 9; vector-effect: none; opacity: .75; }
 .sketch .sk-rows { stroke-width: 8; opacity: .25; }
 .sk-shape.is-start { fill: var(--g-text); stroke: none; }
-.sketch :is(.is-added, .is-pass) { stroke: var(--ok); opacity: 1; }
-.sketch :is(.is-removed, .is-fail) { stroke: var(--danger); opacity: 1; }
-.sketch .is-changed { stroke: var(--warn); opacity: 1; }
+.sketch .is-pass { stroke: var(--ok); opacity: 1; }
+.sketch .is-fail { stroke: var(--danger); opacity: 1; }
+.sketch .is-added { stroke: var(--shape-blue); }
+.sketch .is-changed { stroke: var(--warn); }
+.sketch .is-gone { opacity: .45; }
+.sk-diff { fill: none; stroke: #8E8E93; stroke-width: 5; opacity: .25; }
 /* Above the page's own place for a message, which the cards lie over */
 body:has(.hub.is-open) .toast { top: auto !important; bottom: calc(env(safe-area-inset-bottom, 0px) + 84px); }
 @media (max-width: 700px) {

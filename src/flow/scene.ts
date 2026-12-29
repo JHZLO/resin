@@ -31,6 +31,11 @@ interface Marked {
   gone: boolean;
 }
 
+/** Half the size of a badge */
+export const BADGE = 8;
+/** A connector that is gone has a badge, unless what it said is there to be struck through */
+export const lineHasBadge = (l: Pick<SceneLine, "gone" | "label" | "was">): boolean => l.gone && !l.label && !l.was;
+
 /** What a color stands for */
 export type Hue = ChangeKind | Outcome;
 
@@ -47,8 +52,8 @@ export interface SceneLine extends Marked {
   from: string;
   to: string;
   async: boolean;
-  /** What the line is colored by. In a drawing that marks what differs, only that */
-  hue: Hue | null;
+  /** What the line and its words are colored by: what the answer means, unless the line is gone */
+  hue: Outcome | null;
   /** What is written, or what a plain yes or no means */
   outcome: Outcome | null;
   label: string | null;
@@ -57,7 +62,7 @@ export interface SceneLine extends Marked {
   /** Corners, from the side it leaves to the side it enters */
   points: FlowPoint[];
   /** The middle of the label, and whether it stands in a horizontal stretch; where it would stand
-   *  when there is no label */
+   *  when there is no label. A line that is gone and says nothing has its badge there */
   at: FlowPoint & { horizontal: boolean };
 }
 
@@ -147,7 +152,7 @@ function bothScene(model: FlowModel, at: ReadonlyMap<string, FlowPoint>, directi
     const own = kept && new Map([...kept].flatMap(([key, points]) => (halfOf(key) === half ? [[ownName(key), points.map((p) => shifted(p, stood ?? ZERO, -1))] as const] : [])));
     const scene = flowScene(flowVersion(comparison, version, true), at, direction, own, moved);
     // Each version is drawn as it is: nothing in it is gone
-    return { ...scene, shapes: scene.shapes.map((s) => ({ ...s, gone: false })), lines: scene.lines.map((l) => ({ ...l, hue: l.change, gone: false })) };
+    return { ...scene, shapes: scene.shapes.map((s) => ({ ...s, gone: false })), lines: scene.lines.map((l) => ({ ...l, hue: l.outcome, gone: false })) };
   });
   const all = new Bounds();
   for (const { bounds: b } of [asIs, toBe]) if (b.w) all.rect(b.x + b.w / 2, b.y + b.h / 2, b.w, b.h);
@@ -200,18 +205,17 @@ export function flowScene(model: FlowModel, at: ReadonlyMap<string, FlowPoint>, 
   }).sort((a, b) => b.w * b.h - a.w * a.h);
 
   const index = new Map(shapes.map((s, i) => [s.name, i]));
-  const plain = ![...model.shapes, ...model.connections].some((x) => x.change);
   const connections = model.connections.map((c) => withAnswers(c));
   const links = connections.map((c) => {
-    const outcome = answerOf(c);
     const label = c.from === c.to ? labelSize({ label: c.label, was: saidBefore(c) }) : undefined;
-    return { from: index.get(c.from)!, to: index.get(c.to)!, label, async: c.async, hue: c.change?.kind ?? (plain ? outcome : null), outcome };
+    return { from: index.get(c.from)!, to: index.get(c.to)!, label, async: c.async, hue: answerOf(c), change: c.change?.kind ?? null };
   });
   const keys = lineKeys(connections);
   const routes = routeLinks(shapes.map(boxOf), links, around(areas, shapes), direction === "down", keys.map((key) => kept?.get(key)));
   const lines: SceneLine[] = connections.map((c, i) => {
-    const { hue, outcome } = links[i];
-    return { key: keys[i], from: c.from, to: c.to, async: c.async, hue, outcome, label: c.label, was: saidBefore(c), ...marked(c), points: routes[i], at: { x: 0, y: 0, horizontal: true } };
+    const { hue: outcome } = links[i];
+    const mark = marked(c);
+    return { key: keys[i], from: c.from, to: c.to, async: c.async, hue: mark.gone ? null : outcome, outcome, label: c.label, was: saidBefore(c), ...mark, points: routes[i], at: { x: 0, y: 0, horizontal: true } };
   });
   const placed: LabelBox[] = [];
   const taken: LabelBox[] = [...shapes];
@@ -221,7 +225,7 @@ export function flowScene(model: FlowModel, at: ReadonlyMap<string, FlowPoint>, 
   }
   // Loops have the least room to move their words.
   for (const line of [...lines].sort((a, b) => Number(b.from === b.to) - Number(a.from === a.to))) {
-    const box = labelBox(line);
+    const box = lineHasBadge(line) ? { ...line.at, w: 2 * BADGE, h: 2 * BADGE } : labelBox(line);
     line.at = labelSpot(line, lines, shapes[index.get(line.from)!].kind === "choice", areas, taken, box);
     if (box.w) {
       const label = { ...box, x: line.at.x, y: line.at.y };
@@ -285,9 +289,9 @@ export function routeTo(scene: FlowScene, from: string | FlowPoint, to: string |
   const index = new Map(scene.shapes.map((s, i) => [s.name, i]));
   const at = (end: string | FlowPoint | Pick<FlowBox, "x" | "y" | "w" | "h">): number => (typeof end === "string" ? index.get(end)! : boxes.push({ w: 0, h: 0, ...end }) - 1);
   const before = scene.lines.find((l) => l.key === without);
-  const link = { from: at(from), to: at(to), hue: before?.hue ?? null, async: before?.async ?? false, label: before && labelSize(before) };
+  const link = { from: at(from), to: at(to), hue: before?.outcome ?? null, change: before?.change ?? null, async: before?.async ?? false, label: before && labelSize(before) };
   const lines = scene.lines.filter((l) => l.key !== without);
-  return routeMore(boxes, lines.map((l) => ({ from: index.get(l.from)!, to: index.get(l.to)!, hue: l.hue, async: l.async })), lines.map((l) => l.points), around(scene.areas, scene.shapes), link, direction === "down");
+  return routeMore(boxes, lines.map((l) => ({ from: index.get(l.from)!, to: index.get(l.to)!, hue: l.outcome, change: l.change, async: l.async })), lines.map((l) => l.points), around(scene.areas, scene.shapes), link, direction === "down");
 }
 
 class Bounds {
@@ -365,7 +369,8 @@ function labelSpot(line: SceneLine, lines: readonly SceneLine[], early: boolean,
       }
     }
   }
-  if (!w || fitsBest) return best;
+  // Beside its arrow a badge would be that of something else
+  if (!w || fitsBest || lineHasBadge(line)) return best;
 
   // A short arrow stays whole. Put its words just outside the gap, on the nearer free side.
   const { horizontal } = best;

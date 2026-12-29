@@ -271,7 +271,7 @@ A flow that is going to change can hold both of its versions: the way it works t
 | View | Shows |
 |---|---|
 | `changes` | The two over each other, with what is added, removed or changed marked. The default |
-| `both` | The two next to each other, each drawn as it is, with badges on what differs |
+| `both` | The two next to each other, each drawn as it is, with a band behind what differs |
 | `as-is` | The flow as it is, on its own |
 | `to-be` | The flow as it is to be, on its own |
 
@@ -399,7 +399,15 @@ Connectors run at right angles around the shapes. Arrows of different colors or 
 
 What an arrow says stands in a gap in its line. On a short arrow the words can stand beside it. Long text wraps in the drawing and stays on one line in the document. Any line that passes under the words leaves a gap. The same rules draw a flow laid out for you and one laid out by hand. The same document always gives the same SVG.
 
-In the `changes` view an added shape is green with a `+` badge, a removed one red, faded and struck through with a `-` badge, and a changed one amber with a `~` badge, with what it said struck through above what it says. Connectors take the same colors. A shape with a [color of its own](#colors) keeps that one, and has the badge. Where something differs, `pass` and `fail` color only what an arrow says, and only on arrows that are in both versions: a green line then always means an added one. The `both` view does the same.
+The `changes` view marks what differs:
+
+| What differs | Looks like |
+|---|---|
+| Added | A blue band. A shape has a blue edge and a `+` badge |
+| Changed | An amber band. A shape has an amber edge and a `~` badge, with what it said struck through above what it says |
+| Removed | No band. Gray, faded and struck through. A shape has a `-` badge, and so has an arrow that says nothing |
+
+Green and red are never about a change. An arrow has the color of [its answer](#good-and-bad-answers) in every view, also an added one. Only a removed one is gray here. A shape with a [color of its own](#colors) keeps that one on its edge. In the `both` view what is removed has a gray band under As is, and nothing is faded or struck through.
 
 ## Grammar
 

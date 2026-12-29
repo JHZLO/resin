@@ -7,7 +7,7 @@ import { CARD_RADIUS, type ElkLike, GRID_STEP, type Ink, SANS, STANDALONE_STYLE,
 import type { NodeKind, ShapeColor } from "./ast.ts";
 import { type Direction, FONT, LABEL_GAP, LABEL_PAD, LINE, diamond, headingWidth, labelSize, layoutFlow, shorten } from "./geometry.ts";
 import type { FlowModel, FlowPoint } from "./model.ts";
-import { type FlowScene, type FlowView, HEAD, type Hue, type LabelBox, type SceneArea, type SceneLine, type SceneShape, cut, headingRoom, labelBox, ownName, viewScene } from "./scene.ts";
+import { BADGE, type FlowScene, type FlowView, HEAD, type Hue, type LabelBox, type SceneArea, type SceneLine, type SceneShape, cut, headingRoom, labelBox, lineHasBadge, ownName, viewScene } from "./scene.ts";
 
 /** How the corners of a connector are rounded */
 const BENDS = 8;
@@ -40,23 +40,26 @@ export interface FlowInk {
 
 const f = (v: number): number => Math.round(v * 10) / 10;
 
-/** The outline of a shape around its own middle */
-export function outline(kind: NodeKind, w: number, h: number): string {
+/** The outline of a shape around its own middle, or around `at` */
+export function outline(kind: NodeKind, w: number, h: number, at: FlowPoint = { x: 0, y: 0 }): string {
+  const X = (v: number): number => f(at.x + v);
+  const Y = (v: number): number => f(at.y + v);
   if (kind === "choice") {
     const { x, y, cut } = diamond(w, h);
     const [cx, cy] = [f(x * cut), f(y * cut)];
-    return `M${-cx} ${f(-y + cy)}Q0 ${f(-y)} ${cx} ${f(-y + cy)}L${f(x - cx)} ${-cy}Q${f(x)} 0 ${f(x - cx)} ${cy}L${cx} ${f(y - cy)}Q0 ${f(y)} ${-cx} ${f(y - cy)}L${f(-x + cx)} ${cy}Q${f(-x)} 0 ${f(-x + cx)} ${-cy}Z`;
+    return `M${X(-cx)} ${Y(-y + cy)}Q${X(0)} ${Y(-y)} ${X(cx)} ${Y(-y + cy)}L${X(x - cx)} ${Y(-cy)}Q${X(x)} ${Y(0)} ${X(x - cx)} ${Y(cy)}L${X(cx)} ${Y(y - cy)}Q${X(0)} ${Y(y)} ${X(-cx)} ${Y(y - cy)}L${X(-x + cx)} ${Y(cy)}Q${X(-x)} ${Y(0)} ${X(-x + cx)} ${Y(-cy)}Z`;
   }
   const [x, y] = [w / 2, h / 2];
-  if (kind === "store") return `M${-x} ${f(-y + LID)}A${x} ${LID} 0 0 1 ${x} ${f(-y + LID)}V${f(y - LID)}A${x} ${LID} 0 0 1 ${-x} ${f(y - LID)}Z`;
+  if (kind === "store") return `M${X(-x)} ${Y(-y + LID)}A${x} ${LID} 0 0 1 ${X(x)} ${Y(-y + LID)}V${Y(y - LID)}A${x} ${LID} 0 0 1 ${X(-x)} ${Y(y - LID)}Z`;
   const r = kind === "step" ? CARD_RADIUS : y;
-  return `M${f(-x + r)} ${f(-y)}H${f(x - r)}A${r} ${r} 0 0 1 ${f(x)} ${f(-y + r)}V${f(y - r)}A${r} ${r} 0 0 1 ${f(x - r)} ${f(y)}H${f(-x + r)}A${r} ${r} 0 0 1 ${f(-x)} ${f(y - r)}V${f(-y + r)}A${r} ${r} 0 0 1 ${f(-x + r)} ${f(-y)}Z`;
+  return `M${X(-x + r)} ${Y(-y)}H${X(x - r)}A${r} ${r} 0 0 1 ${X(x)} ${Y(-y + r)}V${Y(y - r)}A${r} ${r} 0 0 1 ${X(x - r)} ${Y(y)}H${X(-x + r)}A${r} ${r} 0 0 1 ${X(-x)} ${Y(y - r)}V${Y(-y + r)}A${r} ${r} 0 0 1 ${X(-x + r)} ${Y(-y)}Z`;
 }
 
 /** Without the outline a label has on a board: it would cover the letters along with the line */
 const STRUCK = `text-decoration="line-through" stroke="none"`;
 /** What only one version has stays readable, and steps back */
-const FADED = `opacity="0.6"`;
+const FADE = 0.6;
+const FADED = `opacity="${FADE}"`;
 
 /** The corner of a shape its badge stands on, from the shape's middle */
 export function badgeSpot(kind: NodeKind, w: number, h: number): FlowPoint {
@@ -69,16 +72,18 @@ export function badgeSpot(kind: NodeKind, w: number, h: number): FlowPoint {
 
 const SIGN: Record<ChangeKind, string> = { added: "M-3.5 0H3.5M0 -3.5V3.5", removed: "M-3.5 0H3.5", changed: "M-3.8 1C-2.4 -2 -1.2 -1.6 0 0S2.4 2 3.8 -1" };
 
-function badge(s: Pick<SceneShape, "kind" | "w" | "h">, change: ChangeKind, ink: FlowInk): string {
-  const { x, y } = badgeSpot(s.kind, s.w, s.h);
-  return `<g class="fl-badge" transform="translate(${x} ${y})"><circle r="8" ${fill(ink.hues[change])}${ink.board ? ` ${stroke(ink.board)} stroke-width="2"` : ""}/><path d="${SIGN[change]}" fill="none" ${stroke(ink.onChange)} stroke-width="1.7" stroke-linecap="round"/></g>`;
+/** What is in the group of a badge, around its middle */
+export function badgeMarkup(change: ChangeKind, ink: FlowInk): string {
+  return `<circle r="${BADGE}" ${fill(ink.hues[change])}${ink.board ? ` ${stroke(ink.board)} stroke-width="2"` : ""}/><path d="${SIGN[change]}" fill="none" ${stroke(ink.onChange)} stroke-width="1.7" stroke-linecap="round"/>`;
 }
 
 /** What is inside a shape's group: its outline and what it says, around its own middle */
 export function shapeMarkup(s: Pick<SceneShape, "kind" | "w" | "h" | "lines" | "was" | "move" | "change" | "gone" | "color">, ink: FlowInk): string {
   const d = outline(s.kind, s.w, s.h);
   const solid = s.kind === "start";
-  const hue: Ink | null = s.color ? [ink.colors[s.color], 1] : s.change && ink.hues[s.change];
+  const color = s.color ? ink.colors[s.color] : s.change && ink.hues[s.change][0];
+  const hue: Ink | null = color ? [color, s.gone ? FADE : 1] : null;
+  const spot = badgeSpot(s.kind, s.w, s.h);
   const rim = hue ? `${stroke(hue)} stroke-width="1.8"` : solid ? "" : s.kind === "end" ? `${stroke(ink.text)} stroke-width="1.8"` : `${stroke(ink.rim)} stroke-width="1.2"`;
   const lid = s.kind === "store" ? `<path d="M${-s.w / 2} ${f(-s.h / 2 + LID)}A${s.w / 2} ${LID} 0 0 0 ${s.w / 2} ${f(-s.h / 2 + LID)}" fill="none" ${rim}/>` : "";
   // The text of a store stands in the middle of its side, under the lid
@@ -87,7 +92,7 @@ export function shapeMarkup(s: Pick<SceneShape, "kind" | "w" | "h" | "lines" | "
   const title = s.move && s.move.text !== s.move.full ? `<title>${esc(s.move.full)}</title>` : "";
   const move = s.move ? `<text class="fl-move" y="${f(top + count * LINE)}" font-size="12" font-weight="400" ${fill(solid ? ink.onSolid : ink.muted)}>${esc(s.move.text)}</text>` : "";
   const text = [...s.was, ...s.lines].map((line, i) => `<text y="${f(top + i * LINE)}"${s.gone || i < s.was.length ? ` ${STRUCK} ${FADED}` : ""}>${esc(line)}</text>`).join("");
-  return `${title}<path class="fl-shape" d="${d}" ${fill(solid ? ink.solid : ink.panel)} ${rim}/>${lid}<g class="fl-text" ${fill(solid ? ink.onSolid : ink.text)} text-anchor="middle" font-size="${FONT}" font-weight="500">${text}${move}</g>${s.change ? badge(s, s.change, ink) : ""}`;
+  return `${title}<path class="fl-shape" d="${d}" ${fill(solid ? ink.solid : ink.panel)} ${rim}/>${lid}<g class="fl-text" ${fill(solid ? ink.onSolid : ink.text)} text-anchor="middle" font-size="${FONT}" font-weight="500">${text}${move}</g>${s.change ? `<g class="fl-badge" transform="translate(${spot.x} ${spot.y})">${badgeMarkup(s.change, ink)}</g>` : ""}`;
 }
 
 /** A line through corners, rounded */
@@ -167,33 +172,41 @@ export function strokes(points: readonly FlowPoint[], labels: readonly LabelBox[
 
 export const DASH = "5 4";
 
-/** What a connector says, after what it said before. The color of an answer is that of the new one only */
-export function labelMarkup(l: Pick<SceneLine, "label" | "was" | "gone" | "change" | "outcome">, ink: FlowInk, x = 0): string {
+/** What a connector says, after what it said before. The color and the weight are those of the new one only */
+export function labelMarkup(l: Pick<SceneLine, "label" | "was" | "gone">, ink: FlowInk, x = 0): string {
   const { label, was, gone } = l;
+  const before = `${STRUCK} font-weight="400" ${fill([ink.text[0], FADE])}`;
   const { rows } = labelSize(l);
   if (rows) return rows.map((row, i) => {
     const dy = i ? LINE : -((rows.length - 1) * LINE) / 2;
-    const style = row.before || gone ? ` ${STRUCK}${row.before && saidHue(l) ? ` ${fill(ink.muted)}` : ""}` : "";
+    const style = row.before ? ` ${before}` : gone ? ` ${STRUCK}` : "";
     return `<tspan x="${f(x)}" dy="${dy}"${style}>${esc(row.text)}</tspan>`;
   }).join("");
-  const before = was ? `<tspan ${STRUCK}${saidHue(l) ? ` ${fill(ink.muted)}` : ""}>${esc(was)}</tspan>` : "";
-  if (!label) return before;
-  return was || gone ? `${before}<tspan${was ? ` dx="${LABEL_GAP}"` : ""}${gone ? ` ${STRUCK}` : ""}>${esc(label)}</tspan>` : esc(label);
+  const old = was ? `<tspan ${before}>${esc(was)}</tspan>` : "";
+  if (!label) return old;
+  return was || gone ? `${old}<tspan${was ? ` dx="${LABEL_GAP}"` : ""}${gone ? ` ${STRUCK}` : ""}>${esc(label)}</tspan>` : esc(label);
 }
 
-/** What the text of a connector is colored by, also in a drawing whose lines show what differs. On a line
- *  that is added or removed the same two colors would say two things */
-export const saidHue = (l: Pick<SceneLine, "change" | "outcome">): Hue | null => (l.change === "added" || l.change === "removed" ? null : l.outcome);
+/** A band is behind what differs, so the color of a line stays free for what an answer means. What is gone
+ *  steps back instead */
+export const isBanded = (part: Pick<SceneLine, "change" | "gone">): boolean => part.change !== null && !part.gone;
+/** The way of the band behind all that differs in one way: a single stroke is no stronger where parts meet */
+export const bandPath = (kind: ChangeKind, { lines, shapes }: Pick<FlowScene, "lines" | "shapes">): string =>
+  [...lines.filter((l) => l.change === kind && isBanded(l)).map((l) => linePath(l.points)), ...shapes.filter((s) => s.change === kind && isBanded(s)).map((s) => outline(s.kind, s.w, s.h, s))].join("");
+export const bandMarkup = (kind: ChangeKind, d: string, { hues }: FlowInk): string => `<path class="fl-diff" d="${d}" fill="none" ${stroke([hues[kind][0], 0.2])} stroke-width="13" stroke-linejoin="round"/>`;
+export const CHANGE_KINDS: readonly ChangeKind[] = ["removed", "changed", "added"];
 
 /** What is inside a connector's group */
 export function lineMarkup(l: SceneLine, ink: FlowInk, labels: readonly LabelBox[]): string {
   const end = l.points[l.points.length - 1];
   const hasLabel = l.label || l.was;
-  const color = l.hue ? ink.hues[l.hue] : ink.line;
-  const said = saidHue(l);
+  const banded = isBanded(l);
+  const color = l.hue ? ink.hues[l.hue] : banded ? ink.muted : ink.line;
+  const words = l.hue ? ink.hues[l.hue] : banded ? ink.text : ink.muted;
+  const halo = ink.board && !banded ? ` ${stroke(ink.board)} stroke-width="4" stroke-linejoin="round" paint-order="stroke"` : "";
   const d = strokes(l.points, labels).map(linePath).join("");
-  const label = hasLabel ? `<text class="fl-label" x="${f(l.at.x)}" y="${f(l.at.y + 4)}" text-anchor="middle" font-size="12" ${fill(said ? ink.hues[said] : ink.muted)}${ink.board ? ` ${stroke(ink.board)} stroke-width="4" stroke-linejoin="round" paint-order="stroke"` : ""}>${labelMarkup(l, ink, l.at.x)}</text>` : "";
-  return `<path class="fl-stroke" d="${d}" fill="none" ${stroke(color)} stroke-width="1.5"${l.gone ? ` ${FADED}` : ""}${l.async ? ` stroke-dasharray="${DASH}"` : ""}/><path class="fl-head" d="${headPath(end, ...arrival(l.points))}" ${fill(color)} ${stroke(color)} stroke-width="1" stroke-linejoin="round"${l.gone ? ` ${FADED}` : ""}/>${label}`;
+  const label = hasLabel ? `<text class="fl-label" x="${f(l.at.x)}" y="${f(l.at.y + 4)}" text-anchor="middle" font-size="12"${banded ? ` font-weight="500"` : ""} ${fill(words)}${halo}>${labelMarkup(l, ink, l.at.x)}</text>` : "";
+  return `<path class="fl-stroke" d="${d}" fill="none" ${stroke(color)} stroke-width="1.5"${l.gone ? ` ${FADED}` : ""}${l.async ? ` stroke-dasharray="${DASH}"` : ""}/><path class="fl-head" d="${headPath(end, ...arrival(l.points))}" ${fill(color)} ${stroke(color)} stroke-width="1" stroke-linejoin="round"${l.gone ? ` ${FADED}` : ""}/>${label}${lineHasBadge(l) ? `<g class="fl-badge" transform="translate(${f(l.at.x)} ${f(l.at.y)})">${badgeMarkup("removed", ink)}</g>` : ""}`;
 }
 
 /** What is inside a service's group, around the area's top left corner */
@@ -210,7 +223,7 @@ export function areaMarkup(a: Pick<SceneArea, "name" | "description" | "w" | "h"
 export const TITLE_SIZE = 15;
 export const titleMarkup = (title: FlowScene["titles"][number], ink: FlowInk): string => `<text class="fl-title" x="${title.x}" y="${title.y}" font-size="${TITLE_SIZE}" font-weight="600" ${fill(ink.text)}>${esc(title.text)}</text>`;
 
-/** The connectors in the order they are painted: what is gone under what stays, and what has a color over both */
+/** The connectors in the order they are painted: what is gone under what stays, and what differs over both */
 export function painted(lines: readonly SceneLine[]): SceneLine[] {
   const level = (l: SceneLine): number => (l.gone ? 0 : l.change ? 3 : l.hue ? 2 : 1);
   return [...lines].sort((a, b) => level(a) - level(b));
@@ -219,9 +232,11 @@ export function painted(lines: readonly SceneLine[]): SceneLine[] {
 /** The whole scene, in the order it is painted */
 export function sceneMarkup(scene: FlowScene, ink: FlowInk): string {
   const labels = scene.lines.filter((l) => l.label || l.was).map((l) => labelBox(l));
+  const bands = CHANGE_KINDS.map((kind) => [kind, bandPath(kind, scene)] as const).filter(([, d]) => d);
   return [
     ...scene.titles.map((t) => titleMarkup(t, ink)),
     ...scene.areas.map((a) => `<g class="fl-service" data-service="${esc(ownName(a.name))}" transform="translate(${a.x} ${a.y})">${areaMarkup(a, ink, headingRoom(a, scene.areas))}</g>`),
+    ...bands.map(([kind, d]) => bandMarkup(kind, d, ink)),
     ...painted(scene.lines).map((l) => `<g class="fl-line" data-from="${esc(ownName(l.from))}" data-to="${esc(ownName(l.to))}">${lineMarkup(l, ink, labels)}</g>`),
     ...scene.shapes.map((s) => `<g class="fl-node" data-name="${esc(ownName(s.name))}" transform="translate(${s.x} ${s.y})">${shapeMarkup(s, ink)}</g>`),
   ].join("\n");
@@ -291,9 +306,10 @@ function flowInk(look: SvgLook): FlowInk {
   const stage = stageOf(look);
   const { text, muted, line } = inkOf(look);
   const area = areaInk(look);
-  const { added, removed, changed } = diffInk(look);
-  const hues: FlowInk["hues"] = { added: [added, 1], removed: [removed, 1], changed: [changed, 1], pass: [added, 1], fail: [removed, 1] };
   const colors = EDGES[stage ? (stage.dark ? "dark" : "light") : "ink"];
+  // Green and red are taken by the answers: what is added is blue here, and what is removed gray
+  const { added: pass, removed: fail, changed } = diffInk(look);
+  const hues: FlowInk["hues"] = { added: [colors.blue, 1], removed: stage ? muted : ["#8E8E93", 1], changed: [changed, 1], pass: [pass, 1], fail: [fail, 1] };
   if (stage) return { text, muted, line, hues, colors, onChange: [stage.base, 1], ...area, panel: [stage.panel, 1], rim: stage.rim, solid: text, onSolid: [stage.base, 1], board: [stage.base, 1] };
   return { text, muted, line, hues, colors, onChange: ["#FFFFFF", 1], ...area, panel: [text[0], 0.03], rim: [text[0], 0.32], solid: [text[0], 0.16], onSolid: text, board: null };
 }

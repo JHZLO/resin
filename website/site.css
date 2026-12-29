@@ -22,8 +22,8 @@
   --syn-type: #6FD0C9;
   --syn-str: #93CC92;
   --syn-num: #D6A2E8;
-  --syn-gone: #F97066;
-  --syn-new: #3FB950;
+  --syn-gone: #98989D;
+  --syn-new: #60A5FA;
   --code-bg: #131315;
   --veil: transparent;
   --body-text: #D2D2D6;
@@ -66,8 +66,8 @@
     --syn-type: #0F6F74;
     --syn-str: #2C7437;
     --syn-num: #8A3FA0;
-    --syn-gone: #B42318;
-    --syn-new: #1A7F37;
+    --syn-gone: #7C7C80;
+    --syn-new: #2563EB;
     --code-bg: rgba(255, 255, 255, 0.7);
     --veil: transparent;
     --body-text: #2A2A2E;
@@ -105,8 +105,8 @@
   --syn-type: #0F6F74;
   --syn-str: #2C7437;
   --syn-num: #8A3FA0;
-  --syn-gone: #B42318;
-  --syn-new: #1A7F37;
+  --syn-gone: #7C7C80;
+  --syn-new: #2563EB;
   --code-bg: rgba(255, 255, 255, 0.7);
   --veil: transparent;
   --body-text: #2A2A2E;

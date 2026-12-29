@@ -590,6 +590,47 @@ test("colors an answer that says yes or no by itself", async ({ page }) => {
   await expect.poll(strokes).toEqual(["rgb(26, 127, 55)", "rgb(26, 127, 55)"]);
 });
 
+test("shows what a plan changes with a band, and leaves green and red to the answers", async ({ page }) => {
+  await open(page, 'choice ok "In stock?"\nstep ship "Ship it"\n+ end sorry "Refund"\n- step ask "Ask"\n\nok -> ship "yes"\n+ ok -> sorry "no"\n- ok -> ask\n');
+  const paint = (key: string) => page.locator(`.fl-line[data-key*='"${key}"']`).evaluate(el => [getComputedStyle(el.querySelector(".fl-stroke")!).stroke, getComputedStyle(el.querySelector(".fl-label")!).fill]);
+  const [pass, fail] = ["rgb(26, 127, 55)", "rgb(180, 35, 24)"];
+  await expect.poll(() => paint("ship")).toEqual([pass, pass]);
+  expect(await paint("sorry")).toEqual([fail, fail]);
+  await expect(page.locator(`.fl-line[data-key*='"ask"'] .fl-badge circle`)).toHaveCount(1);
+  await expect(page.locator(".fl-line .fl-badge circle")).toHaveCount(1);
+  /** What each band goes around, and its color */
+  const bands = () => page.locator(".fl-diff").evaluateAll(els => els.filter(el => el.getAttribute("d")).map(el => {
+    const b = (el as SVGPathElement).getBBox();
+    return { stroke: getComputedStyle(el).stroke, x: b.x, y: b.y, w: b.width, h: b.height };
+  }));
+  const around = async () => {
+    const [band] = await bands();
+    const s = await page.locator('.fl-node[data-name="sorry"]').evaluate(el => {
+      const [x, y] = /translate\(([-\d.]+) ([-\d.]+)\)/.exec(el.getAttribute("transform")!)!.slice(1).map(Number);
+      const b = (el.querySelector(".fl-shape") as SVGPathElement).getBBox();
+      return { right: x + b.width / 2, bottom: y + b.height / 2 };
+    });
+    return Math.max(Math.abs(band.x + band.w - s.right), Math.abs(band.y + band.h - s.bottom));
+  };
+  expect((await bands()).map(b => b.stroke)).toEqual(["rgb(37, 99, 235)"]);
+  // The band goes along with the shape, also while it is in the hand
+  const box = (await page.locator('.fl-node[data-name="sorry"]').boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 130, box.y + box.height / 2 + 170, { steps: 8 });
+  await expect.poll(around).toBeLessThan(1);
+  await page.mouse.up();
+  await expect.poll(around).toBeLessThan(1);
+  await page.locator('[data-view="to-be"]').click();
+  await expect.poll(bands).toEqual([]);
+  await expect.poll(() => paint("sorry")).toEqual([fail, fail]);
+  // Next to each other what is removed has a band as well, also on the card of the file
+  await page.locator('[data-view="both"]').click();
+  await expect.poll(async () => (await bands()).map(b => b.stroke)).toEqual(["rgb(124, 124, 128)", "rgb(37, 99, 235)"]);
+  await page.locator("#workspace-open").click();
+  await expect.poll(() => page.locator(".card .sk-diff").evaluateAll(els => els.filter(el => el.getAttribute("d")).map(el => getComputedStyle(el).stroke))).toEqual(["rgb(142, 142, 147)", "rgb(37, 99, 235)"]);
+});
+
 const planned = 'start cart "Cart is ready"\n- step pay "Pay by invoice"\n+ step pay "Pay by card"\n- step wait "Wait for the money"\nend done "Receipt"\n\ncart -> pay\npay -> wait\nwait -> done\n+ pay -> done\n';
 const marks = async (page: Page) => (await code(page)).split("\n").filter(line => /^\s*[-+] /.test(line)).map(line => line.trim().replace(/\s+/g, " "));
 const seen = (page: Page) => page.evaluate(() => [...document.querySelectorAll<SVGElement>(".fl-node:not(.is-leaving)")].map(node => node.dataset.name).sort());

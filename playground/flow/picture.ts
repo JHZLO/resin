@@ -3,7 +3,7 @@
 import { layoutFlow, placeFlow } from "../../src/flow/geometry.ts";
 import { compileFlow } from "../../src/flow/index.ts";
 import { viewScene } from "../../src/flow/scene.ts";
-import { linePath, outline } from "../../src/flow/svg.ts";
+import { CHANGE_KINDS, bandPath, linePath, outline } from "../../src/flow/svg.ts";
 import type { Picture } from "../gallery.ts";
 import { RenderClient } from "../render-client.ts";
 import type { FlowFile } from "./documents.ts";
@@ -26,8 +26,9 @@ export async function picture({ source, direction, view }: Drawn): Promise<Pictu
   return {
     drawing: { bounds: scene.bounds, marks: [
       ...scene.areas.map((a) => `<rect class="sk-area" x="${a.x}" y="${a.y}" width="${a.w}" height="${a.h}" rx="16"/>`),
-      ...scene.lines.map((l) => `<path class="sk-line${is(l.hue)}" d="${linePath(l.points)}"/>`),
-      ...scene.shapes.map((s) => `<path class="sk-shape${is(s.kind, s.change)}" transform="translate(${s.x} ${s.y})" d="${outline(s.kind, s.w, s.h)}"${s.color ? ` style="stroke:var(--shape-${s.color})"` : ""}/>`),
+      ...CHANGE_KINDS.map((kind) => `<path class="sk-diff${is(kind)}" d="${bandPath(kind, scene)}"/>`),
+      ...scene.lines.map((l) => `<path class="sk-line${is(l.hue, l.gone ? "gone" : null)}" d="${linePath(l.points)}"/>`),
+      ...scene.shapes.map((s) => `<path class="sk-shape${is(s.kind, s.change, s.gone ? "gone" : null)}" transform="translate(${s.x} ${s.y})" d="${outline(s.kind, s.w, s.h)}"${s.color ? ` style="stroke:var(--shape-${s.color})"` : ""}/>`),
     ].join("") },
     said: shapes === 0 ? "empty" : shapes === 1 ? "1 shape" : `${shapes} shapes`,
   };

@@ -24,7 +24,9 @@ export interface RouteBox {
 export interface RouteLink {
   from: number;
   to: number;
+  /** Connectors that differ in one of these, or in `async`, do not share a line */
   hue?: string | null;
+  change?: string | null;
   async?: boolean;
   /** The room needed for the words on a loop */
   label?: { w: number; h: number };
@@ -119,10 +121,10 @@ export function routeLinks(boxes: readonly RouteBox[], links: readonly RouteLink
   // Short connections first: they get the straight lines, and the long ones go around them. The ones
   // that lead back come last, and then the loops: they can go around any corner of their shape.
   // A removed detour yields the straight approach to a live connection.
-  const far = ({ from, to, hue }: RouteLink) => {
+  const far = ({ from, to, change }: RouteLink) => {
     if (from === to) return Infinity;
     const [dx, dy] = [boxes[to].x - boxes[from].x, boxes[to].y - boxes[from].y];
-    return Math.abs(dx) + Math.abs(dy) + ((down ? dy : dx) < 0 ? BACK : 0) + (hue === "removed" && dx && dy ? BACK / 2 : 0);
+    return Math.abs(dx) + Math.abs(dy) + ((down ? dy : dx) < 0 ? BACK : 0) + (change === "removed" && dx && dy ? BACK / 2 : 0);
   };
   // The answer straight ahead has its line before the others of its choice turn off
   const straight = ({ from, to }: RouteLink) => (down ? boxes[to].x === boxes[from].x : boxes[to].y === boxes[from].y);
@@ -159,7 +161,7 @@ const segments = (link: number, route: readonly FlowPoint[]): Segment[] =>
   });
 
 /** Only like strokes can share a line without changing what the other one says */
-const unlike = (a: RouteLink, b: RouteLink): boolean => a.hue !== b.hue || a.async !== b.async;
+const unlike = (a: RouteLink, b: RouteLink): boolean => a.hue !== b.hue || a.change !== b.change || a.async !== b.async;
 
 /** Does a stretch run through the name of an area? */
 const overName = (r: RouteArea, horizontal: boolean, at: number, lo: number, hi: number): boolean => {

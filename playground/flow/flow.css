@@ -12,8 +12,10 @@
   --fl-stage: #F2F2F7;
   --fl-wash: rgba(29, 29, 31, 0.03);
   --fl-shadow: rgba(24, 28, 33, 0.16);
-  --fl-added: #1A7F37;
-  --fl-removed: #B42318;
+  --fl-pass: #1A7F37;
+  --fl-fail: #B42318;
+  --fl-added: var(--shape-blue);
+  --fl-removed: var(--fl-muted);
   --fl-changed: #9A6700;
   --rz-grid-dot: #C7C7CC;
 }
@@ -27,8 +29,8 @@
     --fl-stage: #191919;
     --fl-wash: rgba(245, 245, 247, 0.04);
     --fl-shadow: rgba(0, 0, 0, 0.5);
-    --fl-added: #3FB950;
-    --fl-removed: #F97066;
+    --fl-pass: #3FB950;
+    --fl-fail: #F97066;
     --fl-changed: #E3B341;
     --rz-grid-dot: #38383A;
   }
@@ -42,8 +44,8 @@
   --fl-stage: #191919;
   --fl-wash: rgba(245, 245, 247, 0.04);
   --fl-shadow: rgba(0, 0, 0, 0.5);
-  --fl-added: #3FB950;
-  --fl-removed: #F97066;
+  --fl-pass: #3FB950;
+  --fl-fail: #F97066;
   --fl-changed: #E3B341;
   --rz-grid-dot: #38383A;
 }
@@ -155,17 +157,24 @@ p { margin: 0; }
 /* there the accent is close to a color that says something: a strong ring says selected */
 .is-plan .fl-node:where(:not([data-color])).is-selected .fl-shape { stroke: var(--fl-hue, var(--fl-text)); stroke-width: 3.2; }
 .is-plan .fl-node:where(:not([data-color])).is-solid.is-selected .fl-shape { stroke: var(--fl-hue, var(--fl-line)); }
+/* also of what is removed, whose edge is faded */
+.fl-node:is(.is-selected, .is-cued) :is(.fl-shape, .fl-shape + path) { stroke-opacity: 1; }
 .fl-node.is-target .fl-shape { stroke: var(--accent); stroke-width: 2; stroke-dasharray: none; }
 .fl-node.is-lifted { pointer-events: none; filter: drop-shadow(0 calc(8px * var(--inv, 1)) calc(10px * var(--inv, 1)) var(--fl-shadow)); }
 .fl-node.is-writing .fl-text, .fl-line.is-writing .fl-label, .fl-service.is-writing .fl-area-name { visibility: hidden; }
 .fl-flag { fill: var(--g-warn); stroke: var(--fl-stage); stroke-width: 2; animation: fade .2s ease; }
 
-/* what differs between as is and to be, and what an answer means: a connector takes the color as its own.
-   The badge of a shape that differs lands on its corner */
-:is([data-change="added"], [data-hue="added"], [data-hue="pass"]) { --fl-hue: var(--fl-added); }
-:is([data-change="removed"], [data-hue="removed"], [data-hue="fail"]) { --fl-hue: var(--fl-removed); }
-:is([data-change="changed"], [data-hue="changed"]) { --fl-hue: var(--fl-changed); }
+/* a connector has the color of what its answer means. What differs between as is and to be has a band
+   behind it, or steps back when it is gone. The badge of a shape that differs lands on its corner */
+[data-hue="pass"] { --fl-hue: var(--fl-pass); }
+[data-hue="fail"] { --fl-hue: var(--fl-fail); }
+[data-change="added"] { --fl-hue: var(--fl-added); }
+[data-change="removed"] { --fl-hue: var(--fl-removed); }
+[data-change="changed"] { --fl-hue: var(--fl-changed); }
+.fl-line.is-banded { --fl-line: var(--fl-muted); }
 .fl-line[data-hue] { --fl-line: var(--fl-hue); }
+.fl-diff { pointer-events: none; }
+.fl-diff:not([d=""]) { animation: fade .2s ease; }
 .fl-line.is-gone :is(.fl-stroke, .fl-head) { opacity: .6; }
 .is-marked .fl-badge > * { animation: land .3s var(--g-spring); }
 @keyframes land { from { opacity: 0; transform: scale(.5); } }
@@ -177,7 +186,8 @@ p { margin: 0; }
 .fl-stroke { fill: none; stroke: var(--fl-line); stroke-width: 1.5; pointer-events: none; transition: stroke .14s ease; }
 .fl-head { fill: var(--fl-line); stroke: var(--fl-line); stroke-width: 1; stroke-linejoin: round; pointer-events: none; transition: fill .14s ease, stroke .14s ease; }
 .fl-label { fill: var(--fl-muted); stroke: var(--fl-stage); stroke-width: 4; stroke-linejoin: round; paint-order: stroke; transition: fill .14s ease; }
-.fl-label[data-hue] { fill: var(--fl-hue); }
+.is-banded .fl-label { fill: var(--fl-text); stroke: none; font-weight: 500; }
+.fl-line[data-hue] .fl-label { fill: var(--fl-hue); }
 @media (hover: hover) and (pointer: fine) { .viewport:not([data-gesture], .is-placing) .fl-line:not(.is-selected):hover :is(.fl-stroke, .fl-head) { stroke: var(--fl-text); } .viewport:not([data-gesture], .is-placing) .fl-line:not(.is-selected):hover .fl-head { fill: var(--fl-text); } }
 .fl-line:is(.is-cued, .is-near) :is(.fl-stroke, .fl-head) { stroke: var(--fl-text); }
 .fl-line:is(.is-cued, .is-near) .fl-head { fill: var(--fl-text); }
@@ -306,8 +316,8 @@ path.fl-size { fill: none; stroke: transparent; stroke-width: calc(12px * var(--
 .ctx-row button svg { width: 17px; height: 17px; flex: none; }
 .ctx-row button svg:last-child:not(:first-child) { width: 12px; height: 12px; margin-left: -2px; color: var(--g-t3); }
 .ctx-row button[aria-pressed="true"] { color: var(--g-text); }
-.ctx-row [data-outcome="pass"] { --hue: var(--fl-added); }
-.ctx-row [data-outcome="fail"] { --hue: var(--fl-removed); }
+.ctx-row [data-outcome="pass"] { --hue: var(--fl-pass); }
+.ctx-row [data-outcome="fail"] { --hue: var(--fl-fail); }
 .ctx-row [data-outcome][aria-pressed="true"], .ctx-row [data-outcome][aria-pressed="true"]:hover { background: color-mix(in srgb, var(--hue) 14%, transparent); color: var(--hue); }
 @media (hover: hover) and (pointer: fine) { .ctx-row button:hover { color: var(--g-text); } .ctx-row > button:hover { background: var(--g-hair); } }
 /* as is, to be: what the board shows of a flow with two versions */
