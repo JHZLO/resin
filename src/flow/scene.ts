@@ -42,6 +42,8 @@ export type Hue = ChangeKind | Outcome;
 export interface SceneShape extends FlowBox, Marked {
   kind: NodeKind;
   service: string | null;
+  /** As is, in lanes: it stands in the lane it moves to, and the one of its service does not reach for it */
+  away?: boolean;
   /** What its edge is drawn in, also where the shape differs between two versions: its badge says that */
   color: ShapeColor | null;
 }
@@ -105,6 +107,8 @@ export interface FlowScene {
   legend: SceneMeaning[];
   /** Only in `both` */
   halves?: Halves;
+  /** Drawn in lanes (lanes.ts) */
+  lanes?: boolean;
   /** The rectangle around all of it */
   bounds: { x: number; y: number; w: number; h: number };
 }
@@ -139,8 +143,13 @@ export function lineKeys(connections: readonly { from: string; to: string }[]): 
  *  two of them does not move */
 export function viewScene(model: FlowModel, at: ReadonlyMap<string, FlowPoint>, direction: Direction, view: FlowView, kept?: ReadonlyMap<string, FlowPoint[]>, hold?: Hold): FlowScene {
   if (view === "both") return bothScene(model, at, direction, kept, hold);
-  return flowScene(view === "changes" ? model : flowVersion(model, view), at, direction, kept);
+  return flowScene(view === "changes" ? model : flowVersion(model, view), at, direction, kept, sayWhere(model, view));
 }
+
+/** A shape stands in one place in every view. In lanes one that moves between services stands in the lane it
+ *  moves to, so as is it says which service it is in */
+export const sayWhere = (model: FlowModel, view: FlowView): ReadonlySet<string> | undefined =>
+  model.lanes && view === "as-is" ? new Set(model.shapes.filter(movedService).map((s) => s.name)) : undefined;
 
 /** Between the two versions, and the room for the title over each */
 const APART = 72;
@@ -194,6 +203,7 @@ function bothScene(model: FlowModel, at: ReadonlyMap<string, FlowPoint>, directi
     titles: [title("As is", halves.asIs), title("To be", halves.toBe)],
     legend: [],
     halves,
+    lanes: model.lanes,
     bounds: { x: all.l + first.x, y: all.t + first.y - TITLE, w: w + gap.x, h: h + gap.y + TITLE },
   }, model.legend);
 }
@@ -223,12 +233,17 @@ function withLegend(scene: FlowScene, meanings: readonly FlowMeaning[]): FlowSce
   return { ...scene, legend, bounds: { x, y, w: right - x, h: bottom - y } };
 }
 
-/** `kept` has the corners of connectors, by their key, that stay as they are */
+/** `kept` has the corners of connectors, by their key, that stay as they are. The shapes in `moved` say
+ *  which service they are in */
 export function flowScene(model: FlowModel, at: ReadonlyMap<string, FlowPoint>, direction: Direction, kept?: ReadonlyMap<string, FlowPoint[]>, moved?: ReadonlySet<string>): FlowScene {
   const shapes: SceneShape[] = model.shapes.map((s) => ({ name: s.name, kind: s.kind, service: s.service, color: s.color, ...marked(s), ...sizeOf(s, moved?.has(s.name)), ...at.get(s.name)! }));
+  if (model.lanes) for (const s of shapes) {
+    const lane = moved?.has(s.name) && model.services.find((o) => o.name === s.service)?.area;
+    if (lane && (s.x < lane.x || s.x > lane.x + lane.w || s.y < lane.y || s.y > lane.y + lane.h)) s.away = true;
+  }
   // The larger one first: of two that lie on each other the smaller one is on top
   const areas: SceneArea[] = model.services.flatMap(({ name, description, area: given }) => {
-    const own = shapes.filter((s) => s.service === name);
+    const own = shapes.filter((s) => s.service === name && !s.away);
     if (!own.length && !given) return [];
     const box = new Bounds();
     for (const s of own) box.rect(s.x, s.y, s.w, s.h);
@@ -247,7 +262,7 @@ export function flowScene(model: FlowModel, at: ReadonlyMap<string, FlowPoint>, 
     return { from: index.get(c.from)!, to: index.get(c.to)!, label, async: c.async, hue: answerOf(c), change: c.change?.kind ?? null };
   });
   const keys = lineKeys(connections);
-  const routes = routeLinks(shapes.map(boxOf), links, around(areas, shapes), direction === "down", keys.map((key) => kept?.get(key)));
+  const routes = routeLinks(shapes.map((s) => boxOf(s, model.lanes)), links, around(areas, shapes), direction === "down", keys.map((key) => kept?.get(key)));
   const lines: SceneLine[] = connections.map((c, i) => {
     const { hue: outcome } = links[i];
     const mark = marked(c);
@@ -262,7 +277,7 @@ export function flowScene(model: FlowModel, at: ReadonlyMap<string, FlowPoint>, 
   // Loops have the least room to move their words.
   for (const line of [...lines].sort((a, b) => Number(b.from === b.to) - Number(a.from === a.to))) {
     const box = lineHasBadge(line) ? { ...line.at, w: 2 * BADGE, h: 2 * BADGE } : labelBox(line);
-    line.at = labelSpot(line, lines, shapes[index.get(line.from)!].kind === "choice", areas, taken, box);
+    line.at = labelSpot(line, lines, shapes[index.get(line.from)!].kind === "choice", areas, taken, box, model.lanes);
     if (box.w) {
       const label = { ...box, x: line.at.x, y: line.at.y };
       placed.push(label);
@@ -275,12 +290,16 @@ export function flowScene(model: FlowModel, at: ReadonlyMap<string, FlowPoint>, 
   for (const a of areas) all.rect(a.x + a.w / 2, a.y + a.h / 2, a.w, a.h);
   for (const l of lines) for (const p of l.points) all.rect(p.x, p.y, 0, 0);
   for (const p of placed) all.rect(p.x, p.y, p.w, p.h);
-  return withLegend({ shapes, lines, areas, titles: [], legend: [], bounds: all.l < all.r ? { x: all.l, y: all.t, w: all.r - all.l, h: all.b - all.t } : { x: 0, y: 0, w: 0, h: 0 } }, model.legend);
+  return withLegend({ shapes, lines, areas, titles: [], legend: [], lanes: model.lanes, bounds: all.l < all.r ? { x: all.l, y: all.t, w: all.r - all.l, h: all.b - all.t } : { x: 0, y: 0, w: 0, h: 0 } }, model.legend);
 }
 
 const marked = ({ change }: { change?: { kind: ChangeKind } }): Marked => ({ change: change?.kind ?? null, gone: change?.kind === "removed" });
 
-const boxOf = (s: Pick<SceneShape, "x" | "y" | "w" | "h" | "kind">): RouteBox => ({ x: s.x, y: s.y, w: s.w, h: s.h, choice: s.kind === "choice", inset: insetOf(s) });
+const boxOf = (s: Pick<SceneShape, "x" | "y" | "w" | "h" | "kind">, lanes?: boolean): RouteBox => {
+  const choice = s.kind === "choice";
+  // Its answers go to the lanes on both sides
+  return { x: s.x, y: s.y, w: s.w, h: s.h, choice, turns: choice && lanes, inset: insetOf(s) };
+};
 
 function insetOf({ kind, w, h }: Pick<SceneShape, "w" | "h" | "kind">): [number, number] {
   if (kind === "choice") {
@@ -321,7 +340,7 @@ const around = (areas: readonly SceneArea[], shapes: readonly SceneShape[]): Rou
 /** The connector a new connection would get, to a shape or to a place where one may come to be.
  *  `without` is the connection it stands in for, while one of its ends is being moved */
 export function routeTo(scene: FlowScene, from: string | FlowPoint, to: string | Pick<FlowBox, "x" | "y" | "w" | "h">, direction: Direction, without?: string): FlowPoint[] {
-  const boxes = scene.shapes.map(boxOf);
+  const boxes = scene.shapes.map((s) => boxOf(s, scene.lanes));
   const index = new Map(scene.shapes.map((s, i) => [s.name, i]));
   const at = (end: string | FlowPoint | Pick<FlowBox, "x" | "y" | "w" | "h">): number => (typeof end === "string" ? index.get(end)! : boxes.push({ w: 0, h: 0, ...end }) - 1);
   const before = scene.lines.find((l) => l.key === without);
@@ -351,7 +370,7 @@ export interface LabelBox extends FlowPoint {
 export const labelBox = (line: SceneLine, at: FlowPoint = line.at): LabelBox => ({ x: at.x, y: at.y, ...labelSize(line) });
 
 /** An answer is read where the choice is, anything else in the middle of its way. */
-function labelSpot(line: SceneLine, lines: readonly SceneLine[], early: boolean, areas: readonly SceneArea[], taken: readonly LabelBox[], { w, h }: LabelBox): SceneLine["at"] {
+function labelSpot(line: SceneLine, lines: readonly SceneLine[], early: boolean, areas: readonly SceneArea[], taken: readonly LabelBox[], { w, h }: LabelBox, lanes?: boolean): SceneLine["at"] {
   let best = { x: 0, y: 0, horizontal: true };
   let score = -Infinity;
   let fitsBest = false;
@@ -367,6 +386,8 @@ function labelSpot(line: SceneLine, lines: readonly SceneLine[], early: boolean,
     const need = horizontal ? w + 2 * LABEL_PAD : h;
     const reach = horizontal ? h / 2 : w / 2 + 4;
     let free = [whole];
+    // In lanes a stretch that connectors share is long, and others cross it
+    let open = [whole];
     // A nearby line can run through the words even if the two lines never meet.
     if (w) for (const other of lines) {
       if (other === line) continue;
@@ -376,6 +397,7 @@ function labelSpot(line: SceneLine, lines: readonly SceneLine[], early: boolean,
         if (Math.min(x, y) >= at + reach || Math.max(x, y) <= at - reach) continue;
         const [c, d] = horizontal ? [u.x, v.x] : [u.y, v.y];
         if (Math.max(c, d) + 2 > whole[0] && Math.min(c, d) - 2 < whole[1]) free = cut(free, Math.min(c, d) - 2, Math.max(c, d) + 2);
+        if (lanes && x !== y) open = cut(open, c - 2, c + 2);
       }
     }
     const clear = (span: number[]): number[][] => {
@@ -389,7 +411,7 @@ function labelSpot(line: SceneLine, lines: readonly SceneLine[], early: boolean,
     };
     // A stretch another connector shares is still better than standing on a shape.
     const places = free.flatMap(clear).map((span) => ({ span, shared: false }));
-    if (free[0] !== whole) for (const span of clear(whole)) places.push({ span, shared: true });
+    if (free[0] !== whole) for (const span of open.flatMap(clear)) places.push({ span, shared: true });
     for (const { span: [lo, hi], shared } of places) {
       const spot = spotIn([lo, hi]);
       const fits = hi - lo >= need + 4 && (!w || !hits(spot));

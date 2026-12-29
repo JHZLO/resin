@@ -12,6 +12,7 @@ the grammar; the parser then points old syntax at its new form.
 - Hand a drawing to somebody, from the Export menu of both pages of the playground. Copy image puts it on the clipboard as a picture, to paste into a chat or a document. Copy reading link, until now only for ERDs, opens a flowchart without the editor and the tools to draw, also [in a frame of a page](https://jhzlo.github.io/resin/docs/embedding/#a-diagram-in-a-page). See [Keeping and sharing](https://jhzlo.github.io/resin/docs/playground/#keeping-and-sharing).
 - What a color means in a flowchart: `blue "A person does this"` in the `colors` block, or the field under the colors in the bar over a shape. The drawing lists it under the flowchart, in every view and in the SVG and the PNG. See [Colors](https://jhzlo.github.io/resin/docs/flowcharts/#colors).
 - Fold the services of a flowchart: each one becomes a single card, with only the arrows between them. On the board press the new button next to the direction, and then a card to open that service alone. The command line has `--services` and the library `fold`. See [Folded services](https://jhzlo.github.io/resin/docs/flowcharts/#folded-services).
+- Lanes for a flowchart with several services: each service is one lane beside the others, and the flow runs through them in the order of time. A button in the dock of the flowchart page, `--lanes` on the command line, `lanes` in the library. See [Lanes](https://jhzlo.github.io/resin/docs/flowcharts/#lanes).
 
 ## [1.2.0] - 2026-12-29
 

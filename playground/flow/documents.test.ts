@@ -68,6 +68,18 @@ describe("the flowcharts of this browser", () => {
     expect(files.active()).toBeNull();
   });
 
+  it("reads the lanes of a file and of its versions, and nothing else in their place", () => {
+    const { files, storage } = setup();
+    const both = file("a", { source: "step b", lanes: true });
+    files.save(both);
+    files.checkpoint(both, false, 1);
+    files.checkpoint(file("a", { source: "step b" }), false, 2);
+    storage.setItem(FlowFiles.key(file("b")), JSON.stringify({ ...file("b"), lanes: "yes" }));
+    expect(new FlowFiles(storage).list().map((f) => [f.id, f.lanes])).toEqual([["a", true], ["b", undefined]]);
+    expect(files.versions("a").map((v) => v.lanes)).toEqual([undefined, true]);
+    expect(files.changed(file("a", { source: "step b" }))?.lanes).toBe(true);
+  });
+
   it("reads a file without a known direction to the right", () => {
     const { values, files } = setup();
     values.set(FlowFiles.key(file("a")), JSON.stringify({ ...file("a"), direction: undefined }));

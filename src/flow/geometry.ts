@@ -152,7 +152,7 @@ export function diamond(w: number, h: number): { x: number; y: number; cut: numb
 }
 
 /** Changes wraps both texts in the new kind. The old outline can still be wider or taller. */
-function layoutSize(shape: ToPlace): Pick<FlowBox, "w" | "h"> {
+export function layoutSize(shape: ToPlace): Pick<FlowBox, "w" | "h"> {
   const size = sizeOf(shape);
   const was = shape.change?.was;
   if (!was || (was.kind === shape.kind && !size.move)) return size;
@@ -323,7 +323,7 @@ export async function layoutFlow(model: FlowModel, elk: ElkLike, direction: Dire
 }
 
 /** The order a flow runs in, whatever order it is written in. A loop begins where the flow enters it */
-function running(ids: readonly string[], links: readonly (readonly [string, string])[]): Map<string, number> {
+export function running(ids: readonly string[], links: readonly (readonly [string, string])[]): Map<string, number> {
   const ways = links.filter(([from, to]) => from !== to);
   const before = new Map<string, string[]>(ids.map((id) => [id, []]));
   const seen = new Set<string>();

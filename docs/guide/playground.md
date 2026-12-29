@@ -208,7 +208,7 @@ In a [plan](#as-is-and-to-be) a card is marked when anything in its service diff
 
 ### As is and to be
 
-Press the plan button, next to the direction, to plan a change to the flow. From then on the flow [as it is](flowcharts.md#as-is-and-to-be) stays, and what you edit on the board is the flow as it is to be: a shape you add is marked `+`, one you delete stays as `-`, and one you change is kept as it was next to what it becomes. The text shows the same marks; what you type there you mark yourself.
+Press the plan button in the dock to plan a change to the flow. From then on the flow [as it is](flowcharts.md#as-is-and-to-be) stays, and what you edit on the board is the flow as it is to be: a shape you add is marked `+`, one you delete stays as `-`, and one you change is kept as it was next to what it becomes. The text shows the same marks; what you type there you mark yourself.
 
 - **Look at it** with the buttons over the board: As is, To be, Both next to each other, or Changes, over each other with what differs [marked](flowcharts.md#in-the-diagram). An edit in To be or Changes is part of the plan. An edit in As is changes an unmarked line in both versions. If an arrow has separate `-` and `+` lines, As is edits the `-` line even when both say the same thing.
 - **Step through the changes** in Changes or Both with the arrows beside the count. The board selects each change in reading order and brings it into view. Pick a change yourself to continue from there. After the last one you return to the first. In Both, each change counts once. The board visits removals under As is and the rest under To be.
@@ -220,17 +220,19 @@ Share and Export keep the view you look at. The files menu has an example to sta
 
 ### Layout
 
-A new flowchart is laid out for you. The first time you drag a shape or a service, the page writes a [`layout` block](flowcharts.md#layout) with the position of every shape, so the others stay where they are. Lay out again removes the block and the sizes of services. The button next to it does the same in the other direction, left to right or top to bottom. Comments stay in the document when a layout or a service goes away. Both layout buttons are disabled while the text has errors, and while a service is folded in a flow with a `layout` block.
+A new flowchart is laid out for you. The first time you drag a shape or a service, the page writes a [`layout` block](flowcharts.md#layout) with the position of every shape, so the others stay where they are. Lay out again removes the block and the sizes of services. The button next to it does the same in the other direction, left to right or top to bottom. Comments stay in the document when a layout or a service goes away. The layout buttons are disabled while the text has errors, and while a service is folded in a flow with a `layout` block.
+
+The button after the direction gives each service a [lane](flowcharts.md#lanes) of its own, and takes the lanes away again. While they are laid out for you, the dots at the sides of a shape add a step in the lane beside it, and a shape you put into an arrow between two lanes goes into the one under the pointer. When you drag a shape, the layout the page writes has the lanes too. Lay out again brings them back to how they were laid out for you.
 
 If a layout you type or paste would put every shape out of sight, the board brings the drawing back into view. Pan or zoom while the editor updates and the board keeps your view.
 
-A drag on the board, a change of direction and a word in the text are steps in one Undo history. The Undo button in a message about an edit goes away when you edit again, undo, redo or open another file.
+A drag on the board, a change of direction, the lanes and a word in the text are steps in one Undo history. The Undo button in a message about an edit goes away when you edit again, undo, redo or open another file.
 
 ### Keeping and sharing
 
 Flowcharts are kept in this browser, apart from the schemas. Press the flowchart's name, or [Flowchart](#erd-and-flowchart) next to it, to see all of them as cards, each with a small drawing, the one that changed last first. Press a card to open it, and use its buttons to rename, duplicate or delete it. Right after you delete one, Undo brings it back with its history, and so does Ctrl or Cmd + Z while the cards are open. A new one starts there too, empty or from an example. A copy starts with a history of its own.
 
-Choose **Earlier versions** under the cards to see the open flowchart as it was, with a drawing and a time on each card, newest first. Press a card to restore its text, direction and view. Undo takes you back in one step. **Back to files** shows all the flowcharts again.
+Choose **Earlier versions** under the cards to see the open flowchart as it was, with a drawing and a time on each card, newest first. Press a card to restore its text, direction, lanes and view. Undo takes you back in one step. **Back to files** shows all the flowcharts again.
 
 The browser keeps up to 20 snapshots per flowchart, at most one automatic snapshot per 30 seconds of editing. It also keeps a snapshot before you replace the source by pasting, lay the flow out again, finish a plan, switch files or restore an earlier version. If space runs short, the oldest snapshots go first. Opening a file starts a fresh Undo history.
 
@@ -240,7 +242,7 @@ Leaving the page or opening another file finishes what you are writing on a shap
 
 Open the same file in two tabs and each follows what the other saves. If you edit both before they catch up, the first save keeps the original name. The other tab continues in a copy.
 
-Share copies a link that carries the whole flowchart. Anyone with the link can read it. Opening it again reuses a file with the same source, direction, view and folded services, even if you renamed it. If none matches, the link starts a new file and leaves your edits in place.
+Share copies a link that carries the whole flowchart. Anyone with the link can read it. Opening it again reuses a file with the same source, direction, lanes, view and folded services, even if you renamed it. If none matches, the link starts a new file and leaves your edits in place.
 
 **Copy reading link**, in the Export menu, copies a link that opens the flowchart without the editor and the tools to draw. A reader can choose As is, To be, Both or Changes, step through the changes, fold and open services, zoom, change the theme and export, but not change the flowchart. **Edit a copy** makes a file of their own to edit. The flowchart is kept beside their own files, and the same link opens it again. The link carries the whole source, comments and both versions of a plan included, and anyone with the link can read it. It can also be [part of a page](embedding.md#a-diagram-in-a-page).
 

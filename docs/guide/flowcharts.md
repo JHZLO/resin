@@ -158,6 +158,49 @@ npx resin checkout.flow > checkout.svg
 npx resin checkout.flow --down > checkout.down.svg
 ```
 
+## Lanes
+
+In a flow through several services the order in time matters as much as who does what. With lanes every service is one lane beside the others, and the flow runs through them in order. Read to the right, a lane is a row; read top to bottom, it is a column.
+
+```flow example file=repair.flow direction=down lanes=on "Who does what, and when"
+service counter "Where bikes come in" {
+  start  brought  "Bike is brought in"
+  end    call     "Owner gets a call"
+  end    ready    "Bike is picked up"
+}
+
+service workshop {
+  step   look     "Look it over"
+  choice worth    "Worth repairing?"
+  step   repair   "Repair it"
+}
+
+service stock {
+  step   parts    "Put the parts aside"
+  store  shelf    "parts"
+}
+
+brought -> look
+look    -> worth
+worth   -> parts   "yes"
+worth   -> call    "no"
+parts   -> shelf
+parts   -> repair
+repair  -> ready
+```
+
+Lanes are chosen when you draw, like the direction, and are not part of the document: `--lanes` on the command line, `lanes: true` in the library, or the button next to the arrow in the playground.
+
+```bash
+npx resin repair.flow --down --lanes > repair.svg
+```
+
+- The lanes stand in the order you write the services, and are all equally long.
+- An arrow leads forward unless it closes a loop.
+- A shape outside every service stands beside the lanes, on the side where the flow meets it.
+- In a flow [as is and to be](#as-is-and-to-be) a shape that moves between services stands in its new lane, also as it is today. There it says which service it is in.
+- With a [layout](#layout) the shapes and the services stay where that puts them.
+
 ## Colors
 
 To make some shapes stand out, add a `colors` block after the connections. Each line is a shape's name and the color of its edge: `red`, `orange`, `yellow`, `green`, `teal`, `blue`, `purple` or `pink`. A color with a string after it says what the color means, and the drawing lists that under the flowchart.
@@ -219,7 +262,7 @@ You rarely write this block yourself either: dragging a shape in the [playground
 
 - A shape without a position goes next to the shape that leads to it, on free ground. The first shape of a service whose area has a size goes into that area.
 - Connectors find their way around the shapes, wherever those are.
-- With a layout, the direction only decides on which side a shape without a position goes and which sides the connectors prefer.
+- With a layout, the direction only decides on which side a shape without a position goes and which sides the connectors prefer. Lanes only decide by which sides the answers of a choice leave.
 - Remove the block and resin lays the shapes out for you again. What the flow says stays the same.
 
 ### The size of a service

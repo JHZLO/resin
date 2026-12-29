@@ -13,7 +13,8 @@ import { addService, addShape, changesBetween, clearLayout, connect, copyFlow, f
 import { oneLine } from "../../src/flow/diff.ts";
 import { LABEL_WIDTH, STEP, beside, layoutFlow, placeFlow, snap, snapEdge, suggestedAnswer, wrapWidth } from "../../src/flow/geometry.ts";
 import { type CompileFlowResult, type Direction, type FlowChange, type FlowLink, type FlowModel, type FlowNode, type FlowPoint, type FlowRect, type FlowShape, type FlowVersion, type FlowView, NODE_KINDS, type NodeKind, compileFlow, diffFlowMarkdown, flowVersion, foldFlow, lintFlow } from "../../src/flow/index.ts";
-import { AS_IS, type FlowScene, LEGEND, changeOrder, flowScene, halfOf, headingRoom, labelBox, lineKeys, ownName, shifted, standOf, viewScene } from "../../src/flow/scene.ts";
+import { hasLanes, inLanes, layoutLanes } from "../../src/flow/lanes.ts";
+import { AS_IS, type FlowScene, LEGEND, changeOrder, flowScene, halfOf, headingRoom, labelBox, lineKeys, ownName, sayWhere, shifted, standOf, viewScene } from "../../src/flow/scene.ts";
 import { sceneSvg } from "../../src/flow/svg.ts";
 import { hasMarks, isIn } from "../../src/flow/versions.ts";
 import { type SvgLook, serviceCardId } from "../../src/svg.ts";
@@ -30,7 +31,7 @@ import { isDark, themeButton } from "../theme.ts";
 import { type Back, Bar, KIND_NAMES, adviceMarkup, walk } from "./bar.ts";
 import { Board, PLOT, type Part, type Selection, type ShowOptions, type Side, type Tool } from "./canvas.ts";
 import { completions } from "./completion.ts";
-import { type FlowFile, FlowFiles, type Snapshot, foldOf, matches, readLink, sameFold, viewOf } from "./documents.ts";
+import { type FlowFile, FlowFiles, type Snapshot, foldOf, isOn, matches, readLink, sameFold, viewOf } from "./documents.ts";
 import { ICONS, KIND_ICONS } from "./icons.ts";
 import { FLOW, type Marks, mark } from "./language.ts";
 import { type Drawn, key, picture } from "./picture.ts";
@@ -172,7 +173,11 @@ let findings: Diagnostic[] = [];
 let told: Diagnostic[] = [];
 /** Where every shape is, as the board shows it, and what that was laid out for */
 let at = new Map<string, FlowPoint>();
-let laid: { model: FlowModel; direction: Direction } | null = null;
+let laid: { model: FlowModel; direction: Direction; lanes?: true } | null = null;
+const isLaid = (): boolean => laid?.model === flow && laid?.direction === file.direction && laid.lanes === file.lanes;
+/** The lanes the services stand in, without those of a layout by hand; null when the drawing has none */
+let lanes: ReadonlyMap<string, FlowRect> | null = null;
+const inTheirs = (model: FlowModel): FlowModel => (lanes ? inLanes(model, lanes) : model);
 let turn = 0;
 let running: Promise<unknown> | null = null;
 let drawingReady: Promise<void> | undefined;
@@ -221,10 +226,11 @@ function draw(options: Draw = {}): void {
   if (model.placed) due = undefined;
   if (due !== "always") due = options.fit ?? due;
   const fit = due;
-  const show = (positions: Map<string, FlowPoint>) => {
+  const show = (positions: Map<string, FlowPoint>, areas: typeof lanes = null) => {
     due = undefined;
     at = positions;
-    laid = { model, direction: file.direction };
+    lanes = areas;
+    laid = { model, direction: file.direction, lanes: file.lanes };
     if (changes.length) changes = changeOrder(changes, at, file.direction);
     const refit = fit === "always" || (fit === "typed" && (first || (!model.placed && board.view.fitted)));
     board.show(sceneOf(model, refit, options.half), file.direction, options);
@@ -255,7 +261,12 @@ function draw(options: Draw = {}): void {
     syncBar();
   };
   // Another view of the same flow, or the same one again
-  if (laid?.model === model && laid.direction === file.direction && !running) return show(at);
+  if (isLaid() && !running) return show(at, lanes);
+  if (file.lanes && hasLanes(model)) {
+    turn++;
+    const next = layoutLanes(model, file.direction);
+    return show(next.at, next.areas);
+  }
   if (model.placed || !model.shapes.length) {
     turn++;
     return show(placeFlow(model, file.direction));
@@ -277,6 +288,7 @@ let effort = 0;
 const spared = (): boolean => held !== null && (effort > 8 || board.looseShape !== null);
 function sceneOf(model: FlowModel, fresh = false, half = hand()): FlowScene {
   const what = view() ?? "changes";
+  model = inTheirs(model);
   // Under the hand nothing else moves; then the other half makes room
   const hold = fresh ? undefined : { halves: board.scene.halves, half: held ? null : half };
   if (spared()) return viewScene(model, at, file.direction, what, new Map(board.scene.lines.flatMap((l) => ([l.from, l.to].some((n) => held!.names.has(ownName(n))) ? [] : [[l.key, l.points] as const]))), hold);
@@ -371,12 +383,13 @@ function readTyped(moved = false): void {
 }
 
 /** Change the text from the board. `join`: one step to undo, together with the change before it.
- *  `turn`: the direction it is read in from now on */
-function apply(next: string, how: Draw & { join?: boolean; quiet?: boolean; turn?: Direction; endPlan?: boolean; version?: Snapshot } = {}): void {
-  const { join, quiet, version, turn = version?.direction ?? file.direction, endPlan, ...options } = how;
+ *  `turn`: the direction it is read in from now on, and `lanes`: whether every service has one */
+function apply(next: string, how: Draw & { join?: boolean; quiet?: boolean; turn?: Direction; lanes?: boolean; endPlan?: boolean; version?: Snapshot } = {}): void {
+  const { join, quiet, version, turn = version?.direction ?? file.direction, lanes: parted = (version ?? file).lanes, endPlan, ...options } = how;
   const before = editor.getText();
   const changes = version && before !== next ? [{ from: 0, to: before.length, insert: next }] : changesBetween(before, next);
   const effects = turn === file.direction ? [] : [turning.of({ from: { direction: file.direction }, to: { direction: turn } })];
+  if (isOn(parted) !== file.lanes) effects.push(turning.of({ from: { lanes: file.lanes }, to: { lanes: isOn(parted) } }));
   if (endPlan) effects.push(turning.of({ from: { view: view()! }, to: { view: undefined } }));
   if (version && file.view !== version.view) effects.push(turning.of({ from: { view: file.view }, to: { view: version.view } }));
   if (!changes.length && !effects.length) return draw(options);
@@ -386,8 +399,8 @@ function apply(next: string, how: Draw & { join?: boolean; quiet?: boolean; turn
   point({ flash: linesOf(editor.getText(), before) });
 }
 
-/** Undo takes back the direction or the plan view with the edit that changed it. */
-type Setting = { direction: Direction } | { view: FlowView | undefined };
+/** Undo takes back the direction, the lanes or the plan view with the edit that changed it. */
+type Setting = { direction: Direction } | { lanes: true | undefined } | { view: FlowView | undefined };
 const turning = StateEffect.define<{ from: Setting; to: Setting }>();
 const settings = [
   invertedEffects.of((tr) => tr.effects.flatMap((e) => (e.is(turning) ? [turning.of({ from: e.value.to, to: e.value.from })] : []))),
@@ -401,7 +414,7 @@ const settings = [
       if (!e.is(turning)) continue;
       dismissEditUndo();
       Object.assign(file, e.value.to);
-      if ("direction" in e.value.to) undecided = false;
+      if (!("view" in e.value.to)) undecided = false;
       edit = { ...edit, fit: "always" };
     }
     // With a change of the text the drawing comes from there
@@ -456,7 +469,8 @@ const indexesOf = (link: FlowLink | undefined): number[] => (link ? [link.index,
 
 /** The text with every shape where it is now, and some of them elsewhere */
 function placed(text: string, positions: Iterable<[string, FlowPoint]>, areas?: ReadonlyMap<string, FlowRect>): string {
-  return place(text, new Map([...(compiled.model?.placed ? [] : at), ...positions]), areas);
+  if (compiled.model?.placed) return place(text, new Map(positions), areas);
+  return place(text, new Map([...at, ...positions]), new Map([...(lanes ?? []), ...(areas ?? [])]));
 }
 
 /** A place on the board as the text has it: in `both` each half stands somewhere else */
@@ -500,7 +514,7 @@ const board = new Board(byId("viewport"), byId("content"), {
       held = null;
       const text = splitConnection(auto ? clearLayout(source()) : source(), link.index, ownName(name), answer(name), tracked(half));
       const own = shapeOf(name)?.service ?? null;
-      const service = auto ? sharedService(link, half) : into ? ownName(into) : own;
+      const service = auto ? serviceOn(link, half, into ?? board.serviceAt(board.scene.shapes.find((s) => s.name === name)!, name)) : into ? ownName(into) : own;
       const next = service === own ? text : moveToService(text, [ownName(name)], service, tracked(half));
       apply(next, { half, join: true });
       return say(`${labelOf(name)} inserted between ${labelOf(link.from + half)} and ${labelOf(link.to + half)}`);
@@ -542,7 +556,7 @@ const board = new Board(byId("viewport"), byId("content"), {
   place(kind, spot, service, half, line, animate) {
     const link = line && linkOf(line);
     const auto = link && !compiled.model?.placed;
-    const added = addShape(source(), kind, { service: auto ? sharedService(link, half) : service && ownName(service), tracked: tracked(half) });
+    const added = addShape(source(), kind, { service: auto ? serviceOn(link, half, service) : service && ownName(service), tracked: tracked(half) });
     const name = added.name + half;
     const text = link ? splitConnection(added.source, link.index, added.name, answer(name, kind), tracked(half)) : added.source;
     setTool(null, animate);
@@ -565,9 +579,12 @@ const board = new Board(byId("viewport"), byId("content"), {
 /** The board is being drawn from inside one of its own gestures */
 let drawing = false;
 
-function sharedService(link: FlowLink, half: string): string | null {
-  const service = shapeOf(link.from + half)?.service;
-  return service && service === shapeOf(link.to + half)?.service ? service : null;
+/** The service of a shape put into an arrow while the flow is laid out for you: the one of both its ends.
+ *  Between two lanes it is the one it was let go `over`, so that the flow stays in the lanes */
+function serviceOn(link: FlowLink, half: string, over: string | null): string | null {
+  const [from, to] = [link.from, link.to].map((n) => shapeOf(n + half)?.service ?? null);
+  if (from === to) return from;
+  return lanes && ((over && ownName(over)) ?? from ?? to);
 }
 
 /** The end of a gesture that has moved or resized something. The shapes come into a service, or stay in theirs */
@@ -607,13 +624,19 @@ function follow(from: string, kind: NodeKind, service: string | null, where: ((n
   say(`${KIND_NAMES[kind]} added after ${labelOf(from)}`);
 }
 
-/** The next step on one side of a shape. Forward, a flow laid out for you stays laid out for you */
+/** The next step on one side of a shape. Forward, a flow laid out for you stays laid out for you, and in
+ *  lanes also to the side: there it is a step of the next lane */
 function next(from: string, side: Side, animate: boolean): void {
   const model = compiled.model;
   const shape = shapeOf(from);
   if (!model || !shape || shape.change?.kind === "removed") return;
-  const auto = !model.placed && side === FORWARD[file.direction];
-  follow(from, "step", shape.service, auto ? null : () => beside(model, at, { kind: "step", label: "" }, shape, SIDES[side]), animate);
+  const half = halfOf(from);
+  const aside = lanes !== null && side % 2 !== FORWARD[file.direction] % 2;
+  const auto = !model.placed && (side === FORWARD[file.direction] || aside);
+  const beyond = auto && aside ? [...lanes!.keys()].filter((name) => board.scene.areas.some((a) => a.name === name + half)) : [];
+  const own = beyond.indexOf(shape.service ?? "");
+  const service = own < 0 ? shape.service : (beyond[own + (side < 2 ? 1 : -1)] ?? shape.service);
+  follow(from, "step", service, auto ? null : () => beside(model, at, { kind: "step", label: "" }, shape, SIDES[side]), animate);
 }
 
 // ---- writing on the board ----
@@ -659,7 +682,7 @@ function preview(text: string): void {
       return written(c, text || null);
     }),
   };
-  const scene = both ? sceneOf(next) : flowScene(next, at, file.direction);
+  const scene = both ? sceneOf(next) : flowScene(inTheirs(next), at, file.direction, undefined, sayWhere(inTheirs(flow!), view() ?? "changes"));
   // The line makes room where the field is, not where the words go once they are written
   const own = "line" in part && scene.lines.find((l) => l.key === part.line);
   if (own) own.at = { ...own.at, ...part.at };
@@ -1071,6 +1094,12 @@ function syncHistory(): void {
   turnButton.dataset.direction = file.direction;
   turnButton.title = down ? "Read to the right" : "Read downward";
   turnButton.setAttribute("aria-label", turnButton.title);
+  const laneButton = byId<HTMLButtonElement>("lanes");
+  const none = compiled.model && !hasLanes(compiled.model);
+  laneButton.disabled = !flow || !hasLanes(flow) || (resting() && placed === true);
+  laneButton.setAttribute("aria-pressed", String(file.lanes === true));
+  laneButton.title = `One lane for each service${none ? ": there is no shape in a service yet" : flow && !hasLanes(flow) ? ": every service is folded" : ""}`;
+  laneButton.setAttribute("aria-label", laneButton.title);
   const names = compiled.model?.services.map((s) => s.name) ?? [];
   const some = resting() || (names.length > 0 && foldFlow(compiled.model!, names) !== compiled.model);
   const foldButton = byId<HTMLButtonElement>("fold");
@@ -1082,17 +1111,18 @@ function syncHistory(): void {
 byId("undo").addEventListener("click", () => step(true, true));
 byId("redo").addEventListener("click", () => step(false, true));
 
-/** Give the shapes back to the automatic layout, in one direction */
-function tidy(direction: Direction): void {
+/** Give the shapes back to the automatic layout, in one direction, with lanes or without */
+function tidy(how: { turn?: Direction; lanes?: boolean } = {}): void {
   if (typing) readTyped();
   const was = compiled.model?.placed;
   if (!flow || (was && resting())) return;
   if (was) files.checkpoint(file);
-  apply(clearLayout(source()), { turn: direction, fit: "always" });
+  apply(clearLayout(source()), { ...how, fit: "always" });
   if (was) toast("Laid out again", undoEdit);
 }
-byId("tidy").addEventListener("click", () => tidy(file.direction));
-byId("direction").addEventListener("click", () => tidy(file.direction === "down" ? "right" : "down"));
+byId("tidy").addEventListener("click", () => tidy());
+byId("direction").addEventListener("click", () => tidy({ turn: file.direction === "down" ? "right" : "down" }));
+byId("lanes").addEventListener("click", () => tidy({ lanes: !file.lanes }));
 
 // ---- folded services ----
 
@@ -1371,7 +1401,7 @@ function arrow(dx: number, dy: number, e: KeyboardEvent): void {
   const by = STEP * (e.shiftKey ? 4 : 1);
   const names = (service ? shapesIn(service) : [...board.selection.shapes]).map(ownName);
   const to = <T extends FlowPoint>(p: T): T => ({ ...p, x: p.x + dx * by, y: p.y + dy * by });
-  const area = service && areaOf(service);
+  const area = service && (areaOf(service) ?? lanes?.get(ownName(service)));
   apply(placed(source(), names.map((n) => [n, to(at.get(n)!)]), new Map(area ? [[ownName(service), to(area)]] : [])), { animate: false, join: e.repeat });
   if (!e.repeat) say(`Moved ${dx > 0 ? "right" : dx < 0 ? "left" : dy > 0 ? "down" : "up"}`);
   if (names.length === 1 && !service) board.reveal(only()!, false);
@@ -1761,8 +1791,8 @@ const gallery = new Gallery<Drawn, FlowFile>(byId("files-menu"), [{ source: chec
   },
   copy(f) {
     saveNow();
-    const { source, direction, view, fold } = latest(f);
-    const twin = { ...newFile(`${f.title} copy`, source, direction), view, fold };
+    const { source, direction, view, lanes, fold } = latest(f);
+    const twin = { ...newFile(`${f.title} copy`, source, direction), view, lanes, fold };
     return keep(twin).id;
   },
   remove(f) {
@@ -1796,7 +1826,7 @@ byId("open-history").addEventListener("click", () => {
     kinds.close({ focus: true });
     if (file.id !== id) return;
     const text = editor.view.state.toText(version.source).toString();
-    if (text === source() && file.direction === version.direction && file.view === version.view) return toast("This version is already open");
+    if (text === source() && file.direction === version.direction && file.view === version.view && file.lanes === version.lanes) return toast("This version is already open");
     files.checkpoint(file);
     undecided = false;
     board.select({ shapes: new Set(), line: null });
@@ -1877,9 +1907,9 @@ async function drawingFor(look: SvgLook): Promise<string | null> {
     toast("Fix the errors before exporting the diagram");
     return null;
   }
-  if (laid?.model !== model || laid.direction !== file.direction) {
+  if (!isLaid()) {
     await drawingReady;
-    if (typing || laid?.model !== model || laid.direction !== file.direction) return null;
+    if (typing || flow !== model || !isLaid()) return null;
   }
   if (!board.scene.shapes.length && !board.scene.areas.length) {
     toast("There is nothing to export yet");

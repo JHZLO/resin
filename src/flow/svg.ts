@@ -7,6 +7,7 @@ import { CARD_RADIUS, type ElkLike, GRID_STEP, type Ink, SANS, STANDALONE_STYLE,
 import type { NodeKind, ShapeColor } from "./ast.ts";
 import { foldFlow } from "./fold.ts";
 import { CARD, type Direction, FONT, type FlowBox, LABEL_GAP, LABEL_PAD, LINE, cardHead, diamond, headingWidth, labelSize, layoutFlow, shorten } from "./geometry.ts";
+import { hasLanes, inLanes, layoutLanes } from "./lanes.ts";
 import type { FlowModel, FlowPoint } from "./model.ts";
 import { BADGE, type FlowScene, type FlowView, HEAD, type Hue, LEGEND, type LabelBox, type SceneArea, type SceneLine, type SceneShape, cut, headingRoom, labelBox, lineHasBadge, ownName, viewScene } from "./scene.ts";
 
@@ -273,6 +274,9 @@ export interface FlowSvgOptions {
   look?: SvgLook;
   /** Which way a flow without a layout of its own is read. Default: "right" */
   direction?: Direction;
+  /** One lane for each service, side by side, with the flow running through them in the order of time. A flow
+   *  without services or with a layout of its own keeps its places. Default: false */
+  lanes?: boolean;
   /** Of a flow that holds two versions: one of them ("as-is", "to-be"), the two next to each other
    *  ("both"), or over each other with what differs marked ("changes", the default) */
   view?: FlowView;
@@ -294,15 +298,17 @@ export interface FlowSvgResult {
 /** Empty board around a drawing */
 const MARGIN = 24;
 
-/** Draw a flow. The layout needs ELK (`new ELK()` from elkjs) unless the document has its own */
+/** Draw a flow. The layout needs ELK (`new ELK()` from elkjs) unless the document has its own or it is in lanes */
 export async function toFlowSvg(model: FlowModel, elk: ElkLike, options: FlowSvgOptions = {}): Promise<FlowSvgResult> {
   const direction = options.direction ?? "right";
   if (options.fold) model = foldFlow(model, options.fold);
-  return sceneSvg(viewScene(model, await layoutFlow(model, elk, direction), direction, options.view ?? "changes"), options);
+  const lanes = options.lanes && hasLanes(model) ? layoutLanes(model, direction) : null;
+  const at = lanes?.at ?? await layoutFlow(model, elk, direction);
+  return sceneSvg(viewScene(lanes ? inLanes(model, lanes.areas) : model, at, direction, options.view ?? "changes"), options);
 }
 
 /** A scene as a drawing of its own */
-export function sceneSvg(scene: FlowScene, options: Omit<FlowSvgOptions, "direction" | "view" | "fold"> = {}): FlowSvgResult {
+export function sceneSvg(scene: FlowScene, options: Omit<FlowSvgOptions, "direction" | "lanes" | "view" | "fold"> = {}): FlowSvgResult {
   const { look = "graphite", standalone = false } = options;
   const stage = stageOf(look);
   // The board's dots keep their places under the shapes: the drawing starts on one of them

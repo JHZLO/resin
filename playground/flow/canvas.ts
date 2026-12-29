@@ -620,7 +620,7 @@ export class Board {
 
   private showArea(area: SceneArea, was: Edges | undefined, now: number, animate: boolean): void {
     let v = this.areas.get(area.name);
-    const shapes = this.scene.shapes.filter((s) => s.service === area.name).map((s) => s.name);
+    const shapes = this.scene.shapes.filter((s) => s.service === area.name && !s.away).map((s) => s.name);
     if (!v) {
       const g = make("g", animate && !was ? "fl-service is-new" : "fl-service", this.layers.areas);
       g.dataset.service = area.name;
@@ -1372,7 +1372,7 @@ export class Board {
     const held = g.names.map((n) => this.shapes.get(n)!);
     if (held.some((v) => v.shape.gone || v.shape.service !== own)) return void (g.into = null);
     const over = this.areaAt(p, halfOf(g.grabbed!), own);
-    const home = own !== null && g.home !== null && isIn(g.home, p);
+    const home = this.shapes.get(g.grabbed!)!.shape.away || (own !== null && g.home !== null && isIn(g.home, p));
     // Where they were they stay in theirs, also when it lies on another area
     g.into = home && over !== null && isIn(edgesOf(this.areas.get(over)!.area), g.from) ? null : over;
     if (own === null || home || over !== null) return;

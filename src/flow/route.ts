@@ -16,6 +16,8 @@ export interface RouteBox {
   h: number;
   /** A `choice`: its answers may leave by any side */
   choice?: boolean;
+  /** Entered and left straight on along the flow, and left by the other two sides for what is beside it */
+  turns?: boolean;
   /** Just off the middle of a side, how far in the outline is there: on the left and right, on the top and
    *  bottom. Without it connectors meet the middles only */
   inset?: readonly [number, number];
@@ -65,6 +67,8 @@ const OVER = 8;
 const TWIN = 400;
 /** Leaving a choice where another of its answers leaves already */
 const SAME_EXIT = 40;
+/** Entering a shape that `turns` by another side than along the flow, or leaving along it for what is beside it */
+const TURN = 64;
 /** Leaving where another connector enters, or the other way around: it would read as one two-way line */
 const MIXED = 200;
 /** Farther than any distance on a drawing, to order connections */
@@ -128,7 +132,11 @@ export function routeLinks(boxes: readonly RouteBox[], links: readonly RouteLink
   };
   // The answer straight ahead has its line before the others of its choice turn off
   const straight = ({ from, to }: RouteLink) => (down ? boxes[to].x === boxes[from].x : boxes[to].y === boxes[from].y);
-  const ahead = (l: RouteLink) => (boxes[l.from].choice && !straight(l) ? links.filter((o) => o.from === l.from && far(o) < BACK && straight(o)).map((o) => far(o) + 1) : []);
+  // Of two that turn off to one side, the one that leads back or farther has that side, and the other leaves
+  // along the flow, inside its bend
+  const off = ({ from, to }: RouteLink) => (down ? boxes[to].x - boxes[from].x : boxes[to].y - boxes[from].y);
+  const beyond = (o: RouteLink, l: RouteLink) => boxes[l.from].turns && off(o) * off(l) > 0 && (far(o) >= BACK ? far(l) < BACK : far(o) < BACK / 2 && Math.abs(off(o)) > Math.abs(off(l)));
+  const ahead = (l: RouteLink) => (boxes[l.from].choice && !straight(l) ? links.filter((o) => o.from === l.from && (far(o) < BACK && straight(o) || beyond(o, l))).map((o) => far(o) + 1) : []);
   const rank = links.map((l) => Math.max(far(l), ...ahead(l)));
   const order = links.map((_, i) => i).filter((i) => !kept[i]).sort((a, b) => rank[a] - rank[b] || a - b);
   for (const i of order) draw(board, i, (routes[i] = routeOf(board, i)));
@@ -267,7 +275,9 @@ function search({ boxes, rects, links, areas, drawn, down }: Board, index: numbe
       const fan = links.some((l, i) => i !== index && l.from === from && l.to !== from && (backwards ? a[hi] - rects[l.to][lo] : rects[l.to][hi] - a[lo]) >= 2 * clear);
       const merge = links.some((l, i) => i !== index && l.to === to && l.from !== to && (backwards ? rects[l.from][hi] - b[lo] : b[hi] - rects[l.from][lo]) >= 2 * clear);
       const near = Math.min(OUT, gap / 2);
-      const line = fan ? (backwards ? q[hi] - near : p[lo] + near) : merge ? (backwards ? p[lo] + near : q[hi] - near) : p[lo] + gap / 2;
+      // Near the shape it enters, so that what leaves on the same side for a shape before that does not cross it
+      const past = ba.turns && axis === (down ? "x" : "y");
+      const line = fan && !past ? (backwards ? q[hi] - near : p[lo] + near) : merge || past ? (backwards ? p[lo] + near : q[hi] - near) : p[lo] + gap / 2;
       best[axis].set(p[lo] + gap / 2, MID_LINE).set(line, 0);
       (axis === "x" ? xs : ys).add(line).add(p[lo] + gap / 2);
     }
@@ -369,14 +379,14 @@ function search({ boxes, rects, links, areas, drawn, down }: Board, index: numbe
   for (const { side, off, point: end } of ends) {
     // Even a straight connection needs room for its head. In a narrower gap use another side.
     if (Math.abs(ba.x - end.x - DX[side] * (HEAD + 1)) <= ba.w / 2 && Math.abs(ba.y - end.y - DY[side] * (HEAD + 1)) <= ba.h / 2) continue;
-    goals.set((xi.get(end.x)! * ny + yi.get(end.y)!) * 4 + ((side + 2) % 4), sideCost(side, forward, false, true) + (off ? MIXED : 0) + (drawn.some((s) => same(s.first, end)) ? MIXED : 0));
+    goals.set((xi.get(end.x)! * ny + yi.get(end.y)!) * 4 + ((side + 2) % 4), sideCost(side, forward, false, true) + (bb.turns && (side + 2) % 4 !== forward ? TURN : 0) + (off ? MIXED : 0) + (drawn.some((s) => same(s.first, end)) ? MIXED : 0));
   }
   for (const { side, off, point: start } of starts) {
     const state = (xi.get(start.x)! * ny + yi.get(start.y)!) * 4 + side;
     // Shapes that touch leave no room between them for a connector: it goes around
     if (goals.has(state)) continue;
     const taken = ba.choice && drawn.some((s) => links[s.link].from === from && same(s.first, start));
-    cost[state] = sideCost(side, forward, ba.choice === true, false) + (off ? MIXED : 0) + (taken ? SAME_EXIT : 0) + (drawn.some((s) => same(s.last, start)) ? MIXED : 0);
+    cost[state] = sideCost(side, forward, ba.choice === true, false) + (off ? MIXED : 0) + (ba.turns && side === forward && (down ? ba.x !== bb.x : ba.y !== bb.y) ? TURN : 0) + (taken ? SAME_EXIT : 0) + (drawn.some((s) => same(s.last, start)) ? MIXED : 0);
     used.states.push(state);
     heap.push(state, cost[state] + guess(start.x, start.y));
   }

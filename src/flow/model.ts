@@ -14,6 +14,8 @@ export interface FlowModel {
   legend: FlowMeaning[];
   /** There is a `layout` block: the shapes stand where they were put */
   placed: boolean;
+  /** The drawing has one lane for each service (lanes.ts). A document does not say so */
+  lanes?: boolean;
 }
 
 export interface FlowMeaning {

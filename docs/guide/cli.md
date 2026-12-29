@@ -8,7 +8,7 @@ usage: resin <file.erd> [options]
        resin fmt <file.erd>... [--check]
        resin <file.sql> --from-sql [--infer-refs]
        resin <file.erd> --to-sql <db> [--service <s>]
-       resin <file.flow> [--look <look>] [--down] [--view <view>] [--services]
+       resin <file.flow> [--look <look>] [--down] [--lanes] [--view <view>] [--services]
        resin <file.flow> --model | --ast | --lint | --markdown
        resin diff <before.flow> <after.flow> [--markdown] [drawing options]
 
@@ -45,6 +45,8 @@ usage: resin <file.erd> [options]
   <file.flow>      a file with this ending is a flowchart. --look, --model,
                    --ast and --lint do the same for it; --down lays its
                    shapes out top to bottom
+    --lanes        one lane for each service, side by side, with the flow
+                   running through them in the order of time
     --view <view>  of a flowchart that holds two versions, or of a diff:
                    changes (default, both over each other with what differs
                    marked), both (next to each other), as-is or to-be
@@ -73,7 +75,7 @@ The SVG is ready to embed with `<img>`: with the default look it picks its ink c
 
 An error leaves standard output empty, including with `--model` and `--ast`. `--help` prints the usage to standard output and exits successfully without a file. Use `--` before a file name that starts with `-`.
 
-Drawing needs elkjs. Without it, a drawing ends with `resin: drawing needs the elkjs package (npm install elkjs)` and status 1, while the modes that print no SVG still work. So does drawing a flowchart that has a `layout` block, without `--services`.
+Drawing needs elkjs. Without it, a drawing ends with `resin: drawing needs the elkjs package (npm install elkjs)` and status 1, while the modes that print no SVG still work. So does drawing a flowchart that has a `layout` block or `--lanes`, without `--services`.
 
 Unknown options, extra files and conflicting output modes are errors. Choose one of `--model`, `--ast`, `--lint`, `--from-sql` or `--to-sql`, or omit them for SVG. Drawing options require SVG output; only one of `--keys`, `--names` and `--services` can be given. `--markdown` requires `diff`, `--check` requires `fmt`, `--service` requires `--to-sql`, and `--infer-refs` requires `--from-sql`.
 
@@ -130,11 +132,12 @@ npx resin schema.erd --to-sql mysql --service ordering > ordering.sql
 
 ## Flowcharts
 
-A file that ends in `.flow` is a [flowchart](flowcharts.md). It is drawn left to right, or top to bottom with `--down`, in any look. `--model`, `--ast` and `--lint` print its model, its syntax tree and its problems:
+A file that ends in `.flow` is a [flowchart](flowcharts.md). It is drawn left to right, or top to bottom with `--down`, in any look. `--lanes` gives each service a [lane](flowcharts.md#lanes) of its own. `--model`, `--ast` and `--lint` print its model, its syntax tree and its problems:
 
 ```bash
 npx resin checkout.flow > checkout.svg
 npx resin checkout.flow --down --look dark > checkout.dark.svg
+npx resin repair.flow --down --lanes > repair.svg
 npx resin checkout.flow --lint
 ```
 
@@ -157,7 +160,7 @@ npx resin diff before.flow after.flow --view both > refund.svg
 The other options are for schemas. With a flowchart they are an error, and so is `fmt`:
 
 ```text
-resin: --curved is not for flowcharts, which take --look, --down, --view, --services, --model, --ast, --lint, --markdown
+resin: --curved is not for flowcharts, which take --look, --down, --lanes, --view, --services, --model, --ast, --lint, --markdown
 ```
 
 ## Exit status

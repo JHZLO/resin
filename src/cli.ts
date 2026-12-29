@@ -2,7 +2,7 @@
 // Command-line entry: `resin <file.erd> [--look <look>] [--curved] [--down] [--hide <parts>] [--keys | --names | --services] [--expand-audit] | --model | --ast | --lint`,
 // `resin diff <before.erd> <after.erd> [--markdown]`, `resin fmt <file.erd>... [--check]`, or
 // `resin <file.sql> --from-sql [--infer-refs]`, or `resin <file.erd> --to-sql <db> [--service <s>]`.
-// A file that ends in .flow is a flowchart: `resin <file.flow> [--look <look>] [--down] [--view <view>] [--services] | --model | --ast | --lint | --markdown`
+// A file that ends in .flow is a flowchart: `resin <file.flow> [--look <look>] [--down] [--lanes] [--view <view>] [--services] | --model | --ast | --lint | --markdown`
 // or `resin diff <before.flow> <after.flow> [--view <view>] [--services] [--markdown]`.
 // Diagnostics go to stderr in compiler format; the result (the SVG, model JSON, syntax tree JSON or,
 // from SQL, resin source) goes to stdout. Exits with 1 when there are errors.
@@ -16,7 +16,7 @@ const USAGE = `usage: resin <file.erd> [options]
        resin fmt <file.erd>... [--check]
        resin <file.sql> --from-sql [--infer-refs]
        resin <file.erd> --to-sql <db> [--service <s>]
-       resin <file.flow> [--look <look>] [--down] [--view <view>] [--services]
+       resin <file.flow> [--look <look>] [--down] [--lanes] [--view <view>] [--services]
        resin <file.flow> --model | --ast | --lint | --markdown
        resin diff <before.flow> <after.flow> [--markdown] [drawing options]
 
@@ -53,6 +53,8 @@ const USAGE = `usage: resin <file.erd> [options]
   <file.flow>      a file with this ending is a flowchart. --look, --model,
                    --ast and --lint do the same for it; --down lays its
                    shapes out top to bottom
+    --lanes        one lane for each service, side by side, with the flow
+                   running through them in the order of time
     --view <view>  of a flowchart that holds two versions, or of a diff:
                    changes (default, both over each other with what differs
                    marked), both (next to each other), as-is or to-be
@@ -74,7 +76,7 @@ let service: string | undefined;
 let hide: string[] = [];
 let view = "changes";
 let positional = false;
-const OPTIONS = new Set(["--look", "--curved", "--down", "--hide", "--keys", "--names", "--services", "--expand-audit", "--model", "--ast", "--lint", "--from-sql", "--infer-refs", "--markdown", "--check", "--to-sql", "--service", "--view"]);
+const OPTIONS = new Set(["--look", "--curved", "--down", "--hide", "--keys", "--names", "--services", "--expand-audit", "--model", "--ast", "--lint", "--from-sql", "--infer-refs", "--markdown", "--check", "--to-sql", "--service", "--lanes", "--view"]);
 function usageError(message: string): number {
   console.error(`resin: ${message}\n\n${USAGE}`);
   return 2;
@@ -116,7 +118,7 @@ async function run(): Promise<number> {
   const flow = files.slice(command ? 1 : 0).some(isFlow);
   if (command === "fmt" && flow) return usageError("fmt reads schemas, not flowcharts");
   if (command === "diff" && flow && !files.slice(1).every(isFlow)) return usageError("diff compares two schemas or two flowcharts, not one with the other");
-  const FLOW_OPTIONS = ["--look", "--down", "--view", "--services", "--model", "--ast", "--lint", "--markdown"];
+  const FLOW_OPTIONS = ["--look", "--down", "--lanes", "--view", "--services", "--model", "--ast", "--lint", "--markdown"];
   const schemaOnly = flow ? [...flags].find((flag) => !FLOW_OPTIONS.includes(flag)) : undefined;
   if (schemaOnly) return usageError(`${schemaOnly} is not for flowcharts, which take ${FLOW_OPTIONS.join(", ")}`);
   if (command === "fmt") {
@@ -127,6 +129,7 @@ async function run(): Promise<number> {
   if (!LOOKS.includes(look as SvgLook)) return usageError(`--look takes ${LOOKS.join(", ")}`);
   if (!FLOW_VIEWS.includes(view as FlowView)) return usageError(`--view takes ${FLOW_VIEWS.join(", ")}`);
   if (flags.has("--view") && !flow) return usageError("--view is for flowcharts");
+  if (flags.has("--lanes") && !flow) return usageError("--lanes is for flowcharts");
   if (hide.some((part) => !CARD_PARTS.includes(part as CardPart))) return usageError(`--hide takes ${CARD_PARTS.join(", ")}`);
   const modes = ["--model", "--ast", "--lint", "--from-sql", "--to-sql"].filter((flag) => flags.has(flag));
   if (modes.length > 1) return usageError("choose only one output mode: --model, --ast, --lint, --from-sql or --to-sql");
@@ -137,7 +140,7 @@ async function run(): Promise<number> {
   if (!command && !flow && flags.has("--markdown")) return usageError("--markdown needs the diff command");
   if (flags.has("--infer-refs") && !flags.has("--from-sql")) return usageError("--infer-refs needs --from-sql");
   if (["--keys", "--names", "--services"].filter((flag) => flags.has(flag)).length > 1) return usageError("choose one of --keys, --names or --services");
-  const drawingFlags = ["--look", "--curved", "--down", "--view", "--hide", "--keys", "--names", "--services", "--expand-audit"];
+  const drawingFlags = ["--look", "--curved", "--down", "--lanes", "--view", "--hide", "--keys", "--names", "--services", "--expand-audit"];
   if ((modes.length || flags.has("--markdown")) && drawingFlags.some((flag) => flags.has(flag))) return usageError("drawing options need SVG output");
 
   const drawing = {
@@ -166,10 +169,10 @@ async function run(): Promise<number> {
   }
 
   async function drawFlow(model: FlowModel): Promise<string> {
-    // A flowchart with a layout of its own is drawn without elkjs
+    // A flowchart with a layout of its own, or in lanes, is drawn without elkjs
     const elk: ElkLike = { layout: async (graph) => (await loadElk()).layout(graph) };
     const fold = flags.has("--services") ? model.services.map((s) => s.name) : undefined;
-    return (await toFlowSvg(model, elk, { ...drawing, view: view as FlowView, fold })).svg + "\n";
+    return (await toFlowSvg(model, elk, { ...drawing, lanes: flags.has("--lanes"), view: view as FlowView, fold })).svg + "\n";
   }
 
   /** Print what the options ask for, of a schema or a flowchart, and its problems */

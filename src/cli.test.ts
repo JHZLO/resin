@@ -253,7 +253,7 @@ describe("flowcharts on the command line", () => {
     const result = run(flow, ...args);
     expect(result.status).toBe(2);
     expect(result.stdout).toBe("");
-    expect(result.stderr).toMatch(`resin: ${args[0]} is not for flowcharts, which take --look, --down, --view, --services, --model, --ast, --lint, --markdown\n`);
+    expect(result.stderr).toMatch(`resin: ${args[0]} is not for flowcharts, which take --look, --down, --lanes, --view, --services, --model, --ast, --lint, --markdown\n`);
   });
 
   it("does not format a flowchart", () => {
@@ -275,6 +275,22 @@ describe("flowcharts on the command line", () => {
     expect(names(run(plan, "--view", "as-is").stdout)).toEqual(["cart", "pay", "done"]);
     expect(names(run(plan, "--view", "to-be").stdout)).toEqual(["cart", "pay"]);
     expect(names(run(plan, "--view", "both", "--look", "light").stdout)).toEqual(["cart", "pay", "done", "cart", "pay"]);
+  });
+
+  it("draws one lane for each service, and only of a flowchart", () => {
+    const lanes = join(dir, "lanes.flow");
+    writeFileSync(lanes, "service shop {\n  start cart\n  end done\n}\nservice bank { step pay }\ncart -> pay\npay -> done\n");
+    const heights = (svg: string) => [...svg.matchAll(/data-service="\w+".*?height="(\d+)"/gs)].map((m) => m[1]);
+    const drawn = run(lanes, "--down", "--lanes");
+    expect(drawn.status).toBe(0);
+    expect(heights(drawn.stdout)).toHaveLength(2);
+    expect(new Set(heights(drawn.stdout)).size).toBe(1);
+    expect(new Set(heights(run(lanes, "--down").stdout)).size).toBe(2);
+    expect(run("diff", lanes, lanes, "--down", "--lanes").stdout).toBe(drawn.stdout);
+    for (const args of [[valid, "--lanes"], [lanes, "--lanes", "--model"]]) {
+      const refused = run(...args);
+      expect([refused.status, refused.stdout]).toEqual([2, ""]);
+    }
   });
 
   it("draws the old service after its last shape moves to a new service", () => {

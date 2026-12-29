@@ -13,6 +13,8 @@ export interface FlowFile {
   /** What is shown of a flow as is and to be. Without one a file with marks shows its changes, and
    *  any other file is one flow */
   view?: FlowView;
+  /** One lane for each service, while it is laid out for you */
+  lanes?: true;
   /** It came with a link that is for reading: its text stays as it is, and it is not a file to work on */
   reading?: true;
   /** The services drawn as one card each, by name. A name the text no longer has does nothing */
@@ -24,7 +26,7 @@ export interface FlowFile {
 /** What a link carries */
 export type LinkedFlow = Omit<FlowFile, "id" | "at">;
 
-export type Snapshot = Pick<FlowFile, "source" | "direction" | "view" | "at">;
+export type Snapshot = Pick<FlowFile, "source" | "direction" | "view" | "lanes" | "at">;
 
 const HISTORY = "resin.flow.history.";
 const LIMIT = 20;
@@ -33,6 +35,8 @@ const ACTIVE = "resin.flow.active";
 
 /** A view that was stored or shared, when there is one of that name */
 export const viewOf = (view: unknown): FlowView | undefined => FLOW_VIEWS.find((v) => v === view);
+/** A setting that is on or off, as it was stored or shared */
+export const isOn = (setting: unknown): true | undefined => (setting === true ? true : undefined);
 
 /** The names of folded services that were stored or shared, or undefined without any */
 export function foldOf(fold: unknown): string[] | undefined {
@@ -47,7 +51,7 @@ const isFile = (v: unknown): v is FlowFile => {
 };
 
 /** The same flowchart, shown the same way */
-export const matches = (a: Omit<Snapshot, "at">, b: Omit<Snapshot, "at">) => a.source === b.source && a.direction === b.direction && a.view === b.view;
+export const matches = (a: Omit<Snapshot, "at">, b: Omit<Snapshot, "at">) => a.source === b.source && a.direction === b.direction && a.view === b.view && a.lanes === b.lanes;
 const same = (a: FlowFile, b: FlowFile) => a.title === b.title && matches(a, b) && sameFold(a, b);
 
 /** The flowchart in a link, or null when there is none. Anyone can write one: only what is understood is read */
@@ -59,7 +63,8 @@ export function readLink(value: unknown): LinkedFlow | null {
     source: link.source,
     direction: link.direction === "down" ? "down" : "right",
     view: viewOf(link.view),
-    reading: link.reading === true || undefined,
+    lanes: isOn(link.lanes),
+    reading: isOn(link.reading),
     fold: foldOf(link.fold),
   };
 }
@@ -88,7 +93,7 @@ export class FlowFiles {
   private read(key: string): FlowFile | null {
     try {
       const file: unknown = JSON.parse(this.storage!.getItem(key)!);
-      return isFile(file) ? { ...file, direction: file.direction === "down" ? "down" : "right", view: viewOf(file.view), reading: file.reading === true || undefined, fold: foldOf(file.fold) } : null;
+      return isFile(file) ? { ...file, direction: file.direction === "down" ? "down" : "right", view: viewOf(file.view), lanes: isOn(file.lanes), reading: isOn(file.reading), fold: foldOf(file.fold) } : null;
     } catch {
       return null;
     }
@@ -137,7 +142,7 @@ export class FlowFiles {
       const raw = JSON.parse(value);
       if (!Array.isArray(raw)) return [];
       return raw.flatMap((v): Snapshot[] => typeof v?.source === "string" && Number.isSafeInteger(v.at) && Number.isFinite(new Date(v.at).getTime())
-        ? [{ source: v.source, direction: v.direction === "down" ? "down" : "right", view: viewOf(v.view), at: v.at }] : [])
+        ? [{ source: v.source, direction: v.direction === "down" ? "down" : "right", view: viewOf(v.view), lanes: isOn(v.lanes), at: v.at }] : [])
         .sort((a, b) => b.at - a.at).slice(0, LIMIT);
     } catch {
       return [];
@@ -145,7 +150,7 @@ export class FlowFiles {
   }
 
   checkpoint(file: FlowFile, automatic = false, now = Date.now()): void {
-    const { id, source, direction, view } = file;
+    const { id, source, direction, view, lanes } = file;
     // An ordinary save inside the interval need not read or write any history.
     if (!this.storage || (automatic && now - (this.last.get(id) ?? -Infinity) < 30_000)) return;
     const versions = this.versions(id);
@@ -154,7 +159,7 @@ export class FlowFiles {
       this.last.set(id, latest.at);
       if ((automatic && now - latest.at < 30_000) || matches(latest, file)) return;
     }
-    this.storeVersions(id, [{ source, direction, view, at: Math.max(now, (latest?.at ?? 0) + 1) }, ...versions]);
+    this.storeVersions(id, [{ source, direction, view, lanes, at: Math.max(now, (latest?.at ?? 0) + 1) }, ...versions]);
   }
 
   /** Two tabs can read the same list before either writes. The storage event carries the other edit. */

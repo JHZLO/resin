@@ -163,12 +163,13 @@ if (model) {
 
 `compileFlow(source)` returns `doc`, `model` and `diagnostics`, like `compile`. The model lists the flow's `shapes`, `connections` and `services`; `placed` tells whether the document has a `layout` block. A connection's `outcome` is the `pass` or `fail` that is written, or `null`, also for a plain yes or no. A shape's `color` is the one the [`colors` block](flowcharts.md#colors) gives it, one of `SHAPE_COLORS`, or `null`; `legend` lists what the colors mean, as `{ color, text }` in the order of the document. A service's `area` is the size it was given in the `layout`, or `null`. `lintFlow(doc)` checks the [lint rules for flowcharts](flowcharts.md#lint-rules), which `FLOW_LINT_RULES` lists.
 
-`toFlowSvg(model, elk, options)` resolves to `{ svg, width, height, scene }`, where `scene` has the place of every shape, connector and service area. Its `legend` has the same for what the colors in the drawing mean. ELK lays out a flow without a `layout` block, and one with a folded service; any other that has the block never calls it.
+`toFlowSvg(model, elk, options)` resolves to `{ svg, width, height, scene }`, where `scene` has the place of every shape, connector and service area. Its `legend` has the same for what the colors in the drawing mean. ELK lays out a flow without a `layout` block, and one with a folded service. Any other that has the block, or is drawn in lanes, never calls it.
 
 | Option | Values | Default |
 |---|---|---|
 | `look` | `graphite`, `light` or `dark`, as for a [schema](svg.md#looks) | `graphite` |
 | `direction` | `right`, or `down` to read the flow top to bottom | `right` |
+| `lanes` | One [lane](flowcharts.md#lanes) for each service, with the flow running through them in order | `false` |
 | `view` | For a flow [as is and to be](flowcharts.md#as-is-and-to-be): `changes`, `both`, `as-is` or `to-be`, which `FLOW_VIEWS` lists | `changes` |
 | `fold` | Names of [services to draw as one card each](flowcharts.md#folded-services); names the flow does not have are ignored | none |
 | `standalone` | Adds a style that picks the ink color from the reader's theme, for files embedded with `<img>` | `false` |

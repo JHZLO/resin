@@ -107,9 +107,16 @@ Without a `layout` block the shapes are laid out for you, along the direction th
 What leads comes before what it leads to, in whatever order they are written; a connection that closes
 a loop leads back.
 
-With one, each entry is where the **middle** of a shape is, in drawing units, x to the right and y
-down. A shape without an entry is put next to the shape that leads to it, on free ground. There is at
-most one block, by convention at the end of the document.
+The drawing can be asked for in lanes: one area for each service that has shapes, side by side in the
+order the services are written, all equally long, with the flow running through them. A shape stands
+farther along than what leads to it, whatever lane that is in, unless the connection closes a loop.
+Shapes outside every service stand before the first lane or after the last one, where the flow meets
+them, without an area. Like the direction, lanes are not part of the document, and a `layout` block
+keeps its places with them and without them. A flow without services is laid out as usual.
+
+With a `layout` block, each entry is where the **middle** of a shape is, in drawing units, x to the
+right and y down. A shape without an entry is put next to the shape that leads to it, on free ground.
+There is at most one block, by convention at the end of the document.
 
 The area of a service is close around its shapes. `service payments -60,-90 360,240` gives it a size of
 its own: where its top left corner is, then its width and its height. The area still holds all of its
@@ -246,7 +253,8 @@ there and is not faded or struck through, because each version is drawn as it is
 
 A shape that moves between services names its service in each half of `both`. In `changes` it shows
 the old and new services with an arrow between them. A move into or out of a service uses
-"No service" for the other side.
+"No service" for the other side. In lanes it stands in its new lane in every view, and names its
+service in `as-is` too.
 
 A **folded service** (`fold: [names]`, `--services` for every service) is one card in the place of its
 shapes: the name and the description of the service as a heading, and below it how many shapes it has.
