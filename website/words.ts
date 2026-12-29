@@ -25,6 +25,13 @@ export const FRAME = {
   Outputs: ["결과물", "出力"],
   Reference: ["참고 자료", "リファレンス"],
   "{title} - resin docs": ["{title} - resin 문서", "{title} - resinドキュメント"],
+  "What resin is: a language for ERDs and flowcharts": ["resin이란? ERD와 플로우차트를 그리는 언어", "resinとは: ER図（ERD）とフローチャートを書く言語"],
+  "SQL to ERD, from CREATE TABLE statements": ["SQL로 ERD 만들기, CREATE TABLE 가져오기", "SQLからER図（ERD）を作る: CREATE TABLEの取り込み"],
+  "ERD to SQL, as DDL for MySQL, PostgreSQL and more": ["ERD로 SQL 만들기, MySQL과 PostgreSQL 등의 DDL", "ER図（ERD）からSQLを作る: MySQLやPostgreSQLなどのDDL"],
+  "Write a flowchart as text": ["텍스트로 플로우차트 그리기", "テキストでフローチャートを書く"],
+  "Compare two versions of an ERD": ["ERD의 두 버전 비교하기", "ER図（ERD）の2つの版を比較する"],
+  "Draw ERDs and flowcharts with Claude Code or Codex": ["Claude Code나 Codex로 ERD와 플로우차트 그리기", "Claude CodeやCodexでER図（ERD）とフローチャートを描く"],
+  "Embed an ERD in a web page": ["웹 페이지에 ERD 넣기", "WebページにER図（ERD）を埋め込む"],
   "Search the docs": ["문서 검색", "ドキュメントを検索"],
   Pages: ["앞뒤 페이지", "前後のページ"],
   Previous: ["이전", "前へ"],
@@ -47,10 +54,10 @@ export const FRAME = {
 /** What the build writes into the landing page. In the headline `<em>` is in amber, and `<wbr>` is where a
  *  line of Japanese may end */
 export const LANDING = {
-  "resin: ERDs and flowcharts, written as text": ["resin: 텍스트로 그리는 ERD와 플로우차트", "resin: テキストで書くERDとフローチャート"],
+  "resin: ERDs and flowcharts, written as text": ["resin: 텍스트로 그리는 ERD와 플로우차트", "resin: テキストで書くER図（ERD）とフローチャート"],
   "resin is a small language for entity-relationship diagrams and flowcharts. Keys, references and nullability are syntax, and so are steps, questions and what changes from as is to to be: resin checks them as you type and draws the diagram.": [
     "resin은 ERD와 플로우차트를 그리는 작은 언어입니다. 키, 참조, NULL 허용 여부는 물론 단계와 갈림길, 현재에서 변경 후로 달라지는 부분까지 문법으로 적습니다. 입력하는 동안 검사하고 다이어그램을 그립니다.",
-    "resinはERDとフローチャートのための小さな言語です。キー、参照、NULL許容はもちろん、手順や分岐、現状から変更後への違いまで文法で書けます。入力するとすぐにチェックし、図を描きます。",
+    "resinはER図（ERD）とフローチャートのための小さな言語です。キー、参照、NULL許容はもちろん、手順や分岐、現状から変更後への違いまで文法で書けます。入力するとすぐにチェックし、図を描きます。",
   ],
   Changelog: ["변경 기록", "変更履歴"],
   "Now with flowcharts": ["이제 플로우차트도 그립니다", "フローチャートも描けるように"],

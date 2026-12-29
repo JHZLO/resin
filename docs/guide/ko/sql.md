@@ -1,7 +1,7 @@
-<!-- of 2581a98cb986 -->
+<!-- of e9cac182823f -->
 # SQL 가져오기
 
-resin은 이미 가지고 있는 스키마의 DDL을 읽어 resin으로 씁니다. `CREATE TABLE` 스크립트를 플레이그라운드에 붙여 넣거나, 명령줄에서 파일을 변환하세요. 반대로 resin을 DDL로 바꾸는 방법은 [SQL 만들기](generating-sql.md)에 있습니다.
+이미 가지고 있는 스키마의 DDL로 ERD를 그릴 수 있습니다. resin이 SQL을 읽어 resin으로 옮겨 씁니다. `CREATE TABLE` 스크립트를 플레이그라운드에 붙여 넣거나, 명령줄에서 파일을 변환하세요. 반대로 resin을 DDL로 바꾸는 방법은 [SQL 만들기](generating-sql.md)에 있습니다.
 
 ## SQL에서 resin으로
 

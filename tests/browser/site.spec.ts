@@ -17,6 +17,18 @@ test("opens the landing and the docs without errors and keeps the docs theme cho
   expect(errors).toEqual([]);
 });
 
+test("has a sitemap of the pages, and gives a page its own address except in the playground", async ({ request }) => {
+  const sitemap = await (await request.get("/sitemap.xml")).text();
+  const pages = [...sitemap.matchAll(/<loc>(.*?)<\/loc>/g)].map(([, address]) => address);
+  for (const path of ["", "docs/sql/", "ko/", "ja/docs/", "playground/", "playground/flow/"]) expect(pages).toContain(`https://jhzlo.github.io/resin/${path}`);
+  for (const address of pages) {
+    const page = await (await request.get(address.replace("https://jhzlo.github.io/resin", ""))).text();
+    // Safari shares the canonical address: in the playground it would lose the document after the #
+    if (address.includes("/resin/playground/")) expect(page, address).not.toContain('rel="canonical"');
+    else expect(page, address).toContain(`<link rel="canonical" href="${address}">`);
+  }
+});
+
 test("copies the prompt for an AI chat, the one that llms.txt holds", async ({ page, request }) => {
   await page.addInitScript(() => Object.defineProperty(navigator, "clipboard", { value: { writeText: async (text: string) => { (window as unknown as { copied: string }).copied = text; } } }));
   const copied = () => page.evaluate(() => (window as unknown as { copied: string }).copied);

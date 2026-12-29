@@ -6,6 +6,7 @@
 //   site/playground/index.html the playground, one self-contained page in all three languages
 //   site/assets/               the landing's and the docs' styles and scripts
 //   site/llms.txt              both languages on one page, as a prompt for an AI chat
+//   site/sitemap.xml           the address of every page, for search engines
 // An example that does not compile, or compiles with a warning, fails the build: the docs show only
 // what resin really accepts. So does a link to a page or a heading that the site does not have.
 import { execFileSync } from "node:child_process";
@@ -45,6 +46,16 @@ const NAV = [
   ["Reference", ["grammar", "diagnostics", "lint", "migrating"]],
 ];
 const PAGES = NAV.flatMap(([group, slugs]) => slugs.map((slug) => ({ group, slug })));
+/** What people search for, where the heading of a page says it in other words. The page has it as its title in the head */
+const SEARCHED = {
+  introduction: "What resin is: a language for ERDs and flowcharts",
+  sql: "SQL to ERD, from CREATE TABLE statements",
+  "generating-sql": "ERD to SQL, as DDL for MySQL, PostgreSQL and more",
+  flowcharts: "Write a flowchart as text",
+  diff: "Compare two versions of an ERD",
+  "agent-skills": "Draw ERDs and flowcharts with Claude Code or Codex",
+  embedding: "Embed an ERD in a web page",
+};
 
 // ---- addresses: `home` is where the pages of a language start, `root` where the site does ----
 
@@ -111,7 +122,7 @@ const MARK = MARK_FILE.replace(/<title>[^<]*<\/title>\s*/, "")
 
 /**
  * What a chat or a feed shows for a link to a page of the site: website/brand/social.png with the title and description.
- * No og:url: a shared document is in the part of its link after the #, which an address written here would leave out.
+ * No og:url, and no canonical link in the playground: a shared document is in the part of its link after the #, which an address written here would leave out.
  */
 const social = (title, description) => `<meta property="og:type" content="website">
 <meta property="og:site_name" content="resin">
@@ -396,10 +407,10 @@ async function renderPage(page, pages) {
     : "";
 
   const leadHtml = lead ? marked.parser(Object.assign([lead], { links: tokens.links })).replace(/^<p>/, '<p class="page-lead">') : "";
-  const said = lead ? lead.text.replace(/[`*_[\]]/g, "").replace(/\([^)]*\)/g, "") : page.title;
+  const said = (lead ?? tokens.find((t) => t.type === "paragraph")).text.replace(/[`*_[\]]/g, "").replace(/\([^)]*\)/g, "");
   // Cut between two words, if the language has a space between them
   const description = said.length > 160 ? `${said.slice(0, 158).replace(/\s\S{0,30}$/, "")}...` : said;
-  const html = `${head(path, t("{title} - resin docs", { title: page.title }), description, "site.css", "dark light")}
+  const html = `${head(path, t("{title} - resin docs", { title: SEARCHED[page.slug] ? t(SEARCHED[page.slug]) : page.title }), description, "site.css", "dark light")}
 <script>try{var t=localStorage.getItem("resin.theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
 </head>
 <body>
@@ -619,4 +630,9 @@ setLanguage("en");
 await renderAssets();
 const playground = await renderPlayground();
 await checkLinks();
+await writeFile("site/sitemap.xml", `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${[...written.keys(), "playground/", "playground/flow/"].map((address) => `<url><loc>${SITE}${address}</loc></url>`).join("\n")}
+</urlset>
+`);
 console.log(`site/  landing and ${PAGES.length} docs pages in ${Object.keys(LANGUAGES).length} languages, ${figures.size * 2} figures, playground ${playground.map((size) => `${(size / 1024).toFixed(0)} KB`).join(" and ")}`);

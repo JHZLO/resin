@@ -5,7 +5,7 @@ import { translator } from "../language.ts";
 import { COMMON } from "./common.ts";
 
 export const ERD = {
-  "resin playground": ["resin 플레이그라운드", "resinプレイグラウンド"],
+  "resin playground: draw an ERD from text or SQL": ["resin 플레이그라운드: 텍스트나 SQL로 ERD 그리기", "resinプレイグラウンド: テキストやSQLからER図（ERD）を描く"],
 
   // Export and share
   "Download SVG": ["내보내기", "書き出し"],

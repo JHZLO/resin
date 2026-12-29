@@ -5,7 +5,7 @@ import { translator } from "../language.ts";
 import { COMMON } from "./common.ts";
 
 export const FLOWCHART = {
-  "resin flowchart": ["resin 플로우차트", "resinフローチャート"],
+  "resin flowchart: draw it by hand or write it as text": ["resin 플로우차트: 손으로 그리거나 텍스트로 쓰기", "resinフローチャート: 手で描くか、テキストで書く"],
   "{title}, resin flowchart": ["{title}, resin 플로우차트", "{title} - resinフローチャート"],
 
   // The board and its docks

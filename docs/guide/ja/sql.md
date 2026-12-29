@@ -1,7 +1,7 @@
-<!-- of 2581a98cb986 -->
+<!-- of e9cac182823f -->
 # SQLの取り込み
 
-resinは、既存のスキーマのDDLを読み取り、resinのドキュメントとして書き出せます。`CREATE TABLE` のスクリプトをプレイグラウンドに貼り付けるか、コマンドラインでファイルを変換します。反対に、resinからDDLを作る方法は[SQLの生成](generating-sql.md)で説明しています。
+既存のスキーマのDDLから、ER図（ERD）を作れます。resinがSQLを読み取り、resinのドキュメントとして書き出します。`CREATE TABLE` のスクリプトをプレイグラウンドに貼り付けるか、コマンドラインでファイルを変換します。反対に、resinからDDLを作る方法は[SQLの生成](generating-sql.md)で説明しています。
 
 ## SQLからresinへ
 
