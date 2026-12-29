@@ -13,9 +13,14 @@ export interface FlowFile {
   /** What is shown of a flow as is and to be. Without one a file with marks shows its changes, and
    *  any other file is one flow */
   view?: FlowView;
+  /** It came with a link that is for reading: its text stays as it is, and it is not a file to work on */
+  reading?: true;
   /** When it last changed, in milliseconds */
   at: number;
 }
+
+/** What a link carries */
+export type LinkedFlow = Omit<FlowFile, "id" | "at">;
 
 export type Snapshot = Pick<FlowFile, "source" | "direction" | "view" | "at">;
 
@@ -32,8 +37,22 @@ const isFile = (v: unknown): v is FlowFile => {
   return typeof f === "object" && f !== null && typeof f.id === "string" && typeof f.title === "string" && typeof f.source === "string" && typeof f.at === "number";
 };
 
-const matches = (a: Snapshot, b: Snapshot) => a.source === b.source && a.direction === b.direction && a.view === b.view;
+/** The same flowchart, shown the same way */
+export const matches = (a: Omit<Snapshot, "at">, b: Omit<Snapshot, "at">) => a.source === b.source && a.direction === b.direction && a.view === b.view;
 const same = (a: FlowFile, b: FlowFile) => a.title === b.title && matches(a, b);
+
+/** The flowchart in a link, or null when there is none. Anyone can write one: only what is understood is read */
+export function readLink(value: unknown): LinkedFlow | null {
+  const link = value as Record<string, unknown> | null;
+  if (typeof link?.source !== "string") return null;
+  return {
+    title: typeof link.title === "string" ? link.title.slice(0, 120) : "Shared flowchart",
+    source: link.source,
+    direction: link.direction === "down" ? "down" : "right",
+    view: viewOf(link.view),
+    reading: link.reading === true || undefined,
+  };
+}
 
 export class FlowFiles {
   private readonly storage: Storage | null;
@@ -59,7 +78,7 @@ export class FlowFiles {
   private read(key: string): FlowFile | null {
     try {
       const file: unknown = JSON.parse(this.storage!.getItem(key)!);
-      return isFile(file) ? { ...file, direction: file.direction === "down" ? "down" : "right", view: viewOf(file.view) } : null;
+      return isFile(file) ? { ...file, direction: file.direction === "down" ? "down" : "right", view: viewOf(file.view), reading: file.reading === true || undefined } : null;
     } catch {
       return null;
     }

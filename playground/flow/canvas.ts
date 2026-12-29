@@ -221,7 +221,8 @@ export class Board {
   readonly view: PanZoom;
   scene: FlowScene = { shapes: [], lines: [], areas: [], titles: [], bounds: { x: 0, y: 0, w: 0, h: 0 } };
   selection: Selection = NOTHING;
-  /** Editing is off while the text has errors, when the drawing shows an older version of it */
+  /** Editing is off while the text has errors, when the drawing shows an older version of it, and in a
+   *  flowchart that is only for reading: what is on the board can still be selected, and a drag pans */
   locked = false;
   private direction: Direction = "right";
   /** A text on the board is being written: the hand is on the keys, the dots stay away */
@@ -998,12 +999,12 @@ export class Board {
     });
   }
 
-  /** Show all of the flowchart, or its start when all of it would be too small to read */
-  overview(animate: boolean): void {
+  /** Show all of the flowchart, or its start when all of it would be too small to read, unless `whole` */
+  overview(animate: boolean, whole = false): void {
     const { view, direction } = this;
     const { x, y, w, h } = this.scene.bounds;
     // Two versions next to each other are only of use when both are in view
-    if (this.scene.titles.length || view.scaleFor(w, h) >= SMALL) return this.fitView(animate);
+    if (whole || this.scene.titles.length || view.scaleFor(w, h) >= SMALL) return this.fitView(animate);
     const s = this.scene.shapes.find((shape) => shape.kind === "start") ?? this.scene.shapes[0];
     if (!s) return this.fitView(animate);
     const { inset, viewport } = view;
@@ -1016,10 +1017,11 @@ export class Board {
     view.centerOn(cx - (inset.left - inset.right) / 2 / READABLE, cy - (inset.top - inset.bottom) / 2 / READABLE, 0, animate);
   }
 
-  /** Two versions next to each other stay in view as they grow, until someone moves the view */
-  keepBoth(animate: boolean): void {
+  /** Two versions next to each other stay in view as they grow, and so does all of it with `whole`, until
+   *  someone moves the view */
+  keepBoth(animate: boolean, whole = false): void {
     const { view, scene } = this;
-    if (!scene.halves || !view.fitted) return;
+    if (!(scene.halves || whole) || !view.fitted) return;
     const { inset, viewport } = view;
     const [l, t, r, b] = this.onScreen(edgesOf(scene.bounds));
     if (Math.max(inset.left - l, inset.top - t, r - viewport.clientWidth + inset.right, b - viewport.clientHeight + inset.bottom) > 1) this.fitView(animate);

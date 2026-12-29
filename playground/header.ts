@@ -81,7 +81,7 @@ export function header(here: Kind): string {
     <div class="hub-box">${KINDS.map(files).join("\n    ")}</div>
   </div>
   <script>try{const k=JSON.parse(sessionStorage.getItem("resin.kinds"));if(k){const h=document.querySelector(".hub");h.style.cssText=k.look;h.classList.add("is-live")}}catch{}</script>
-  <div class="corner corner-file"><button type="button" class="btn doc-pick" id="workspace-open" aria-label="${own.files}" title="${own.files} (double-click to rename, or press F2)" aria-keyshortcuts="F2" aria-haspopup="dialog" aria-expanded="false" aria-controls="files-menu"><span id="document-name">Untitled</span><small><i aria-hidden="true"></i><span id="save-status">Saved locally</span></small>${svg('<path d="m6 9 6 6 6-6"/>', "chev")}</button>${here === "erd" ? '<button type="button" class="btn" id="edit-copy" hidden>Edit a copy</button>' : ""}</div>
+  <div class="corner corner-file"><button type="button" class="btn doc-pick" id="workspace-open" aria-label="${own.files}" title="${own.files} (double-click to rename, or press F2)" aria-keyshortcuts="F2" aria-haspopup="dialog" aria-expanded="false" aria-controls="files-menu"><span id="document-name">Untitled</span><small><i aria-hidden="true"></i><span id="save-status">Saved locally</span></small>${svg('<path d="m6 9 6 6 6-6"/>', "chev")}</button><button type="button" class="btn" id="edit-copy" hidden>Edit a copy</button></div>
   <div class="corner corner-edit"><button type="button" class="btn icon" id="editor-show" aria-label="Show the editor" title="Show the editor (Ctrl or Cmd + \\)" hidden>${svg('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M13.5 10l2 2-2 2"/>')}</button></div>
   </div>`;
 }

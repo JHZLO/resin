@@ -231,6 +231,8 @@ button { cursor: pointer; }
   .menu { opacity: 0; transform: scale(0.97) translateY(-4px); }
 }
 .menu[hidden] { display: none; }
+/* a page in a frame may have less room than it needs */
+#download-menu { max-height: calc(100dvh - 68px); overflow: auto; }
 /* the find palette: the download menu's panel, at the top of the canvas, growing from the top.
    Opened from the keyboard it lands at once */
 .palette { position: absolute; left: 50%; top: 12px; translate: -50% 0; z-index: 7; width: min(460px, calc(100% - 24px)); background: var(--panel); border: 1px solid var(--rule); border-radius: 8px; box-shadow: var(--shadow); overflow: hidden; transform-origin: top center; transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out); }
@@ -893,12 +895,13 @@ body { display: block; overflow: hidden; }
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg><span>Export</span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
           </button>
           <div class="menu" id="download-menu" role="menu" aria-label="Download SVG" hidden>
+            <button type="button" role="menuitem" id="copy-image"><span class="menu-title">Copy image</span><span class="menu-sub">Paste it into a chat or a document</span></button>
             <button type="button" role="menuitem" id="download-png"><span class="menu-title">PNG image</span><span class="menu-sub">Current theme, up to 2x resolution</span></button>
             <button type="button" role="menuitem" data-variant="plain"><span class="swatch graphite" aria-hidden="true"></span><span class="menu-title">Plain</span><span class="menu-sub">Transparent, follows system theme</span></button>
             <button type="button" role="menuitem" data-variant="dark"><span class="swatch sw-dark" aria-hidden="true"></span><span class="menu-title">Dark</span><span class="menu-sub">Cards on a dotted dark board</span></button>
             <button type="button" role="menuitem" data-variant="light"><span class="swatch sw-light" aria-hidden="true"></span><span class="menu-title">Light</span><span class="menu-sub">White cards on a dotted gray board</span></button>
-            <button type="button" role="menuitem" id="copy-svg"><span class="menu-title">Copy SVG</span><span class="menu-sub">Paste the drawing anywhere</span></button>
-            <button type="button" role="menuitem" id="download-source"><span class="menu-title">resin source</span><span class="menu-sub">The .erd file you are editing</span></button>
+            <button type="button" role="menuitem" id="copy-svg"><span class="menu-title">Copy SVG</span><span class="menu-sub">The plain drawing as SVG code</span></button>
+            <button type="button" role="menuitem" id="download-source"><span class="menu-title">resin source</span><span class="menu-sub">The text as an .erd file</span></button>
             <button type="button" role="menuitem" id="share-reading"><span class="menu-title">Copy reading link</span><span class="menu-sub">Opens without the editor</span></button>
             <button type="button" role="menuitem" id="download-sql"><span class="menu-title">SQL DDL</span><span class="menu-sub">CREATE TABLE for five databases</span></button>
           </div>

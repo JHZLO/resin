@@ -128,9 +128,11 @@ A link can carry two versions of a document, as the one in a [pull request comme
 
 Copy link puts the document, column visibility, audit setting, connector style, layout direction, the parts of a row left out, related view, one service's view, path, service filter and comparison base in the address. Theme, grid, zoom and panel size remain local browser preferences. A link with an unchanged document can still apply different view options.
 
-Copy reading link, in the Export menu, copies a link that opens with the source editor hidden. Recipients can explore the diagram and use Edit a copy to work on their own local document. The link contains the source, and anyone with the link can read it.
+Copy reading link, in the Export menu, copies a link that opens with the source editor hidden. Recipients can explore the diagram and use Edit a copy to work on their own local document. The link contains the source, and anyone with the link can read it. It can also be [part of a page](embedding.md#a-diagram-in-a-page).
 
-Copy SVG and the Export menu export the current document with its display filters, related view and comparison included: plain by default, or on the light or dark board with its dots. [Plain SVG](svg.md#looks) has a transparent background and its ink follows the reader's system theme. The menu also exports a PNG in the current theme, up to 2x resolution, with a maximum side of 8192 pixels and 32 million pixels total. Export checks the current source. If it has errors, correct them before exporting the drawing.
+Copy image, first in the Export menu, copies the diagram as it is shown, in the current theme, to paste into a chat or a document. If the browser does not allow it, save the PNG image instead. Copy SVG copies the plain drawing as SVG code, for a file or a web page: a chat shows it as text.
+
+The Export menu exports the current document with its display filters, related view and comparison included: plain, or on the light or dark board with its dots. [Plain SVG](svg.md#looks) has a transparent background and its ink follows the reader's system theme. The image and the PNG have the current theme and up to 2x resolution, with a maximum side of 8192 pixels and 32 million pixels total. Export checks the current source. If it has errors, correct them before exporting the drawing.
 
 SQL DDL, at the end of the Export menu, shows the document as SQL in the side panel: choose the database (MySQL, PostgreSQL, SQLite, SQL Server or Oracle) and, when the document has services, all of them or one, then Copy or Download. The SQL follows your edits while the panel is open, and the notes under it say what was written in an unexpected way. The playground remembers the database. See [Generating SQL](generating-sql.md).
 
@@ -230,7 +232,11 @@ Open the same file in two tabs and each follows what the other saves. If you edi
 
 Share copies a link that carries the whole flowchart. Anyone with the link can read it. Opening it again reuses a file with the same source, direction and view, even if you renamed it. If none matches, the link starts a new file and leaves your edits in place.
 
-Export saves a PNG, an SVG (plain, light or dark) or the source as a `.flow` file, and copies the SVG. [Plain SVG](svg.md#looks) has a transparent background and its ink follows the reader's system theme. Fix errors in the text before exporting a drawing. You can always download or copy the source.
+**Copy reading link**, in the Export menu, copies a link that opens the flowchart without the editor and the tools to draw. A reader can choose As is, To be, Both or Changes, step through the changes, zoom, change the theme and export, but not change the flowchart. **Edit a copy** makes a file of their own to edit. The flowchart is kept beside their own files, and the same link opens it again. The link carries the whole source, comments and both versions of a plan included, and anyone with the link can read it. It can also be [part of a page](embedding.md#a-diagram-in-a-page).
+
+**Copy image**, first in the Export menu, copies the drawing as it is shown, in the current theme, to paste into a chat or a document. If the browser does not allow it, save the PNG image instead. Copy SVG copies the plain drawing as SVG code: a chat shows it as text.
+
+Export also saves a PNG, an SVG (plain, light or dark) or the source as a `.flow` file. [Plain SVG](svg.md#looks) has a transparent background and its ink follows the reader's system theme. Fix errors in the text before exporting a drawing. You can always download or copy the source.
 
 ### Keys on the board
 

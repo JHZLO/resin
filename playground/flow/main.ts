@@ -19,7 +19,7 @@ import { hasMarks, isIn } from "../../src/flow/versions.ts";
 import type { SvgLook } from "../../src/svg.ts";
 import { editorEdge } from "../edge.ts";
 import { createEditor } from "../editor.ts";
-import { fileName, pickFiles, readFile, saveFile, svgToPng } from "../files.ts";
+import { copyPng, fileName, pickFiles, readFile, saveFile, svgToPng } from "../files.ts";
 import { Gallery, versionTime } from "../gallery.ts";
 import { Kinds } from "../kinds.ts";
 import { asked, documents } from "../others.ts";
@@ -30,7 +30,7 @@ import { isDark, themeButton } from "../theme.ts";
 import { type Back, Bar, KIND_NAMES, adviceMarkup, walk } from "./bar.ts";
 import { Board, PLOT, type Part, type Selection, type ShowOptions, type Side, type Tool } from "./canvas.ts";
 import { completions } from "./completion.ts";
-import { type FlowFile, FlowFiles, type Snapshot, viewOf } from "./documents.ts";
+import { type FlowFile, FlowFiles, type Snapshot, matches, readLink, viewOf } from "./documents.ts";
 import { ICONS, KIND_ICONS } from "./icons.ts";
 import { FLOW, type Marks, mark } from "./language.ts";
 import { type Drawn, key, picture } from "./picture.ts";
@@ -124,7 +124,7 @@ function toast(message: string, action?: { label: string; run: () => void }): vo
   }
   el.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => (el.hidden = true), action ? 6000 : 2200);
+  toastTimer = window.setTimeout(() => (el.hidden = true), action ? 6000 : Math.max(2200, 60 * message.length));
 }
 /** For a screen reader: what the hand sees happen on the board */
 const say = (message: string): void => void (byId("say").textContent = message);
@@ -219,9 +219,9 @@ function draw(options: Draw = {}): void {
     board.show(sceneOf(model, refit, options.half), file.direction, options);
     const drawn = board.scene.shapes.length + board.scene.areas.length;
     const outside = fit === "typed" && model.placed && board.scene.shapes.length > 0 && !board.hasShapeInView();
-    if ((refit || outside) && drawn) board.overview(options.animate !== false && !first);
+    if ((refit || outside) && drawn) board.overview(options.animate !== false && !first, file.reading);
     else if (refit) board.view.actualSize(false);
-    else if (!held) board.keepBoth(options.animate !== false);
+    else if (!held) board.keepBoth(options.animate !== false, file.reading);
     first &&= !model.shapes.length;
     byId("empty").hidden = drawn > 0 || model.shapes.length > 0;
     byId("empty-view").hidden = drawn > 0 || !model.shapes.length;
@@ -288,7 +288,7 @@ function read(text: string, typed = false): void {
   typing = 0;
   compiled = compileFlow(text);
   if (compiled.model || first) marked = hasMarks(compiled.doc);
-  findings = compiled.model ? lintFlow(compiled.doc) : [];
+  findings = compiled.model && !file.reading ? lintFlow(compiled.doc) : [];
   waitToTell();
   const locked = !compiled.model;
   look();
@@ -310,7 +310,7 @@ function look(): void {
   if (!model) shown = new Map();
   else if (what === "both") shown = new Map([[AS_IS, flowVersion(model, "as-is")], ["", flowVersion(model, "to-be")]]);
   else shown = new Map([["", what === "as-is" || what === "to-be" ? flowVersion(model, what) : model]]);
-  const locked = !model;
+  const locked = !model || file.reading === true;
   if (locked && !board.locked) setTool(null, false);
   board.locked = locked;
   byId<HTMLButtonElement>("plan-more").disabled = !model;
@@ -770,7 +770,9 @@ const bar = new Bar(byId("ctx"), board, {
   },
   remove: () => removeSelected(true),
 });
-bar.quiet = () => board.busy || writer.open || tool !== null || board.locked;
+// Who only reads has no use for its buttons, but for what it says of a change
+const note = byId("ctx").querySelector<HTMLElement>(".ctx-note")!;
+bar.quiet = () => board.busy || writer.open || tool !== null || (file.reading ? note.hidden === true : board.locked);
 
 function writeSelected(): void {
   const name = only();
@@ -1237,7 +1239,7 @@ function arrow(dx: number, dy: number, e: KeyboardEvent): void {
   const { service } = board.selection;
   if ((!shapes.length && !service) || board.selection.line) return;
   const from = only();
-  if ((!board.selection.shapes.size && !service) || (e.altKey && from)) {
+  if ((!board.selection.shapes.size && !service) || (e.altKey && from) || file.reading) {
     nudging = false;
     const own = shapes.find((s) => s.name === from);
     const far = (s: { x: number; y: number }) => {
@@ -1272,7 +1274,7 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   if (boardPane.inert || e.isComposing || target.closest("input, textarea, select, .cm-editor")) return;
-  const help = e.key === "?" && !phone.matches && !e.metaKey && !e.ctrlKey && !e.altKey && !target.closest(".menu:not(#shortcuts)");
+  const help = e.key === "?" && !phone.matches && !file.reading && !e.metaKey && !e.ctrlKey && !e.altKey && !target.closest(".menu:not(#shortcuts)");
   if (help || (e.key === "Escape" && !shortcuts.hidden)) {
     e.preventDefault();
     if (!e.repeat) {
@@ -1283,7 +1285,7 @@ document.addEventListener("keydown", (e) => {
     }
     return;
   }
-  if (target === shortcuts || bar.key(e)) return;
+  if (target === shortcuts || (!file.reading && bar.key(e))) return;
   // The colors stay open after a choice, and Undo takes it back from there
   const undoes = command && /^[yz]$/i.test(e.key) && target.closest(".is-colors");
   if (target.closest(".menu") && !undoes) return;
@@ -1304,7 +1306,8 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault();
     return step(false, false);
   }
-  if (board.locked) return;
+  // Who only reads goes from shape to shape and from change to change
+  if (file.reading ? !ARROWS[e.key] && e.key.toLowerCase() !== "n" : board.locked) return;
   if (command && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "d" && boardHasKeys()) {
     const part = selectionText();
     if (!part) return;
@@ -1354,7 +1357,7 @@ const changeCount = byId("change-count");
 let changes: (FlowShape | FlowLink)[] = [];
 
 function changeIndex(): number {
-  if (changeSteps.hidden || board.locked) return -1;
+  if (changeSteps.hidden || !compiled.model) return -1;
   const { line } = board.selection;
   if (line) {
     const link = wholeOf(line);
@@ -1399,7 +1402,8 @@ function visitChange(by: number, animate: boolean): void {
 function setView(next: FlowView | null, animate = true): void {
   const before = view();
   file.view = next ?? undefined;
-  save();
+  // Who only reads has not changed the file
+  if (!file.reading) save();
   look();
   // Next to each other the shapes have other names, and a connection has one of its own in every view
   if (before === "both" || next === "both" || board.selection.line) board.select({ shapes: new Set(), line: null });
@@ -1408,7 +1412,7 @@ function setView(next: FlowView | null, animate = true): void {
   draw({ animate, fit: other ? "always" : undefined });
   tell(told);
   const asIs = next === "as-is" || next === "both";
-  if (asIs && !warned) toast("An edit in As is goes into both versions");
+  if (asIs && !warned && !file.reading) toast("An edit in As is goes into both versions");
   warned ||= asIs;
 }
 let warned = false;
@@ -1464,7 +1468,7 @@ byId("plan-menu").addEventListener("click", (e) => {
 const docks = document.querySelector<HTMLElement>(".docks")!;
 function syncInset(): void {
   const row = view() === null ? 0 : 46;
-  board.view.inset = phone.matches ? { top: 72 + row, right: 20, bottom: 144, left: 20 } : { top: 76 + row, right: 44, bottom: 44 + docks.offsetHeight, left: 44 };
+  board.view.inset = phone.matches ? { top: 72 + row, right: 20, bottom: file.reading ? 84 : 144, left: 20 } : { top: 76 + row, right: 44, bottom: 44 + docks.offsetHeight, left: 44 };
 }
 // A narrow board has its docks in two rows
 new ResizeObserver(() => {
@@ -1491,14 +1495,17 @@ function coverBoard(): void {
 }
 phone.addEventListener("change", coverBoard);
 function fold(hide: boolean, animate = true): void {
+  if (file.reading && !hide) return;
   work.classList.toggle("is-moving", animate);
   window.setTimeout(() => work.classList.remove("is-moving"), 650);
   const had = document.activeElement?.closest("#source, #pane-edge");
   work.classList.toggle("is-folded", hide);
   coverBoard();
   byId("source").toggleAttribute("inert", hide);
-  byId("editor-show").hidden = !hide;
+  byId("editor-show").hidden = !hide || file.reading === true;
   if (hide && had) byId("editor-show").focus();
+  // It is closed for a flowchart that is only for reading, not by choice
+  if (file.reading) return;
   try {
     localStorage.setItem(EDITOR_STORE, hide ? "hidden" : "shown");
   } catch {
@@ -1510,16 +1517,33 @@ byId("editor-show").addEventListener("click", () => {
   fold(false);
   editor.view.focus();
 });
-{
+/** The editor as it was left. On a phone the board comes first: there is no room for both */
+function foldAsLeft(): void {
   let saved: string | null = null;
   try {
     saved = localStorage.getItem(EDITOR_STORE);
   } catch {
     /* start as the screen allows */
   }
-  // On a phone the board comes first: there is no room for both
-  if (saved === "hidden" || (phone.matches && saved !== "shown")) fold(true, false);
+  const hide = saved === "hidden" || (phone.matches && saved !== "shown");
+  if (hide !== folded()) fold(hide, false);
   else coverBoard();
+}
+foldAsLeft();
+
+const BOARD_LABEL = viewport.getAttribute("aria-label")!;
+/** In a flowchart that is only for reading, what changes it is not there (flow.css hides the tools) */
+function syncReading(): void {
+  const reading = file.reading === true;
+  const had = document.body.classList.contains("is-reading");
+  document.body.classList.toggle("is-reading", reading);
+  byId("edit-copy").hidden = !reading;
+  byId("workspace-open").hidden = reading;
+  byId<HTMLButtonElement>("isle").disabled = reading;
+  viewport.setAttribute("aria-label", reading ? "Flowchart board. Arrow keys go from shape to shape." : BOARD_LABEL);
+  if (reading) fold(true, false);
+  else if (had) foldAsLeft();
+  byId("editor-show").hidden = !folded() || reading;
 }
 
 // ---- menus ----
@@ -1555,7 +1579,9 @@ phone.addEventListener("change", () => setShortcuts(false));
 function open(next: FlowFile, choose = false): void {
   if (board.busy) board.cancel();
   flush();
-  if (file.id !== next.id && files.has(file.id)) files.checkpoint(file);
+  if (file.id !== next.id && files.has(file.id) && !file.reading) files.checkpoint(file);
+  // The link in the address is of the flowchart before this one
+  if (location.hash) history.replaceState(null, "", location.pathname);
   dismissEditUndo();
   turn++;
   client.cancel();
@@ -1566,6 +1592,7 @@ function open(next: FlowFile, choose = false): void {
   saved = { ...file };
   undecided = choose;
   files.open(file);
+  syncReading();
   board.select({ shapes: new Set(), line: null });
   setTool(null, false);
   editor.resetText(file.source);
@@ -1629,7 +1656,8 @@ const gallery = new Gallery<Drawn, FlowFile>(byId("files-menu"), [{ source: chec
     const versions = files.remove(f.id);
     const wasOpen = f.id === file.id;
     if (wasOpen) {
-      const [next] = files.list();
+      // Not one that is only for reading: there is no text to go on with
+      const next = files.list().find((other) => !other.reading);
       open(next ?? newFile("Untitled", ""), !next);
     }
     const then = file;
@@ -1720,6 +1748,11 @@ byId("empty-example").addEventListener("click", () => {
   editor.setText(checkout);
 });
 
+byId("edit-copy").addEventListener("click", () => {
+  open({ ...file, ...newFile(`${file.title} copy`, file.source, file.direction), reading: undefined });
+  save();
+});
+
 const setExport = menu(byId("download"), byId("download-menu"));
 /** What is on the board, as a drawing of its own */
 async function drawingFor(look: SvgLook): Promise<string | null> {
@@ -1753,8 +1786,11 @@ byId("download-menu").addEventListener("click", async (e) => {
   setExport(false);
   const name = fileName(file.title);
   if (what === "source") return saveFile(source(), `${name}.flow`);
-  const look: SvgLook = what === "light" || what === "dark" ? what : what === "png" ? (isDark() ? "dark" : "light") : "graphite";
-  const svg = await drawingFor(look);
+  if (what === "reading") return copyReadingLink();
+  const look: SvgLook = what === "light" || what === "dark" ? what : what === "png" || what === "image" ? (isDark() ? "dark" : "light") : "graphite";
+  const drawn = drawingFor(look);
+  if (what === "image") return copyPng(drawn, toast);
+  const svg = await drawn;
   if (!svg) return;
   if (what === "copy") void copy(svg, "SVG copied");
   else if (what === "png") svgToPng(svg).then((png) => saveFile(png, `${name}.png`, "image/png"), () => toast("Could not create the PNG. Try SVG instead."));
@@ -1765,10 +1801,18 @@ byId("copy-source").addEventListener("click", () => void copy(source(), "Source 
 // ---- links ----
 
 const LINK = "#flow:";
-byId("share").addEventListener("click", async () => {
-  const link = `${location.origin}${location.pathname}${LINK}${await pack({ v: 1, title: file.title, source: source(), direction: file.direction, view: file.view })}`;
-  await copy(link, "Link copied");
-});
+/** A link to the open file. It carries everything but which file of this browser it is */
+async function linkTo(reading: FlowFile["reading"]): Promise<string> {
+  const { id: _id, at: _at, ...carried } = file;
+  return `${location.origin}${location.pathname}${LINK}${await pack({ v: 1, ...carried, source: source(), reading })}`;
+}
+byId("share").addEventListener("click", async () => copy(await linkTo(file.reading), "Link copied"));
+async function copyReadingLink(): Promise<void> {
+  if (typing) readTyped();
+  // There is no text to see them in, and no drawing
+  if (!compiled.model) return toast("Fix the errors before sharing it for reading");
+  await copy(await linkTo(true), "Reading link copied");
+}
 /** Open the flowchart a link carries. It becomes a file of this browser; the same link again opens that.
  *  A card on the page for ERDs is a link too: to a file of this browser, or to a new one */
 async function openLink(): Promise<boolean> {
@@ -1777,20 +1821,23 @@ async function openLink(): Promise<boolean> {
   if (kept) open(kept);
   else if (start) byId(start).click();
   if (kept || start) return true;
-  if (!location.hash.startsWith(LINK)) return false;
+  const { hash } = location;
+  if (!hash.startsWith(LINK)) return false;
   try {
-    const shared = (await unpack(location.hash.slice(LINK.length))) as { title?: unknown; source?: unknown; direction?: unknown; view?: unknown } | null;
-    if (typeof shared?.source !== "string") throw new Error("no source");
-    const name = typeof shared.title === "string" ? shared.title.slice(0, 120) : "Shared flowchart";
-    const direction = shared.direction === "down" ? "down" : "right";
-    const view = viewOf(shared.view);
+    const shared = readLink(await unpack(hash.slice(LINK.length)));
+    if (!shared) throw new Error("no source");
     // An unfinished edit may have changed the very file this link used to open.
     flush();
-    const matches = files.list().filter((f) => f.source === shared.source && f.direction === direction && f.view === view);
-    const had = matches.find((f) => f.title === name) ?? matches[0];
-    open(had ?? { ...newFile(name, shared.source, direction), view });
+    const same = files.list().filter((f) => matches(f, shared) && f.reading === shared.reading);
+    const had = same.find((f) => f.title === shared.title) ?? same[0];
+    open(had ?? { ...shared, ...newFile(shared.title, shared.source, shared.direction) });
     if (!had) save();
-    history.replaceState(null, "", location.pathname);
+    if (shared.reading) {
+      // Before another view is chosen: the same link finds it by the view it came with
+      saveNow();
+      // Its text does not change, so the address goes on being the way to it: a page that embeds two has two
+      history.replaceState(null, "", hash);
+    }
     return true;
   } catch {
     toast("This link is incomplete");
@@ -1801,7 +1848,8 @@ window.addEventListener("hashchange", () => void openLink());
 
 // The same file in another tab: the one that is not in use follows
 function followFile(): void {
-  if (saveTimer || writer.open || board.busy || files.unsaved(file)) return;
+  // The view that is chosen while reading is not kept, and nothing else changes
+  if (saveTimer || writer.open || board.busy || files.unsaved(file) || file.reading) return;
   const other = files.changed(file);
   if (other) open(other);
 }
@@ -1822,6 +1870,7 @@ themeButton(byId("theme"));
 void showStars();
 setTool(null, false);
 syncTitle();
+syncReading();
 showSaveStatus(undecided);
 void openLink().then((linked) => {
   if (linked) return;

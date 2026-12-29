@@ -9,6 +9,7 @@ the grammar; the parser then points old syntax at its new form.
 ### Added
 
 - The agent skills go on with a diagram you changed by hand: give the agent the link you get from Share, and it takes the document out of it. They also know the `colors` and the `\n` of a flowchart. See [Agent skills](https://jhzlo.github.io/resin/docs/agent-skills/).
+- Hand a drawing to somebody, from the Export menu of both pages of the playground. Copy image puts it on the clipboard as a picture, to paste into a chat or a document. Copy reading link, until now only for ERDs, opens a flowchart without the editor and the tools to draw, also [in a frame of a page](https://jhzlo.github.io/resin/docs/embedding/#a-diagram-in-a-page). See [Keeping and sharing](https://jhzlo.github.io/resin/docs/playground/#keeping-and-sharing).
 
 ## [1.2.0] - 2026-12-29
 

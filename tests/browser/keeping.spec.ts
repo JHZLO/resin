@@ -170,11 +170,14 @@ test("blocks drawing exports on errors but still copies and downloads the source
   await page.locator('[data-export="plain"]').evaluate((b: HTMLButtonElement) => b.click());
   await expect(page.locator("#toast")).toHaveText("Fix the errors before exporting the diagram");
   await expect(page.locator("#problem-count")).toHaveAttribute("data-state", "error");
-  for (const what of ["png", "dark", "light", "copy"]) {
+  for (const what of ["image", "png", "dark", "light", "copy"]) {
     await page.locator("#download").click();
     await page.locator(`[data-export="${what}"]`).click();
     await expect(page.locator("#toast")).toHaveText("Fix the errors before exporting the diagram");
   }
+  await page.locator("#download").click();
+  await page.locator('[data-export="reading"]').click();
+  await expect(page.locator("#toast")).toHaveText("Fix the errors before sharing it for reading");
   await page.locator("#copy-source").click();
   await expect(page.locator("body")).toHaveAttribute("data-copied", broken);
   await page.locator("#download").click();

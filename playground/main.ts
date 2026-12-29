@@ -9,7 +9,7 @@ import { Documents, type LocalDocument } from "./documents.ts";
 import { AnalysisClient } from "./analysis-client.ts";
 import { edge, editorEdge } from "./edge.ts";
 import { RenderClient } from "./render-client.ts";
-import { fileName, pickFiles, readFile, saveFile, svgToPng } from "./files.ts";
+import { copyPng, fileName, pickFiles, readFile, saveFile, svgToPng } from "./files.ts";
 import { Gallery, type Item } from "./gallery.ts";
 import { Kinds } from "./kinds.ts";
 import { asked, flowcharts } from "./others.ts";
@@ -1260,6 +1260,7 @@ async function exportSvg(look: SvgLook): Promise<string | null> {
   }
 }
 
+byId("copy-image").addEventListener("click", () => void copyPng(exportSvg(canvasLook()), toast));
 byId("copy-svg").addEventListener("click", async () => {
   const svg = await exportSvg("graphite");
   if (svg) await copy(svg, "SVG copied");
@@ -1290,13 +1291,12 @@ function setMenu(open: boolean, returnFocus = false): void {
   else if (returnFocus) downloadButton.focus();
 }
 downloadButton.addEventListener("click", () => setMenu(Boolean(downloadMenu.hidden)));
-for (const item of variantItems)
-  item.addEventListener("click", () => {
-    setMenu(false, true);
-    download(lookOf(item.dataset.variant!));
-  });
+// Before the item does its work: that may take the focus elsewhere
+downloadMenu.addEventListener("click", (e) => {
+  if ((e.target as Element).closest('[role="menuitem"]')) setMenu(false, true);
+}, true);
+for (const item of variantItems) item.addEventListener("click", () => download(lookOf(item.dataset.variant!)));
 byId("download-sql").addEventListener("click", () => {
-  setMenu(false);
   closePop();
   canvas.focus?.clear();
   if (inspector.hidden) inspectorReturn = downloadButton;

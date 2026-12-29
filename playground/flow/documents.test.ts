@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { versionTime } from "../gallery.ts";
-import { type FlowFile, FlowFiles } from "./documents.ts";
+import { type FlowFile, FlowFiles, readLink } from "./documents.ts";
 
 const setup = () => {
   const values = new Map<string, string>();
@@ -82,6 +82,13 @@ describe("the flowcharts of this browser", () => {
     expect(files.list().map((f) => f.view)).toEqual(["both", undefined]);
   });
 
+  it("keeps which file is only for reading, and takes nothing else for it", () => {
+    const { values, files } = setup();
+    files.save(file("a", { reading: true }));
+    values.set(FlowFiles.key(file("b")), JSON.stringify({ ...file("b"), reading: "yes" }));
+    expect(files.list().map((f) => f.reading)).toEqual([true, undefined]);
+  });
+
   it("says so when the browser does not keep a file, and leaves the version it has", () => {
     const { storage, files } = setup();
     files.save(file("a", { source: "step kept" }));
@@ -127,6 +134,24 @@ describe("the flowcharts of this browser", () => {
     expect(files.free("Untitled")).toBe("Untitled 2");
     files.save(file("c", { title: "Untitled 2" }));
     expect(files.free("Untitled")).toBe("Untitled 4");
+  });
+});
+
+describe("a link to a flowchart", () => {
+  it("carries the flowchart, how it is shown, and whether it is for reading", () => {
+    const link = { title: "Refund", source: "step a", direction: "down", view: "both", reading: true };
+    expect(readLink({ v: 1, ...link })).toEqual(link);
+  });
+
+  it("opens when it was made before it carried a view or was for reading", () => {
+    expect(readLink({ v: 1, title: "Refund", source: "step a", direction: "right" })).toEqual({ title: "Refund", source: "step a", direction: "right" });
+  });
+
+  it("reads only what it understands", () => {
+    const link = { title: 5, source: "step a", direction: "up", view: "sideways", reading: "yes", id: "x", at: 1, more: "?" };
+    expect(readLink(link)).toEqual({ title: "Shared flowchart", source: "step a", direction: "right" });
+    expect(readLink({ source: "step a", title: "a".repeat(200) })!.title).toHaveLength(120);
+    for (const nothing of [null, 5, "step a", [], {}, { source: 5 }]) expect(readLink(nothing)).toBeNull();
   });
 });
 

@@ -2,6 +2,8 @@
 
 `@jhzlo/resin/viewer` is the playground's diagram, for a page of your own: the canvas that pans, zooms and focuses, moves a card dragged by its header, with a dot grid under the cards, and the panels that describe a table, a service or a column. A page that embeds it shows a schema the way the playground does. It keeps its own controls and layout; the viewer tells it what was pressed.
 
+To show one diagram in a page without code of your own, put [a link in a frame](#a-diagram-in-a-page).
+
 It needs a browser. The language (`@jhzlo/resin`) does not, and a page that only compiles or draws to a file never loads the viewer.
 
 ```ts
@@ -30,6 +32,21 @@ if (model) canvas.show(await toSvg(model, new ELK(), { ...canvas.drawOptions(), 
 ```
 
 The element given to `Canvas` is the page's to size; the canvas fills it. Lay out a large schema in a Web Worker so the page stays responsive: `elkjs/lib/elk-api.js` takes a `workerUrl`, and anything with a `layout(graph)` method that returns a promise can be passed to `toSvg`.
+
+## A diagram in a page
+
+A page can also show an ERD or a flowchart without any code: a [reading link](playground.md#sharing-and-exporting) opens the playground without its editor, and an `iframe` puts it in the page. Copy it from the Export menu with Copy reading link:
+
+```html
+<iframe src="https://jhzlo.github.io/resin/playground/flow/#flow:..." title="Refund flow"
+  allow="clipboard-write" style="width: 100%; height: 480px; border: 0"></iframe>
+```
+
+The whole drawing is fitted into the frame. A reader can zoom, step through the changes of a flowchart and export the drawing, but not change what the page shows. `allow="clipboard-write"` lets them use Copy image and copy links from the frame. The drawing starts in the light or dark theme of the reader's system.
+
+**Edit a copy** works in the frame too, but browsers keep what a frame stores apart from the playground's own page. To have the copy among their files, a reader opens the link in a tab of its own.
+
+The link holds the diagram itself, so a change in the diagram needs a new link in the page. It also holds the whole source, which anyone who can open the page can read. A page with a content security policy has to allow the address in `frame-src`.
 
 ## Canvas
 

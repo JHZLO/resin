@@ -49,3 +49,17 @@ export async function svgToPng(svg: string): Promise<Blob> {
     return await new Promise<Blob>((resolve, reject) => canvas.toBlob(b => b ? resolve(b) : reject(new Error("PNG export failed")), "image/png"));
   } finally { URL.revokeObjectURL(url); }
 }
+
+/** Copy a drawing as a PNG, and say how it went; why there is none (null) has been said. The item is made
+ *  within the click, with a promise for what is in it: Safari takes none that is made later */
+export async function copyPng(svg: Promise<string | null>, toast: (message: string) => void): Promise<void> {
+  const png = svg.then((drawn) => (drawn === null ? Promise.reject(new Error("Nothing is drawn")) : svgToPng(drawn)));
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
+    toast("Image copied");
+  } catch {
+    const made = await png.then(() => true, () => false);
+    if (made) toast("This browser did not allow copying the image. Use PNG image instead.");
+    else if ((await svg) !== null) toast("Could not create the PNG. Try SVG instead.");
+  }
+}

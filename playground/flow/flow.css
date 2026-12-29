@@ -73,6 +73,8 @@ p { margin: 0; }
 .menu { position: absolute; left: 0; top: calc(100% + 8px); z-index: 9; display: grid; gap: 1px; width: 248px; padding: 5px; border: 1px solid var(--g-hair2); border-radius: 14px; background: var(--panel); box-shadow: var(--chrome); transform-origin: top left; transition: opacity .15s ease, transform .2s var(--ease-out); }
 @starting-style { .menu { opacity: 0; transform: scale(.97) translateY(-4px); } }
 .menu-right { left: auto; right: 0; transform-origin: top right; }
+/* a page in a frame may have less room than it needs */
+#download-menu { max-height: calc(100dvh - 68px); overflow: auto; }
 .menu button { display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; padding: 7px 10px; border-radius: 9px; text-align: left; transition: background-color .12s; }
 .menu button:focus-visible { outline: none; background: var(--g-hair); }
 @media (hover: hover) and (pointer: fine) { .menu button:hover { background: var(--g-hair); } }
@@ -378,6 +380,11 @@ path.fl-size { fill: none; stroke: transparent; stroke-width: calc(12px * var(--
 @starting-style { .toast { opacity: 0; transform: translate(-50%, -6px); } }
 .toast button { flex: none; height: 28px; margin: 0 -10px 0 8px; padding: 0 10px; border-radius: 9px; font-weight: 600; background: var(--g-hair); }
 
+/* only for reading: what changes the flowchart is not there */
+.is-reading :is(.tools, .actions, #keys, #plan-more, .views-row .sep, .ctx-row, .isle span, #empty, #open-history) { display: none; }
+.is-reading :is(.fl-node, .fl-service, .fl-area-name) { cursor: pointer; }
+.is-reading .ctx-note { max-width: 240px; min-width: 0; padding: 7px 12px; }
+
 @media (prefers-reduced-motion: no-preference) {
   .is-moving > .pane-source { transition: transform .6s var(--g-spring), opacity .25s ease, visibility 0s linear 0s; }
   .is-moving.is-folded > .pane-source { transition: transform .6s var(--g-spring), opacity .25s ease, visibility 0s linear .6s; }
@@ -394,7 +401,7 @@ path.fl-size { fill: none; stroke: transparent; stroke-width: calc(12px * var(--
 
 /* narrower: the tools move together, and then the zoom goes, it has the wheel and two fingers */
 @container (max-width: 873px) { .tools button { min-width: 46px; } }
-@container (max-width: 835px) { .zoom :is(#zoom-in, #zoom-out, #zoom-level) { display: none; } }
+@container (max-width: 835px) { body:not(.is-reading) .zoom :is(#zoom-in, #zoom-out, #zoom-level) { display: none; } }
 @media (max-width: 700px) {
   #keys, #shortcuts { display: none; }
   .pane-source { left: 10px; right: 10px; bottom: 10px; width: auto; }
