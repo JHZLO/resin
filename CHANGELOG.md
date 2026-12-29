@@ -17,6 +17,10 @@ the grammar; the parser then points old syntax at its new form.
 - Fold the services of a flowchart: each one becomes a single card, with only the arrows between them. On the board press the new button in the dock, and then a card to open that service alone. The command line has `--services` and the library `fold`. See [Folded services](https://jhzlo.github.io/resin/docs/flowcharts/#folded-services).
 - Lanes for a flowchart with several services: each service is one lane beside the others, and the flow runs through them in the order of time. A button in the dock of the flowchart page, `--lanes` on the command line, `lanes` in the library. See [Lanes](https://jhzlo.github.io/resin/docs/flowcharts/#lanes).
 
+### Fixed
+
+- In the header of the playground the Docs icon is a whole book: its lower edge was missing. The number of stars stands as far from its line as the word beside it.
+
 ## [1.2.0] - 2026-12-29
 
 ### Added

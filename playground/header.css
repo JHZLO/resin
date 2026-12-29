@@ -24,7 +24,7 @@
 .link-source > svg:first-child { display: none; }
 .star-label { display: inline-flex; align-items: center; gap: 4px; }
 .corner .star-label svg { width: 13px; height: 13px; }
-.star-count { padding-left: 8px; border-left: 1px solid var(--g-hair2); font-variant-numeric: tabular-nums; animation: star-in .15s ease-out; }
+.star-count { padding-left: 5px; border-left: 1px solid var(--g-hair2); font-variant-numeric: tabular-nums; animation: star-in .15s ease-out; }
 .star-count[hidden] { display: none; }
 @keyframes star-in { from { opacity: 0; } }
 .corner .doc-pick { color: var(--g-text); font-weight: 500; }
