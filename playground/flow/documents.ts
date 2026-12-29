@@ -15,6 +15,8 @@ export interface FlowFile {
   view?: FlowView;
   /** It came with a link that is for reading: its text stays as it is, and it is not a file to work on */
   reading?: true;
+  /** The services drawn as one card each, by name. A name the text no longer has does nothing */
+  fold?: string[];
   /** When it last changed, in milliseconds */
   at: number;
 }
@@ -32,6 +34,13 @@ const ACTIVE = "resin.flow.active";
 /** A view that was stored or shared, when there is one of that name */
 export const viewOf = (view: unknown): FlowView | undefined => FLOW_VIEWS.find((v) => v === view);
 
+/** The names of folded services that were stored or shared, or undefined without any */
+export function foldOf(fold: unknown): string[] | undefined {
+  const names = Array.isArray(fold) ? [...new Set(fold.filter((name) => typeof name === "string"))].sort() : [];
+  return names.length ? names : undefined;
+}
+export const sameFold = (a: Pick<FlowFile, "fold">, b: Pick<FlowFile, "fold">): boolean => JSON.stringify(a.fold) === JSON.stringify(b.fold);
+
 const isFile = (v: unknown): v is FlowFile => {
   const f = v as Partial<FlowFile> | null;
   return typeof f === "object" && f !== null && typeof f.id === "string" && typeof f.title === "string" && typeof f.source === "string" && typeof f.at === "number";
@@ -39,7 +48,7 @@ const isFile = (v: unknown): v is FlowFile => {
 
 /** The same flowchart, shown the same way */
 export const matches = (a: Omit<Snapshot, "at">, b: Omit<Snapshot, "at">) => a.source === b.source && a.direction === b.direction && a.view === b.view;
-const same = (a: FlowFile, b: FlowFile) => a.title === b.title && matches(a, b);
+const same = (a: FlowFile, b: FlowFile) => a.title === b.title && matches(a, b) && sameFold(a, b);
 
 /** The flowchart in a link, or null when there is none. Anyone can write one: only what is understood is read */
 export function readLink(value: unknown): LinkedFlow | null {
@@ -51,6 +60,7 @@ export function readLink(value: unknown): LinkedFlow | null {
     direction: link.direction === "down" ? "down" : "right",
     view: viewOf(link.view),
     reading: link.reading === true || undefined,
+    fold: foldOf(link.fold),
   };
 }
 
@@ -78,7 +88,7 @@ export class FlowFiles {
   private read(key: string): FlowFile | null {
     try {
       const file: unknown = JSON.parse(this.storage!.getItem(key)!);
-      return isFile(file) ? { ...file, direction: file.direction === "down" ? "down" : "right", view: viewOf(file.view), reading: file.reading === true || undefined } : null;
+      return isFile(file) ? { ...file, direction: file.direction === "down" ? "down" : "right", view: viewOf(file.view), reading: file.reading === true || undefined, fold: foldOf(file.fold) } : null;
     } catch {
       return null;
     }

@@ -18,6 +18,8 @@ export const ICONS = {
   service: svg('<rect x="3.5" y="4.5" width="17" height="15" rx="3" stroke-dasharray="3.4 3"/>'),
   fit: svg('<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>'),
   dissolve: svg('<path d="M3.5 9V7.5a3 3 0 0 1 3-3H8M12 4.5h5.5a3 3 0 0 1 3 3V12M20.5 16v.5a3 3 0 0 1-3 3H16M12 19.5H6.5a3 3 0 0 1-3-3V13M4 21 20 3"/>'),
+  fold: svg('<rect x="3.5" y="9.2" width="17" height="5.6" rx="1.8"/><path d="m9 2.6 3 2.9 3-2.9M9 21.4l3-2.9 3 2.9"/>'),
+  open: svg('<rect x="3.5" y="9.2" width="17" height="5.6" rx="1.8"/><path d="m9 5.5 3-2.9 3 2.9M9 18.5l3 2.9 3-2.9"/>'),
   solid: svg('<path d="M3 12h15M14 7.5l5 4.5-5 4.5"/>'),
   dashed: svg('<path d="M3 12h3M9 12h3M15 12h3M14 7.5l5 4.5-5 4.5"/>'),
   pass: svg('<circle cx="12" cy="12" r="8.5"/><path d="m8.4 12.3 2.5 2.5 4.7-5.2"/>'),

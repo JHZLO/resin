@@ -163,13 +163,14 @@ if (model) {
 
 `compileFlow(source)` returns `doc`, `model` and `diagnostics`, like `compile`. The model lists the flow's `shapes`, `connections` and `services`; `placed` tells whether the document has a `layout` block. A connection's `outcome` is the `pass` or `fail` that is written, or `null`, also for a plain yes or no. A shape's `color` is the one the [`colors` block](flowcharts.md#colors) gives it, one of `SHAPE_COLORS`, or `null`; `legend` lists what the colors mean, as `{ color, text }` in the order of the document. A service's `area` is the size it was given in the `layout`, or `null`. `lintFlow(doc)` checks the [lint rules for flowcharts](flowcharts.md#lint-rules), which `FLOW_LINT_RULES` lists.
 
-`toFlowSvg(model, elk, options)` resolves to `{ svg, width, height, scene }`, where `scene` has the place of every shape, connector and service area. Its `legend` has the same for what the colors in the drawing mean. ELK lays out a flow without a `layout` block; one that has the block never calls it.
+`toFlowSvg(model, elk, options)` resolves to `{ svg, width, height, scene }`, where `scene` has the place of every shape, connector and service area. Its `legend` has the same for what the colors in the drawing mean. ELK lays out a flow without a `layout` block, and one with a folded service; any other that has the block never calls it.
 
 | Option | Values | Default |
 |---|---|---|
 | `look` | `graphite`, `light` or `dark`, as for a [schema](svg.md#looks) | `graphite` |
 | `direction` | `right`, or `down` to read the flow top to bottom | `right` |
 | `view` | For a flow [as is and to be](flowcharts.md#as-is-and-to-be): `changes`, `both`, `as-is` or `to-be`, which `FLOW_VIEWS` lists | `changes` |
+| `fold` | Names of [services to draw as one card each](flowcharts.md#folded-services); names the flow does not have are ignored | none |
 | `standalone` | Adds a style that picks the ink color from the reader's theme, for files embedded with `<img>` | `false` |
 
 `parseFlow`, `checkFlow` and `lowerFlow` are the steps `compileFlow` runs.
@@ -179,6 +180,8 @@ In the model of a flow as is and to be, a shape or a connection that differs has
 - `diffFlow(before, after)` makes one such model of two, for example of two files.
 - `flowVersion(model, "as-is")` takes one version out of it, as a model without changes. `"to-be"` gives the other one. A connection's `index` points to its line in the document's list of connections, starting at zero. When identical `-` and `+` lines share one connection in the combined model, `index` points to the `+` line and `asIsIndex` to the `-` line.
 - `diffFlowMarkdown(model)` lists the changes in Markdown.
+
+`foldFlow(model, names)` is what the `fold` option does to the model, with or without changes. In place of the shapes of each service in `names` there is one shape with a `card`: the `service`, its `description` and the `count` of its shapes. The shape's `name` is `service` and the service's name in backticks, as in `` service `mail` ``. A connection that stands for several has them in `parts`.
 
 ## Lower-level steps
 

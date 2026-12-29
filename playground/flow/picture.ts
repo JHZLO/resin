@@ -1,24 +1,25 @@
 // The small drawing of a flowchart on its card in the gallery
 
 import { layoutFlow, placeFlow } from "../../src/flow/geometry.ts";
-import { compileFlow } from "../../src/flow/index.ts";
+import { compileFlow, foldFlow } from "../../src/flow/index.ts";
 import { viewScene } from "../../src/flow/scene.ts";
 import { CHANGE_KINDS, bandPath, linePath, outline } from "../../src/flow/svg.ts";
 import type { Picture } from "../gallery.ts";
 import { RenderClient } from "../render-client.ts";
 import type { FlowFile } from "./documents.ts";
 
-export type Drawn = Pick<FlowFile, "source" | "direction" | "view">;
+export type Drawn = Pick<FlowFile, "source" | "direction" | "view" | "fold">;
 
 /** Apart from the board's, which would call off a layout that is under way here */
 const client = new RenderClient();
 
 /** The same for two flowcharts that look the same on a card */
-export const key = ({ source, direction, view }: Drawn): string => JSON.stringify([source, direction, view]);
+export const key = ({ source, direction, view, fold }: Drawn): string => JSON.stringify([source, direction, view, fold]);
 
-export async function picture({ source, direction, view }: Drawn): Promise<Picture> {
-  const { model, doc } = compileFlow(source);
-  if (!model) return { drawing: null, said: "has an error" };
+export async function picture({ source, direction, view, fold }: Drawn): Promise<Picture> {
+  const { model: whole, doc } = compileFlow(source);
+  if (!whole) return { drawing: null, said: "has an error" };
+  const model = foldFlow(whole, fold ?? []);
   const at = model.placed || !model.shapes.length ? placeFlow(model, direction) : await client.run((elk) => layoutFlow(model, elk, direction));
   // Too small to read what the colors mean
   const scene = viewScene({ ...model, legend: [] }, at, direction, view ?? "changes");

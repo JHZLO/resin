@@ -129,6 +129,14 @@ write   -> sent
 
 Connections are written outside the services, because the ones that matter most cross from one service into another. Services do not nest, and a shape outside every service belongs to none.
 
+### Folded services
+
+To see a long flow by its services, fold them: `resin --services` draws each service as one card with its name, its description and the number of shapes in it. In the [playground](playground.md#folded-services) a button does the same, and you open one service at a time. The document does not change.
+
+A connection inside a folded service is not drawn, and one that crosses its border ends at the card. Several between the same two ends are one arrow when they are drawn alike, solid or dashed, and give the same kind of answer. It says what each of them says, as in `paid / sent`. When that is too long for one line it ends in how many more there are, as in `paid and 3 more`. Shapes outside every service stay as they are.
+
+A folded flow is always laid out for you, because a [`layout` block](#layout) is for the whole flow.
+
 ## Direction
 
 resin lays the shapes out for you, left to right. What leads to a shape comes before it, in whatever order you write them. The same document can also be read top to bottom, which suits a long flow or a narrow page. The direction is chosen when you draw and is not part of the document: `--down` on the command line, `direction: "down"` in the library, or the arrow button in the playground.

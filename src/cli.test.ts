@@ -39,7 +39,7 @@ describe("the command line", () => {
     expect(result.stderr.endsWith("treat the remaining arguments as file names\n")).toBe(true);
   });
 
-  it.each([[], [valid, "--unknown"], [valid, "--look"], [valid, "--look", "wrong"], [valid, "extra.erd"], ["diff", valid], [valid, "--model", "--ast"], [valid, "--keys", "--names"], [valid, "--names", "--services"], [valid, "--services", "--model"], [valid, "--infer-refs"], [valid, "--markdown"], [valid, "--from-sql", "--curved"], ["diff", valid, valid, "--lint"], [valid, "--look", "graphite", "--look", "dark"], ["fmt"], ["fmt", valid, "--model"], ["fmt", valid, "--curved"], [valid, "--check"], ["diff", valid, valid, "--check"], [valid, "--to-sql"], [valid, "--to-sql", "db2"], [valid, "--service", "a"], [valid, "--to-sql", "mysql", "--curved"], [valid, "--to-sql", "mysql", "--model"], ["fmt", valid, "--to-sql", "mysql"], [flow, "--look", "wrong"], [flow, "--model", "--lint"], [flow, "--model", "--down"], [flow, flow], [flow, "--view"], [flow, "--view", "before"], [flow, "--view", "both", "--model"], [flow, "--markdown", "--lint"], [flow, "--markdown", "--view", "as-is"], [valid, "--view", "both"], ["diff", valid, valid, "--view", "both"], ["diff", flow, flow, "--lint"]])("rejects invalid arguments: %j", (...args) => {
+  it.each([[], [valid, "--unknown"], [valid, "--look"], [valid, "--look", "wrong"], [valid, "extra.erd"], ["diff", valid], [valid, "--model", "--ast"], [valid, "--keys", "--names"], [valid, "--names", "--services"], [valid, "--services", "--model"], [valid, "--infer-refs"], [valid, "--markdown"], [valid, "--from-sql", "--curved"], ["diff", valid, valid, "--lint"], [valid, "--look", "graphite", "--look", "dark"], ["fmt"], ["fmt", valid, "--model"], ["fmt", valid, "--curved"], [valid, "--check"], ["diff", valid, valid, "--check"], [valid, "--to-sql"], [valid, "--to-sql", "db2"], [valid, "--service", "a"], [valid, "--to-sql", "mysql", "--curved"], [valid, "--to-sql", "mysql", "--model"], ["fmt", valid, "--to-sql", "mysql"], [flow, "--look", "wrong"], [flow, "--model", "--lint"], [flow, "--model", "--down"], [flow, flow], [flow, "--view"], [flow, "--view", "before"], [flow, "--view", "both", "--model"], [flow, "--services", "--model"], [flow, "--services", "--markdown"], [flow, "--markdown", "--lint"], [flow, "--markdown", "--view", "as-is"], [valid, "--view", "both"], ["diff", valid, valid, "--view", "both"], ["diff", flow, flow, "--lint"]])("rejects invalid arguments: %j", (...args) => {
     const result = run(...args);
     expect(result.status).toBe(2);
     expect(result.stdout).toBe("");
@@ -249,11 +249,11 @@ describe("flowcharts on the command line", () => {
     expect(result.stderr).toContain("broken.flow:3:9: error: no shape is called `pay`");
   });
 
-  it.each([["--curved"], ["--keys"], ["--names"], ["--services"], ["--hide", "types"], ["--expand-audit"], ["--from-sql"], ["--to-sql", "mysql"], ["--check"]])("says that a schema option is not for flowcharts: %j", (...args) => {
+  it.each([["--curved"], ["--keys"], ["--names"], ["--hide", "types"], ["--expand-audit"], ["--from-sql"], ["--to-sql", "mysql"], ["--check"]])("says that a schema option is not for flowcharts: %j", (...args) => {
     const result = run(flow, ...args);
     expect(result.status).toBe(2);
     expect(result.stdout).toBe("");
-    expect(result.stderr).toMatch(`resin: ${args[0]} is not for flowcharts, which take --look, --down, --view, --model, --ast, --lint, --markdown\n`);
+    expect(result.stderr).toMatch(`resin: ${args[0]} is not for flowcharts, which take --look, --down, --view, --services, --model, --ast, --lint, --markdown\n`);
   });
 
   it("does not format a flowchart", () => {
@@ -286,6 +286,22 @@ describe("flowcharts on the command line", () => {
     expect(services("as-is")).toEqual(["intake"]);
     expect(services("both")).toEqual(["intake", "review"]);
     expect(services("to-be")).toEqual(["review"]);
+  });
+
+  it("draws each service as one card with --services, also of two files and without the layout of the document", () => {
+    const before = join(dir, "till.flow");
+    const after = join(dir, "till2.flow");
+    writeFileSync(before, "start visit\nservice till {\n  step pay\n  step print\n}\nvisit -> pay\npay -> print\nlayout {\n  visit  0,0\n  pay  300,0\n  print  300,120\n}\n");
+    writeFileSync(after, "start visit\nservice till {\n  step pay\n}\nservice mail {\n  step send\n}\nvisit -> pay\npay ~> send\n");
+    const cards = (svg: string) => [...svg.matchAll(/data-name="([^"]+)"/g)].map((m) => m[1]);
+    const one = run(before, "--services");
+    expect([one.status, one.stderr]).toEqual([0, ""]);
+    expect(cards(one.stdout)).toEqual(["visit", "service `till`"]);
+    expect(one.stdout).toContain(">2 shapes<");
+    const both = run("diff", before, after, "--services");
+    expect(cards(both.stdout)).toEqual(["visit", "service `till`", "service `mail`"]);
+    expect(both.stdout).toContain(">2 → 1 shape<");
+    expect(cards(run("diff", before, after, "--services", "--view", "as-is").stdout)).toEqual(["visit", "service `till`"]);
   });
 
   it("writes the whole diff to a pipe even when it exceeds the pipe buffer", () => {

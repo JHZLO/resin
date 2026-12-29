@@ -44,8 +44,19 @@ export interface FlowShape {
   at: FlowPoint | null;
   /** What its edge is drawn in, or null when nobody said */
   color: ShapeColor | null;
+  /** Only in what `foldFlow` gives: the shape stands for this service and all that is in it. Its name is
+   *  `serviceCardId(service)`, which no shape of a document can have */
+  card?: FlowCard;
   /** Left out of what is in both versions */
   change?: FlowChange<FlowShape>;
+}
+
+/** A folded service */
+export interface FlowCard {
+  service: string;
+  description: string | null;
+  /** How many shapes are in it */
+  count: number;
 }
 
 export interface FlowLink {
@@ -58,6 +69,8 @@ export interface FlowLink {
   index: number;
   /** The other line when identical connections are written separately with - and + */
   asIsIndex?: number;
+  /** The connections of the document this one stands for, when it is one for several to or from a folded service */
+  parts?: FlowLink[];
   change?: FlowChange<FlowLink>;
 }
 

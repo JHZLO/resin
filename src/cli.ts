@@ -2,8 +2,8 @@
 // Command-line entry: `resin <file.erd> [--look <look>] [--curved] [--down] [--hide <parts>] [--keys | --names | --services] [--expand-audit] | --model | --ast | --lint`,
 // `resin diff <before.erd> <after.erd> [--markdown]`, `resin fmt <file.erd>... [--check]`, or
 // `resin <file.sql> --from-sql [--infer-refs]`, or `resin <file.erd> --to-sql <db> [--service <s>]`.
-// A file that ends in .flow is a flowchart: `resin <file.flow> [--look <look>] [--down] [--view <view>] | --model | --ast | --lint | --markdown`
-// or `resin diff <before.flow> <after.flow> [--view <view>] [--markdown]`.
+// A file that ends in .flow is a flowchart: `resin <file.flow> [--look <look>] [--down] [--view <view>] [--services] | --model | --ast | --lint | --markdown`
+// or `resin diff <before.flow> <after.flow> [--view <view>] [--services] [--markdown]`.
 // Diagnostics go to stderr in compiler format; the result (the SVG, model JSON, syntax tree JSON or,
 // from SQL, resin source) goes to stdout. Exits with 1 when there are errors.
 
@@ -16,7 +16,7 @@ const USAGE = `usage: resin <file.erd> [options]
        resin fmt <file.erd>... [--check]
        resin <file.sql> --from-sql [--infer-refs]
        resin <file.erd> --to-sql <db> [--service <s>]
-       resin <file.flow> [--look <look>] [--down] [--view <view>]
+       resin <file.flow> [--look <look>] [--down] [--view <view>] [--services]
        resin <file.flow> --model | --ast | --lint | --markdown
        resin diff <before.flow> <after.flow> [--markdown] [drawing options]
 
@@ -56,6 +56,8 @@ const USAGE = `usage: resin <file.erd> [options]
     --view <view>  of a flowchart that holds two versions, or of a diff:
                    changes (default, both over each other with what differs
                    marked), both (next to each other), as-is or to-be
+    --services     draw each service as one card, with the connections
+                   between them only
     --markdown     print the changes between its two versions as Markdown
 
   --help           print this help and exit
@@ -114,7 +116,7 @@ async function run(): Promise<number> {
   const flow = files.slice(command ? 1 : 0).some(isFlow);
   if (command === "fmt" && flow) return usageError("fmt reads schemas, not flowcharts");
   if (command === "diff" && flow && !files.slice(1).every(isFlow)) return usageError("diff compares two schemas or two flowcharts, not one with the other");
-  const FLOW_OPTIONS = ["--look", "--down", "--view", "--model", "--ast", "--lint", "--markdown"];
+  const FLOW_OPTIONS = ["--look", "--down", "--view", "--services", "--model", "--ast", "--lint", "--markdown"];
   const schemaOnly = flow ? [...flags].find((flag) => !FLOW_OPTIONS.includes(flag)) : undefined;
   if (schemaOnly) return usageError(`${schemaOnly} is not for flowcharts, which take ${FLOW_OPTIONS.join(", ")}`);
   if (command === "fmt") {
@@ -166,7 +168,8 @@ async function run(): Promise<number> {
   async function drawFlow(model: FlowModel): Promise<string> {
     // A flowchart with a layout of its own is drawn without elkjs
     const elk: ElkLike = { layout: async (graph) => (await loadElk()).layout(graph) };
-    return (await toFlowSvg(model, elk, { ...drawing, view: view as FlowView })).svg + "\n";
+    const fold = flags.has("--services") ? model.services.map((s) => s.name) : undefined;
+    return (await toFlowSvg(model, elk, { ...drawing, view: view as FlowView, fold })).svg + "\n";
   }
 
   /** Print what the options ask for, of a schema or a flowchart, and its problems */

@@ -198,6 +198,14 @@ Click an area, anywhere between its shapes, to select it.
 - **Put a shape in or take it out**: drop it on the area, or drag it off. An area you have not resized grows with a shape at first, and lets go of it once it is well away from the others.
 - **Put one on another**: the smaller area is on top, so you can still select it. The two stay services of their own.
 
+### Folded services
+
+**Fold every service to one box**, in the dock next to the direction, shows a long flow by its services: [each is one card](flowcharts.md#folded-services), with only the arrows that lead from one to another. Press a card, or select it and press Enter, to see that service in full while the others stay folded. **Fold to one box**, in the bar of a selected service, folds it again. That button also folds a single service when none is folded. Press the button in the dock once more to open them all.
+
+While a service is folded the board is for looking: the tools rest, and when you try to draw, a message offers to open every service. The text can still be edited, and the drawing follows it. Folding never changes the text, so there is nothing to undo, and a flow you laid out by hand is back as it was when every service is open.
+
+In a [plan](#as-is-and-to-be) a card is marked when anything in its service differs. It counts as one change when you step through them, and its bar says what differs inside. Open it to step through each change.
+
 ### As is and to be
 
 Press the plan button, next to the direction, to plan a change to the flow. From then on the flow [as it is](flowcharts.md#as-is-and-to-be) stays, and what you edit on the board is the flow as it is to be: a shape you add is marked `+`, one you delete stays as `-`, and one you change is kept as it was next to what it becomes. The text shows the same marks; what you type there you mark yourself.
@@ -212,7 +220,7 @@ Share and Export keep the view you look at. The files menu has an example to sta
 
 ### Layout
 
-A new flowchart is laid out for you. The first time you drag a shape or a service, the page writes a [`layout` block](flowcharts.md#layout) with the position of every shape, so the others stay where they are. Lay out again removes the block and the sizes of services. The button next to it does the same in the other direction, left to right or top to bottom. Comments stay in the document when a layout or a service goes away. Both layout buttons are disabled while the text has errors.
+A new flowchart is laid out for you. The first time you drag a shape or a service, the page writes a [`layout` block](flowcharts.md#layout) with the position of every shape, so the others stay where they are. Lay out again removes the block and the sizes of services. The button next to it does the same in the other direction, left to right or top to bottom. Comments stay in the document when a layout or a service goes away. Both layout buttons are disabled while the text has errors, and while a service is folded in a flow with a `layout` block.
 
 If a layout you type or paste would put every shape out of sight, the board brings the drawing back into view. Pan or zoom while the editor updates and the board keeps your view.
 
@@ -232,13 +240,13 @@ Leaving the page or opening another file finishes what you are writing on a shap
 
 Open the same file in two tabs and each follows what the other saves. If you edit both before they catch up, the first save keeps the original name. The other tab continues in a copy.
 
-Share copies a link that carries the whole flowchart. Anyone with the link can read it. Opening it again reuses a file with the same source, direction and view, even if you renamed it. If none matches, the link starts a new file and leaves your edits in place.
+Share copies a link that carries the whole flowchart. Anyone with the link can read it. Opening it again reuses a file with the same source, direction, view and folded services, even if you renamed it. If none matches, the link starts a new file and leaves your edits in place.
 
-**Copy reading link**, in the Export menu, copies a link that opens the flowchart without the editor and the tools to draw. A reader can choose As is, To be, Both or Changes, step through the changes, zoom, change the theme and export, but not change the flowchart. **Edit a copy** makes a file of their own to edit. The flowchart is kept beside their own files, and the same link opens it again. The link carries the whole source, comments and both versions of a plan included, and anyone with the link can read it. It can also be [part of a page](embedding.md#a-diagram-in-a-page).
+**Copy reading link**, in the Export menu, copies a link that opens the flowchart without the editor and the tools to draw. A reader can choose As is, To be, Both or Changes, step through the changes, fold and open services, zoom, change the theme and export, but not change the flowchart. **Edit a copy** makes a file of their own to edit. The flowchart is kept beside their own files, and the same link opens it again. The link carries the whole source, comments and both versions of a plan included, and anyone with the link can read it. It can also be [part of a page](embedding.md#a-diagram-in-a-page).
 
 **Copy image**, first in the Export menu, copies the drawing as it is shown, in the current theme, to paste into a chat or a document. If the browser does not allow it, save the PNG image instead. Copy SVG copies the plain drawing as SVG code: a chat shows it as text.
 
-Export also saves a PNG, an SVG (plain, light or dark) or the source as a `.flow` file. [Plain SVG](svg.md#looks) has a transparent background and its ink follows the reader's system theme. Fix errors in the text before exporting a drawing. You can always download or copy the source.
+Export also saves a PNG, an SVG (plain, light or dark) or the source as a `.flow` file. [Plain SVG](svg.md#looks) has a transparent background and its ink follows the reader's system theme. A drawing shows folded services as the board does. Fix errors in the text before exporting a drawing. You can always download or copy the source.
 
 ### Keys on the board
 
@@ -255,7 +263,7 @@ Press `?` on the board or click **Keyboard shortcuts** next to Fit to see the ke
 | Shift + drag | Select shapes in an area |
 | Tab | Add the next step after the selected shape |
 | Shift + Tab | Focus the selection bar. Tab moves through its buttons, in Safari Option + Tab. Esc closes a menu first, then returns to the selection |
-| Enter | Place a shape or service, start writing on the selection, or finish writing |
+| Enter | Place a shape or service, start writing on the selection, open a folded service, or finish writing |
 | Shift + Enter | While you write in a shape: start a new line |
 | Arrow keys | Move the selected shapes or service; with Shift, farther; with Alt, go to the next shape instead |
 | Delete or Backspace | Delete what is selected, a service with its shapes |

@@ -20,6 +20,7 @@ export { formatDiagnostic, hasErrors } from "../diagnostics.ts";
 export { FLOW_VERSIONS, NODE_KINDS, OUTCOMES, SHAPE_COLORS } from "./ast.ts";
 export { FLOW_LINT_RULES, checkFlow, lintFlow } from "./checker.ts";
 export { diffFlow, diffFlowMarkdown, flowVersion } from "./diff.ts";
+export { foldFlow } from "./fold.ts";
 export { lowerFlow } from "./model.ts";
 export { parseFlow } from "./parser.ts";
 export { FLOW_VIEWS } from "./scene.ts";

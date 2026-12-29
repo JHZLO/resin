@@ -5,7 +5,8 @@
 import type { ChangeKind } from "../diff.ts";
 import { CARD_RADIUS, type ElkLike, GRID_STEP, type Ink, SANS, STANDALONE_STYLE, type SvgLook, areaInk, diffInk, esc, fill, inkOf, stageOf, stageSvg, stroke } from "../svg.ts";
 import type { NodeKind, ShapeColor } from "./ast.ts";
-import { type Direction, FONT, LABEL_GAP, LABEL_PAD, LINE, diamond, headingWidth, labelSize, layoutFlow, shorten } from "./geometry.ts";
+import { foldFlow } from "./fold.ts";
+import { CARD, type Direction, FONT, type FlowBox, LABEL_GAP, LABEL_PAD, LINE, cardHead, diamond, headingWidth, labelSize, layoutFlow, shorten } from "./geometry.ts";
 import type { FlowModel, FlowPoint } from "./model.ts";
 import { BADGE, type FlowScene, type FlowView, HEAD, type Hue, LEGEND, type LabelBox, type SceneArea, type SceneLine, type SceneShape, cut, headingRoom, labelBox, lineHasBadge, ownName, viewScene } from "./scene.ts";
 
@@ -77,8 +78,22 @@ export function badgeMarkup(change: ChangeKind, ink: FlowInk): string {
   return `<circle r="${BADGE}" ${fill(ink.hues[change])}${ink.board ? ` ${stroke(ink.board)} stroke-width="2"` : ""}/><path d="${SIGN[change]}" fill="none" ${stroke(ink.onChange)} stroke-width="1.7" stroke-linecap="round"/>`;
 }
 
+/** What a folded service says inside its outline. The heading is the schema drawing's: a band with the name */
+function cardMarkup(card: NonNullable<FlowBox["card"]>, { w, h, gone }: Pick<SceneShape, "w" | "h" | "gone">, ink: FlowInk): string {
+  const [left, top, head] = [-w / 2, -h / 2, cardHead(card)];
+  const room = w - 2 * CARD.pad;
+  const [name, description] = [shorten(card.service, FONT, room), shorten(card.description ?? "", 12, room)];
+  const title = name !== card.service || description !== (card.description ?? "") ? `<title>${esc(card.service)}${card.description ? " " + esc(card.description) : ""}</title>` : "";
+  const r = CARD_RADIUS;
+  const band = `M${left} ${top + head}V${top + r}A${r} ${r} 0 0 1 ${left + r} ${top}H${-left - r}A${r} ${r} 0 0 1 ${-left} ${top + r}V${top + head}Z`;
+  const line = (y: number, text: string, more = "") => `<text x="${left + CARD.pad}" y="${f(top + y)}"${more}>${text}</text>`;
+  const quiet = `font-size="12" font-weight="400" ${fill(ink.muted)}`;
+  const count = `${card.was === undefined ? "" : `${card.was} → `}${card.count} ${card.count === 1 ? "shape" : "shapes"}`;
+  return `${title}<path class="fl-card" d="${band}" ${fill(ink.wash)}/><path d="M${left} ${top + head}H${-left}" fill="none" ${stroke(ink.edge)}/><g class="fl-text" ${fill(ink.text)} font-size="${FONT}" font-weight="600">${line(23, esc(name), gone ? ` ${STRUCK} ${FADED}` : "")}${card.description ? line(42, esc(description), ` ${quiet}`) : ""}${line(head + 19.5, count, ` ${quiet}`)}</g>`;
+}
+
 /** What is inside a shape's group: its outline and what it says, around its own middle */
-export function shapeMarkup(s: Pick<SceneShape, "kind" | "w" | "h" | "lines" | "was" | "move" | "change" | "gone" | "color">, ink: FlowInk): string {
+export function shapeMarkup(s: Pick<SceneShape, "kind" | "w" | "h" | "lines" | "was" | "move" | "change" | "gone" | "color" | "card">, ink: FlowInk): string {
   const d = outline(s.kind, s.w, s.h);
   const solid = s.kind === "start";
   const color = s.color ? ink.colors[s.color] : s.change && ink.hues[s.change][0];
@@ -92,7 +107,8 @@ export function shapeMarkup(s: Pick<SceneShape, "kind" | "w" | "h" | "lines" | "
   const title = s.move && s.move.text !== s.move.full ? `<title>${esc(s.move.full)}</title>` : "";
   const move = s.move ? `<text class="fl-move" y="${f(top + count * LINE)}" font-size="12" font-weight="400" ${fill(solid ? ink.onSolid : ink.muted)}>${esc(s.move.text)}</text>` : "";
   const text = [...s.was, ...s.lines].map((line, i) => `<text y="${f(top + i * LINE)}"${s.gone || i < s.was.length ? ` ${STRUCK} ${FADED}` : ""}>${esc(line)}</text>`).join("");
-  return `${title}<path class="fl-shape" d="${d}" ${fill(solid ? ink.solid : ink.panel)} ${rim}/>${lid}<g class="fl-text" ${fill(solid ? ink.onSolid : ink.text)} text-anchor="middle" font-size="${FONT}" font-weight="500">${text}${move}</g>${s.change ? `<g class="fl-badge" transform="translate(${spot.x} ${spot.y})">${badgeMarkup(s.change, ink)}</g>` : ""}`;
+  const said = s.card ? cardMarkup(s.card, s, ink) : `<g class="fl-text" ${fill(solid ? ink.onSolid : ink.text)} text-anchor="middle" font-size="${FONT}" font-weight="500">${text}${move}</g>`;
+  return `${title}<path class="fl-shape" d="${d}" ${fill(solid ? ink.solid : ink.panel)} ${rim}/>${lid}${said}${s.change ? `<g class="fl-badge" transform="translate(${spot.x} ${spot.y})">${badgeMarkup(s.change, ink)}</g>` : ""}`;
 }
 
 /** A line through corners, rounded */
@@ -247,7 +263,7 @@ export function sceneMarkup(scene: FlowScene, ink: FlowInk): string {
     ...scene.areas.map((a) => `<g class="fl-service" data-service="${esc(ownName(a.name))}" transform="translate(${a.x} ${a.y})">${areaMarkup(a, ink, headingRoom(a, scene.areas))}</g>`),
     ...bands.map(([kind, d]) => bandMarkup(kind, d, ink)),
     ...painted(scene.lines).map((l) => `<g class="fl-line" data-from="${esc(ownName(l.from))}" data-to="${esc(ownName(l.to))}">${lineMarkup(l, ink, labels)}</g>`),
-    ...scene.shapes.map((s) => `<g class="fl-node" data-name="${esc(ownName(s.name))}" transform="translate(${s.x} ${s.y})">${shapeMarkup(s, ink)}</g>`),
+    ...scene.shapes.map((s) => `<g class="fl-node" data-name="${esc(ownName(s.name))}"${s.card ? ` data-service="${esc(s.card.service)}"` : ""} transform="translate(${s.x} ${s.y})">${shapeMarkup(s, ink)}</g>`),
     ...(scene.legend.length ? [`<g class="fl-legend">${legendMarkup(scene.legend, ink)}</g>`] : []),
   ].join("\n");
 }
@@ -260,6 +276,9 @@ export interface FlowSvgOptions {
   /** Of a flow that holds two versions: one of them ("as-is", "to-be"), the two next to each other
    *  ("both"), or over each other with what differs marked ("changes", the default) */
   view?: FlowView;
+  /** Services drawn as one card each: only the connections that cross their border are drawn. A flow
+   *  with one of them is laid out anew, also when the document has its own layout */
+  fold?: readonly string[];
   /** For an SVG file of its own: graphite then follows the reader's light or dark setting */
   standalone?: boolean;
 }
@@ -278,11 +297,12 @@ const MARGIN = 24;
 /** Draw a flow. The layout needs ELK (`new ELK()` from elkjs) unless the document has its own */
 export async function toFlowSvg(model: FlowModel, elk: ElkLike, options: FlowSvgOptions = {}): Promise<FlowSvgResult> {
   const direction = options.direction ?? "right";
+  if (options.fold) model = foldFlow(model, options.fold);
   return sceneSvg(viewScene(model, await layoutFlow(model, elk, direction), direction, options.view ?? "changes"), options);
 }
 
 /** A scene as a drawing of its own */
-export function sceneSvg(scene: FlowScene, options: Omit<FlowSvgOptions, "direction" | "view"> = {}): FlowSvgResult {
+export function sceneSvg(scene: FlowScene, options: Omit<FlowSvgOptions, "direction" | "view" | "fold"> = {}): FlowSvgResult {
   const { look = "graphite", standalone = false } = options;
   const stage = stageOf(look);
   // The board's dots keep their places under the shapes: the drawing starts on one of them
@@ -290,8 +310,9 @@ export function sceneSvg(scene: FlowScene, options: Omit<FlowSvgOptions, "direct
   const width = Math.ceil(scene.bounds.x + scene.bounds.w + MARGIN - from.x);
   const height = Math.ceil(scene.bounds.y + scene.bounds.h + MARGIN - from.y);
   const board = stage ? stageSvg(stage, (name) => `fl-${name}`, width, height) : null;
-  const count = new Set(scene.shapes.map((s) => ownName(s.name))).size;
-  const label = `Flowchart: ${count} ${count === 1 ? "shape" : "shapes"}`;
+  const count = (card: boolean) => new Set(scene.shapes.filter((s) => !!s.card === card).map((s) => ownName(s.name))).size;
+  const [shapes, cards] = [count(false), count(true)];
+  const label = `Flowchart: ${shapes} ${shapes === 1 ? "shape" : "shapes"}${cards ? `, ${cards} folded ${cards === 1 ? "service" : "services"}` : ""}`;
   const svg = [
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" class="rz rz-${look}" role="img" aria-label="${label}" font-family="${SANS}">`,
     standalone && !stage ? STANDALONE_STYLE : "",

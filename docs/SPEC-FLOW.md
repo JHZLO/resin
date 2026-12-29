@@ -248,6 +248,15 @@ A shape that moves between services names its service in each half of `both`. In
 the old and new services with an arrow between them. A move into or out of a service uses
 "No service" for the other side.
 
+A **folded service** (`fold: [names]`, `--services` for every service) is one card in the place of its
+shapes: the name and the description of the service as a heading, and below it how many shapes it has.
+Connections inside it are not drawn, and those that cross its border end at the card. Connections with
+the same two ends, the same arrow and the same meaning are one there, which says each text once, or the
+first ones and how many more there are when that is too long for a line. A flow with a folded service is
+laid out anew, whatever its `layout` says. In `changes` a card has the mark of a shape: `+` or `-` when
+all its shapes are in one version only, `~` when anything else in it differs. It counts the shapes of
+the version it shows, and `changes` shows both numbers when they are not the same.
+
 A shape with a color of its own has it on its edge, a `store` also on its lid. It keeps that color where
 it differs between two versions, faded where it is removed: its badge says how it differs.
 

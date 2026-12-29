@@ -81,7 +81,7 @@
   </section>
   <div class="pane-edge" id="pane-edge" role="separator" aria-orientation="vertical" aria-controls="source" aria-label="Resize the editor" title="Drag to resize, double-click to reset" tabindex="0"></div>
   <section class="pane-board" aria-label="Board">
-    <div class="viewport rz-viewer is-grid" id="viewport" tabindex="0" role="application" aria-label="Flowchart board. Arrow keys move the selected shape, Alt with an arrow key goes to the next one, Enter writes, Tab adds the next step, Shift + Tab focuses the selection bar.">
+    <div class="viewport rz-viewer is-grid" id="viewport" tabindex="0" role="application" aria-label="Flowchart board. Arrow keys move the selected shape, Alt with an arrow key goes to the next one, Enter writes or opens a folded service, Tab adds the next step, Shift + Tab focuses the selection bar.">
       <div class="rz-content" id="content"></div>
     </div>
     <div class="empty" id="empty" hidden>
@@ -127,6 +127,7 @@
           <span class="sep" aria-hidden="true"></span>
           <button type="button" id="tidy" aria-label="Lay out again" title="Lay out again" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="6.5" height="5" rx="1.5"/><rect x="14.5" y="4" width="6.5" height="5" rx="1.5"/><rect x="14.5" y="15" width="6.5" height="5" rx="1.5"/><path d="M9.5 6.5h5M17.75 9v6"/></svg></button>
           <button type="button" id="direction" aria-label="Read downward" title="Read downward"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h15M13.5 6.5 19 12l-5.5 5.5"/></svg></button>
+          <button type="button" id="fold" aria-label="Fold the services" title="Fold every service to one box" aria-pressed="false" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="9.2" width="17" height="5.6" rx="1.8"/><path d="m9 2.6 3 2.9 3-2.9M9 21.4l3-2.9 3 2.9"/></svg></button>
           <span class="sep" aria-hidden="true"></span>
           <button type="button" id="plan" aria-label="Plan a change: as is and to be" title="Plan a change: as is and to be" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.8" y="5" width="7.4" height="14" rx="2" stroke-dasharray="3 2.6"/><rect x="13.8" y="5" width="7.4" height="14" rx="2"/><path d="M17.5 9.8v4.4M15.3 12h4.4"/></svg></button>
         </div>
@@ -150,6 +151,7 @@
             <p>Move the selection<kbd>Arrows</kbd></p>
             <p>Move farther<kbd>Shift + arrows</kbd></p>
             <p>Go to another shape<kbd>Alt + arrows</kbd></p>
+            <p>Open a folded service<kbd>Enter</kbd></p>
             <p>Next change<kbd>N</kbd></p>
             <p>Previous change<kbd>Shift + N</kbd></p>
             <p>Go to the selection bar<kbd>Shift + Tab</kbd></p>

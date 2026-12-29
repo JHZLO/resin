@@ -13,7 +13,9 @@ export const KIND_NAMES: Record<NodeKind, string> = { start: "Start", step: "Ste
 export type Subject =
   | { is: "shapes"; count: number; /** Of the one shape selected */ kind: NodeKind | null; /** undefined: not all in one */ service: string | null | undefined; /** undefined: not all in one */ color: ShapeColor | null | undefined; /** What the colors mean */ legend: readonly FlowMeaning[]; services: readonly { name: string; description: string | null }[]; note: string; advice?: string; pending: boolean; back: Back }
   | { is: "line"; async: boolean; outcome: Outcome | null; note: string; back: Back }
-  | { is: "service"; /** The shapes in it */ count: number; /** Its area has a size of its own */ sized: boolean; back: Back };
+  | { is: "service"; /** The shapes in it */ count: number; /** Its area has a size of its own */ sized: boolean; /** Others are folded, and nothing can be edited */ rests: boolean; back: Back }
+  /** A folded service, and anything else while there is one: only to be read */
+  | { is: "card" | "note"; note: string };
 
 /** What can be taken back to how it is: some of it ("changed"), or all of it because it is gone ("gone") */
 export type Back = "changed" | "gone" | null;
@@ -32,6 +34,8 @@ export interface BarEvents {
   service(name: string | null): void;
   /** Give the area of a service back to its shapes: close around them */
   fit(): void;
+  /** Draw the service that is selected as one card, or the card in full */
+  fold(folded: boolean): void;
   /** Take a service away and leave its shapes */
   dissolve(): void;
   /** Take back what a plan does to them */
@@ -40,7 +44,7 @@ export interface BarEvents {
 }
 
 /** Room for the dots between the bar and a shape; a line and an area have none */
-const CLEAR = { shapes: 34, line: 16, service: 16 };
+const CLEAR = { shapes: 34, line: 16, service: 16, card: 16, note: 16 };
 
 /** The arrow keys walk through the entries of a menu, from the one that has the focus or else the checked one */
 export function walk(items: readonly HTMLElement[], e: KeyboardEvent): boolean {
@@ -142,6 +146,7 @@ export class Bar {
     else if (b.dataset.do === "restore") this.on.restore();
     else if (b.dataset.do === "fit") this.on.fit();
     else if (b.dataset.do === "dissolve") this.on.dissolve();
+    else if (b.dataset.do === "fold" || b.dataset.do === "open") this.on.fold(b.dataset.do === "fold");
     else if (b.dataset.do === "service" || b.dataset.do === "color") this.openMenu(this.opened === b.dataset.do ? null : b.dataset.do);
   }
 
@@ -151,7 +156,9 @@ export class Bar {
     if (!this.opened) {
       if (this.box.hidden) return false;
       if (e.key === "Tab" && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && (e.target === viewport || e.target === document.body)) {
-        this.inner.querySelector("button")!.focus({ preventScroll: true });
+        const first = this.inner.querySelector("button");
+        if (!first) return false;
+        first.focus({ preventScroll: true });
         this.fromBoard = true;
       } else if (e.key === "Escape" && this.fromBoard) viewport.focus({ preventScroll: true });
       else return false;
@@ -262,8 +269,9 @@ export class Bar {
     this.box.classList.toggle("is-instant", !animate);
     const button = (attrs: string, label: string, icon: string, text = "") => `<button type="button" ${attrs} aria-label="${label}" title="${label}">${icon}${text}</button>`;
     // The same row stays for the same kind of selection, so its highlight can glide
-    const shape = subject.is !== "shapes" ? subject.is : subject.kind ? "shape" : "shapes";
-    const gone = subject.back === "gone";
+    const rests = subject.is === "card" || subject.is === "note" || (subject.is === "service" && subject.rests);
+    const shape = subject.is === "service" && rests ? "opened" : subject.is !== "shapes" ? subject.is : subject.kind ? "shape" : "shapes";
+    const gone = "back" in subject && subject.back === "gone";
     if (this.drawn !== `${shape} ${gone}`) {
       this.drawn = `${shape} ${gone}`;
       this.openMenu(null);
@@ -274,8 +282,12 @@ export class Bar {
       const service = button('data-do="service" aria-haspopup="menu" aria-expanded="false"', "Service", ICONS.service, `<span class="ctx-service"></span>${ICONS.chevron}`);
       const restore = button('data-do="restore"', "Back to as is", ICONS.restore, gone ? "Restore" : "");
       const end = restore + button('data-do="remove"', "Delete (Backspace)", ICONS.remove);
-      const area = button('data-do="write"', "Name (Enter)", ICONS.text) + button('data-do="fit"', "Fit to its shapes", ICONS.fit) + button('data-do="dissolve"', "Remove the area, keep its shapes", ICONS.dissolve) + button('data-do="remove"', "", ICONS.remove);
-      if (gone) this.inner.innerHTML = `<span class="ctx-count"></span>${restore}`;
+      const area = button('data-do="write"', "Name (Enter)", ICONS.text) + button('data-do="fit"', "Fit to its shapes", ICONS.fit) + button('data-do="fold"', "Fold to one box", ICONS.fold) + button('data-do="dissolve"', "Remove the area, keep its shapes", ICONS.dissolve) + button('data-do="remove"', "", ICONS.remove);
+      const folds = shape === "card" ? button('data-do="open"', "Open (Enter)", ICONS.open, "Open") : shape === "opened" ? button('data-do="fold"', "Fold to one box", ICONS.fold, "Fold") : "";
+      this.box.classList.toggle("is-read", rests);
+      this.inner.hidden = shape === "note";
+      if (rests) this.inner.innerHTML = folds;
+      else if (gone) this.inner.innerHTML = `<span class="ctx-count"></span>${restore}`;
       else this.inner.innerHTML = shape === "service" ? area : shape === "line" ? lines + write + end : shape === "shape" ? kinds + write + color + service + end : `<span class="ctx-count"></span>${color}${service}${end}`;
       const row = this.inner.querySelector<HTMLElement>(".pills");
       this.pill = row && new Pill(row);
@@ -285,12 +297,12 @@ export class Bar {
     if (name && subject.is === "shapes") name.textContent = subject.service === undefined ? "Several" : (subject.service ?? "No service");
     const n = this.inner.querySelector(".ctx-count");
     if (n) n.textContent = `${subject.is === "shapes" && subject.count > 1 ? `${subject.count} shapes` : ""}${gone ? " Only as is" : ""}`.trim();
-    if (subject.is === "service" && !gone) {
-      for (const what of ["fit", "dissolve"]) this.inner.querySelector<HTMLElement>(`[data-do="${what}"]`)!.hidden = !subject.count || (what === "fit" && !subject.sized);
+    if (subject.is === "service" && !gone && !rests) {
+      for (const what of ["fit", "fold", "dissolve"]) this.inner.querySelector<HTMLElement>(`[data-do="${what}"]`)!.hidden = !subject.count || (what === "fit" && !subject.sized);
       const remove = this.inner.querySelector<HTMLElement>('[data-do="remove"]')!;
       remove.title = subject.count ? "Delete with its shapes (Backspace)" : "Delete (Backspace)";
       remove.setAttribute("aria-label", remove.title);
-    } else this.inner.querySelector<HTMLElement>('[data-do="restore"]')!.hidden = !subject.back;
+    } else if ("back" in subject && !rests) this.inner.querySelector<HTMLElement>('[data-do="restore"]')!.hidden = !subject.back;
     const on = subject.is === "line" ? `[data-async="${subject.async}"]` : subject.is === "shapes" ? `[data-kind="${subject.kind}"]` : "none";
     for (const b of this.inner.querySelectorAll<HTMLElement>("[data-kind], [data-async]")) b.setAttribute("aria-pressed", String(b.matches(on)));
     if (subject.is === "line") for (const b of this.inner.querySelectorAll<HTMLElement>("[data-outcome]")) b.setAttribute("aria-pressed", String(b.dataset.outcome === subject.outcome));

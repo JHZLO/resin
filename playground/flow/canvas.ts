@@ -89,6 +89,10 @@ export interface BoardEvents {
   /** The tool for a service has made an area; `names` are the shapes outside every service that it covers */
   enclose(area: FlowRect, names: string[], half: string): void;
   rename(target: Part): void;
+  /** The card of a folded service was pressed */
+  open(card: string): void;
+  /** The hand wanted to draw while the board is locked */
+  refused(): void;
   /** Something moved on the screen: whatever floats over the board follows */
   frame(animate: boolean): void;
 }
@@ -98,6 +102,8 @@ export interface ShowOptions {
   animate?: boolean;
   /** A shape that changed its name keeps its element */
   renamed?: { from: string; to: string };
+  /** Services were folded or opened: everything that comes fades in while the rest makes room */
+  folding?: boolean;
 }
 
 interface ShapeView {
@@ -221,8 +227,9 @@ export class Board {
   readonly view: PanZoom;
   scene: FlowScene = { shapes: [], lines: [], areas: [], titles: [], legend: [], bounds: { x: 0, y: 0, w: 0, h: 0 } };
   selection: Selection = NOTHING;
-  /** Editing is off while the text has errors, when the drawing shows an older version of it, and in a
-   *  flowchart that is only for reading: what is on the board can still be selected, and a drag pans */
+  /** Editing is off while the text has errors, when the drawing shows an older version of it, while a
+   *  service is folded, when it does not show all of it, and in a flowchart that is only for reading:
+   *  what is on the board can still be selected, and a drag pans */
   locked = false;
   private direction: Direction = "right";
   /** A text on the board is being written: the hand is on the keys, the dots stay away */
@@ -368,15 +375,17 @@ export class Board {
     this.time = now;
     for (const v of this.lines.values()) this.trace(v, now);
     const areas = new Map([...this.areas].map(([name, v]) => [name, this.edges(v, now)]));
+    // The card of a service grows out of its area, and the area out of the card
+    for (const v of this.shapes.values()) if (v.shape.card) areas.set(v.shape.card.service + halfOf(v.shape.name), this.boxOf(v, now));
     if (options.renamed) for (const half of ["", AS_IS]) this.rekey(options.renamed.from + half, options.renamed.to + half);
 
     const names = new Set(scene.shapes.map((s) => s.name));
     for (const [name, v] of this.shapes) if (!names.has(name)) this.leave(this.shapes, name, v.g);
-    for (const shape of scene.shapes) this.showShape(shape, now, animate);
+    for (const shape of scene.shapes) this.showShape(shape, shape.card && areas.get(shape.card.service + halfOf(shape.name)), now, animate, options.folding);
 
     const keys = new Set(scene.lines.map((l) => l.key));
     for (const [key, v] of this.lines) if (!keys.has(key)) this.leave(this.lines, key, v.g);
-    for (const line of scene.lines) this.showLine(line, now, animate);
+    for (const line of scene.lines) this.showLine(line, now, animate, options.folding);
     this.stack();
 
     const services = new Set(scene.areas.map((a) => a.name));
@@ -463,7 +472,14 @@ export class Board {
     setTimeout(() => g.remove(), still() ? 0 : 140);
   }
 
-  private showShape(shape: SceneShape, now: number, animate: boolean): void {
+  /** Fade in, where nothing springs */
+  private arrive(g: SVGGElement): void {
+    g.classList.add("is-new");
+    // Put in again, it would fade in once more
+    setTimeout(() => g.classList.remove("is-new"), 200);
+  }
+
+  private showShape(shape: SceneShape, area: Edges | undefined, now: number, animate: boolean, folding = false): void {
     let v = this.shapes.get(shape.name);
     if (!v) {
       const g = make("g", "fl-node", this.layers.shapes);
@@ -474,7 +490,12 @@ export class Board {
         // The hand has just drawn it: it is there already, a little off the grid
         [v.dx, v.dy] = [from.x - shape.x, from.y - shape.y];
         v.motion = spring(now, ...SETTLE);
-      } else if (animate) v.pop = spring(now, ...POP);
+      } else if (animate && area) {
+        const [l, t, r, b] = area;
+        [v.dx, v.dy, v.dw, v.dh] = [(l + r) / 2 - shape.x, (t + b) / 2 - shape.y, r - l - shape.w, b - t - shape.h];
+        v.motion = tween(now, LAYOUT_MS);
+      } else if (animate && folding) this.arrive(g);
+      else if (animate) v.pop = spring(now, ...POP);
     } else if (!v.held) {
       const left = v.motion?.left(now) ?? 0;
       const rest = { x: v.shape.x + v.dx * left - shape.x, y: v.shape.y + v.dy * left - shape.y, w: v.shape.w + v.dw * left - shape.w, h: v.shape.h + v.dh * left - shape.h };
@@ -486,13 +507,14 @@ export class Board {
     } else [v.dx, v.dy] = [v.shape.x + v.dx - shape.x, v.shape.y + v.dy - shape.y];
     v.shape = shape;
     v.g.dataset.name = shape.name;
-    const drawn = JSON.stringify([shape.kind, shape.lines, shape.was, shape.move, shape.change, shape.gone, shape.color]);
+    const drawn = JSON.stringify([shape.kind, shape.lines, shape.was, shape.move, shape.change, shape.gone, shape.color, shape.card]);
     if (v.drawn !== drawn) {
       // The badge lands only when the shape gets another one
       v.g.classList.toggle("is-marked", animate && (v.g.dataset.change ?? null) !== shape.change);
       v.drawn = drawn;
       v.body.innerHTML = shapeMarkup(shape, INK);
       v.g.classList.toggle("is-solid", shape.kind === "start");
+      v.g.classList.toggle("is-card", shape.card !== undefined);
       if (shape.change) v.g.dataset.change = shape.change;
       else delete v.g.dataset.change;
       if (shape.color) v.g.dataset.color = shape.color;
@@ -501,7 +523,7 @@ export class Board {
     }
   }
 
-  private showLine(line: SceneLine, now: number, animate: boolean): void {
+  private showLine(line: SceneLine, now: number, animate: boolean, folding = false): void {
     let v = this.lines.get(line.key);
     if (!v) {
       const g = make("g", "fl-line", this.layers.lines);
@@ -514,6 +536,7 @@ export class Board {
       this.lines.set(line.key, v);
       const from = this.seed?.half === halfOf(line.key) ? this.seed.points : null;
       if (animate && from && from.length > 1) this.reroute(v, line, from, line.at, tween(now, REROUTE_MS));
+      else if (animate && folding) this.arrive(g);
       else if (animate) v.draw = spring(now, ...DRAW);
       if (animate) v.pop = from ? spring(now, ...POP) : null;
     } else if (JSON.stringify(v.line.points) !== JSON.stringify(line.points) || v.line.at.x !== line.at.x || v.line.at.y !== line.at.y) {
@@ -599,10 +622,11 @@ export class Board {
     let v = this.areas.get(area.name);
     const shapes = this.scene.shapes.filter((s) => s.service === area.name).map((s) => s.name);
     if (!v) {
-      const g = make("g", animate ? "fl-service is-new" : "fl-service", this.layers.areas);
+      const g = make("g", animate && !was ? "fl-service is-new" : "fl-service", this.layers.areas);
       g.dataset.service = area.name;
       v = { area, g, shapes, hand: null, rest: [0, 0, 0, 0], motion: null, drawn: "" };
       this.areas.set(area.name, v);
+      if (was) this.glide(v, was, now, animate ? tween(now, LAYOUT_MS) : null);
     } else {
       const other = !v.hand && (String(v.shapes) !== String(shapes) || JSON.stringify(v.area.given) !== JSON.stringify(area.given));
       [v.area, v.shapes] = [area, shapes];
@@ -651,12 +675,12 @@ export class Board {
       if (v.g.dataset.size !== size) {
         v.g.dataset.size = size;
         const [sw, sh] = size.split(" ").map(Number);
-        // The outline only: what the shape says does not change with its size
+        // The outline only: what the shape says does not change with its size. On a card it stands in the corner
         const next = document.createElementNS(SVG, "g");
         next.innerHTML = shapeMarkup({ ...v.shape, w: sw, h: sh, lines: [], was: [] }, INK);
-        const [mine, theirs] = [v.body, next].map((g) => [...g.querySelectorAll("path, .fl-badge")]);
+        const [mine, theirs] = [v.body, next].map((g) => [...g.querySelectorAll("path, .fl-badge, .fl-card ~ .fl-text > text")]);
         mine.forEach((el, i) => {
-          for (const name of ["d", "transform"]) if (el.hasAttribute(name)) el.setAttribute(name, theirs[i].getAttribute(name)!);
+          for (const name of ["d", "transform", "x", "y"]) if (el.hasAttribute(name)) el.setAttribute(name, theirs[i].getAttribute(name)!);
         });
       }
     }
@@ -1075,9 +1099,9 @@ export class Board {
   revealLabel({ x, y, w, h }: LabelBox, animate = true, fit = false): void {
     this.bring([x - w / 2, y - h / 2, x + w / 2, y + h / 2], animate, fit);
   }
-  revealArea(service: string): void {
+  revealArea(service: string, animate = false, fit = false): void {
     const a = this.scene.areas.find((area) => area.name === service);
-    if (a) this.bring(edgesOf(a), false);
+    if (a) this.bring(edgesOf(a), animate, fit);
   }
   /** Only pan if the name is out of sight. It can be past another area in the corner. */
   revealName(at: FlowPoint): void {
@@ -1193,6 +1217,8 @@ export class Board {
 
   private tap(target: Element): void {
     const p = this.at();
+    // The second press of a double one was for the card that the first one has opened
+    if (this.tapped?.key === "open" && performance.now() - this.tapped.time < 380 && Math.hypot(this.press.x - this.tapped.x, this.press.y - this.tapped.y) < TWICE) return;
     if (this.tool && !this.locked) return this.tool === "service" ? this.enclose(null) : this.put(this.tool, p);
     const dot = target.closest<SVGGElement>(".fl-dot");
     if (dot && !this.locked) return this.on.next(this.dotLayer.dataset.name!, Number(dot.dataset.side) as Side);
@@ -1207,6 +1233,11 @@ export class Board {
     const { x, y } = this.press;
     const twice = this.tapped?.key === key && now - this.tapped.time < 380 && (key !== "" || Math.hypot(x - this.tapped.x, y - this.tapped.y) < TWICE);
     this.tapped = twice ? null : { key, time: now, x, y };
+    if (shape !== undefined && !this.press.shift && this.shapes.get(shape)?.shape.card) {
+      this.tapped = { key: "open", time: now, x, y };
+      return this.on.open(shape);
+    }
+    if (twice && this.locked) this.on.refused();
     if (twice && !this.locked) {
       if (shape !== undefined) return this.on.rename({ shape });
       if (line !== undefined) return this.on.rename({ line });
@@ -1224,7 +1255,10 @@ export class Board {
   /** A drag begins: true when the board takes it, false to pan */
   private grab(target: Element): boolean {
     const from = this.press.at;
-    if (this.locked) return false;
+    if (this.locked) {
+      if (target.closest(".fl-node")) this.on.refused();
+      return false;
+    }
     if (this.tool) return this.begin({ kind: "place", from });
     const dot = target.closest<SVGGElement>(".fl-dot");
     if (dot) {

@@ -89,6 +89,26 @@ describe("the flowcharts of this browser", () => {
     expect(files.list().map((f) => f.reading)).toEqual([true, undefined]);
   });
 
+  it("keeps which services are folded, and passes over what is no list of names", () => {
+    const { values, files } = setup();
+    files.save(file("a", { fold: ["mail", "orders"] }));
+    values.set(FlowFiles.key(file("b")), JSON.stringify({ ...file("b"), fold: ["orders", 7, null, "mail", "orders"] }));
+    for (const [id, fold] of Object.entries({ c: "orders", d: { 0: "orders" }, e: [], f: [{}] })) values.set(FlowFiles.key(file(id)), JSON.stringify({ ...file(id), fold }));
+    expect(Object.fromEntries(files.list().map((f) => [f.id, f.fold]))).toEqual({ a: ["mail", "orders"], b: ["mail", "orders"], c: undefined, d: undefined, e: undefined, f: undefined });
+  });
+
+  it("tells files apart by their folded services, which are no part of the earlier versions", () => {
+    const { storage, files } = setup();
+    files.save(file("a"));
+    files.checkpoint(file("a"), false, 10);
+    files.save(file("a", { fold: ["orders"] }));
+    files.checkpoint(file("a", { fold: ["orders"] }), false, 20);
+    expect(new FlowFiles(storage).active()!.fold).toEqual(["orders"]);
+    expect(files.changed(file("a"))).not.toBeNull();
+    expect(files.changed(file("a", { fold: ["orders"] }))).toBeNull();
+    expect(files.versions("a").map((v) => v.at)).toEqual([10]);
+  });
+
   it("says so when the browser does not keep a file, and leaves the version it has", () => {
     const { storage, files } = setup();
     files.save(file("a", { source: "step kept" }));

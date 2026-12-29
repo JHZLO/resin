@@ -12,11 +12,11 @@ import type { Diagnostic } from "../../src/diagnostics.ts";
 import { addService, addShape, changesBetween, clearLayout, connect, copyFlow, freeServiceName, keepVersion, moveToService, nameFrom, pasteFlow, place, reconnect, remove, removeService, renameService, renameShape, restore, setAsync, setColor, setConnectionLabel, setKind, setLabel, setMeaning, setOutcome, splitConnection } from "../../src/flow/edit.ts";
 import { oneLine } from "../../src/flow/diff.ts";
 import { LABEL_WIDTH, STEP, beside, layoutFlow, placeFlow, snap, snapEdge, suggestedAnswer, wrapWidth } from "../../src/flow/geometry.ts";
-import { type CompileFlowResult, type Direction, type FlowChange, type FlowLink, type FlowModel, type FlowNode, type FlowPoint, type FlowRect, type FlowShape, type FlowVersion, type FlowView, NODE_KINDS, type NodeKind, compileFlow, diffFlowMarkdown, flowVersion, lintFlow } from "../../src/flow/index.ts";
+import { type CompileFlowResult, type Direction, type FlowChange, type FlowLink, type FlowModel, type FlowNode, type FlowPoint, type FlowRect, type FlowShape, type FlowVersion, type FlowView, NODE_KINDS, type NodeKind, compileFlow, diffFlowMarkdown, flowVersion, foldFlow, lintFlow } from "../../src/flow/index.ts";
 import { AS_IS, type FlowScene, LEGEND, changeOrder, flowScene, halfOf, headingRoom, labelBox, lineKeys, ownName, shifted, standOf, viewScene } from "../../src/flow/scene.ts";
 import { sceneSvg } from "../../src/flow/svg.ts";
 import { hasMarks, isIn } from "../../src/flow/versions.ts";
-import type { SvgLook } from "../../src/svg.ts";
+import { type SvgLook, serviceCardId } from "../../src/svg.ts";
 import { editorEdge } from "../edge.ts";
 import { createEditor } from "../editor.ts";
 import { copyPng, fileName, pickFiles, readFile, saveFile, svgToPng } from "../files.ts";
@@ -30,7 +30,7 @@ import { isDark, themeButton } from "../theme.ts";
 import { type Back, Bar, KIND_NAMES, adviceMarkup, walk } from "./bar.ts";
 import { Board, PLOT, type Part, type Selection, type ShowOptions, type Side, type Tool } from "./canvas.ts";
 import { completions } from "./completion.ts";
-import { type FlowFile, FlowFiles, type Snapshot, matches, readLink, viewOf } from "./documents.ts";
+import { type FlowFile, FlowFiles, type Snapshot, foldOf, matches, readLink, sameFold, viewOf } from "./documents.ts";
 import { ICONS, KIND_ICONS } from "./icons.ts";
 import { FLOW, type Marks, mark } from "./language.ts";
 import { type Drawn, key, picture } from "./picture.ts";
@@ -145,6 +145,16 @@ interface Draw extends ShowOptions {
 const client = new RenderClient();
 /** Its model holds both versions of a flow with marks */
 let compiled: CompileFlowResult = compileFlow("");
+/** What the board draws of it: the same model, or one with a card for every folded service */
+let flow: FlowModel | null = null;
+let flowOf: { model: FlowModel | null; fold?: string[] } = { model: null };
+/** While a service is folded the board is for looking: it does not show all that an edit would change */
+const resting = (): boolean => flow !== compiled.model;
+/** True while the hand cannot draw. When that is for a folded service it says so */
+function rests(): boolean {
+  if (resting() && !file.reading) toast("Open the services to draw", { label: "Open all", run: () => foldServices([]) });
+  return board.locked;
+}
 /** The model as the board shows it: one version, or both over each other. In `both` there is one for each
  *  half, by the end of the names in it */
 let shown: ReadonlyMap<string, FlowModel> = new Map();
@@ -206,7 +216,7 @@ async function layout(model: FlowModel): Promise<Map<string, FlowPoint> | null> 
  *  that have their places do not: they may be under the hand */
 let due: Draw["fit"];
 function draw(options: Draw = {}): void {
-  const { model } = compiled;
+  const model = flow;
   if (!model) return;
   if (model.placed) due = undefined;
   if (due !== "always") due = options.fit ?? due;
@@ -292,6 +302,7 @@ function read(text: string, typed = false): void {
   findings = compiled.model && !file.reading ? lintFlow(compiled.doc) : [];
   waitToTell();
   const locked = !compiled.model;
+  followNames();
   look();
   const tellLock = () => {
     document.body.classList.toggle("is-locked", locked);
@@ -304,16 +315,36 @@ function read(text: string, typed = false): void {
 }
 let lockTimer = 0;
 
+/** What the services were called when the text was last without errors */
+let called: string[] = [];
+/** A folded service that gets another name in the text stays folded, and an open one stays open */
+function followNames(): void {
+  if (!compiled.model) return;
+  const names = compiled.model.services.map((s) => s.name);
+  const other = names.length === called.length ? names.flatMap((name, i) => (name === called[i] ? [] : [i])) : [];
+  if (other.length === 1) {
+    const [was, now] = [called[other[0]], names[other[0]]];
+    file.fold = foldOf(file.fold?.flatMap((name) => (name === was ? [now] : name === now ? [] : [name])));
+  }
+  called = names;
+}
+
 /** The view that is chosen, on what the text says now */
 function look(): void {
-  const { model } = compiled;
+  if (flowOf.model !== compiled.model || flowOf.fold !== file.fold) {
+    flowOf = { model: compiled.model, fold: file.fold };
+    flow = compiled.model && foldFlow(compiled.model, file.fold ?? []);
+  }
+  const model = flow;
   const what = view();
   if (!model) shown = new Map();
   else if (what === "both") shown = new Map([[AS_IS, flowVersion(model, "as-is")], ["", flowVersion(model, "to-be")]]);
   else shown = new Map([["", what === "as-is" || what === "to-be" ? flowVersion(model, what) : model]]);
-  const locked = !model || file.reading === true;
+  const locked = !model || file.reading === true || resting();
   if (locked && !board.locked) setTool(null, false);
   board.locked = locked;
+  // With an error in the text the last drawing stays, folded as it was
+  if (compiled.model) document.body.classList.toggle("is-resting", resting());
   byId<HTMLButtonElement>("plan-more").disabled = !model;
   syncViews();
 }
@@ -417,9 +448,11 @@ const linkOf = (key: string): FlowLink | undefined => links().find((l) => l.key 
 const indexOf = (key: string): number => linkOf(key)?.index ?? -1;
 /** The same connection in the model of both versions */
 function wholeOf(key: string): FlowLink | undefined {
-  const index = indexOf(key);
-  return compiled.model?.connections.find((c) => c.index === index || c.asIsIndex === index || c.change?.was?.index === index);
+  const link = linkOf(key);
+  return link && flow?.connections.find((c) => c.from === link.from && c.to === link.to && [c.index, c.asIsIndex, c.change?.was?.index].includes(link.index));
 }
+/** The connections of the text that a connector stands for: several, between folded services */
+const indexesOf = (link: FlowLink | undefined): number[] => (link ? [link.index, ...(link.asIsIndex === undefined ? [] : [link.asIsIndex]), ...indexesOf(link.change?.was), ...(link.parts ?? []).flatMap(indexesOf)] : []);
 
 /** The text with every shape where it is now, and some of them elsewhere */
 function placed(text: string, positions: Iterable<[string, FlowPoint]>, areas?: ReadonlyMap<string, FlowRect>): string {
@@ -522,6 +555,8 @@ const board = new Board(byId("viewport"), byId("content"), {
   },
   enclose: (area, names, half) => enclose(inText(area, half), names, half),
   rename: (part) => write(part),
+  open: (card) => openService(card),
+  refused: () => void rests(),
   frame: (animate) => {
     bar.place(animate);
     byId("zoom-level").textContent = `${Math.round(board.view.scale * 100)}%`;
@@ -649,7 +684,7 @@ function placeOf(part: Part): { at: FlowPoint; width: number } | null {
 }
 
 function write(part: Part, fresh = false): void {
-  if (board.locked) return;
+  if (rests()) return;
   const place = placeOf(part);
   writing = { ...part, fresh, at: place?.at };
   if (!place) return;
@@ -761,6 +796,19 @@ const bar = new Bar(byId("ctx"), board, {
     const { service } = board.selection;
     if (service) apply(place(source(), new Map(), new Map([[ownName(service), null]])));
   },
+  fold(folded) {
+    const { service } = board.selection;
+    const pressed = only();
+    if (!folded && pressed) openService(pressed);
+    if (!folded || !service) return;
+    const card = serviceCardId(ownName(service)) + halfOf(service);
+    foldServices([...(file.fold ?? []), ownName(service)], {
+      then() {
+        board.select({ shapes: new Set([card]), line: null });
+        board.reveal(card);
+      },
+    });
+  },
   dissolve() {
     const { service } = board.selection;
     if (!service) return;
@@ -776,9 +824,9 @@ const bar = new Bar(byId("ctx"), board, {
   },
   remove: () => removeSelected(true),
 });
-// Who only reads has no use for its buttons, but for what it says of a change
+// Who only reads has no use for its buttons, but for the one that opens a service and what it says of a change
 const note = byId("ctx").querySelector<HTMLElement>(".ctx-note")!;
-bar.quiet = () => board.busy || writer.open || tool !== null || (file.reading ? note.hidden === true : board.locked);
+bar.quiet = () => board.busy || writer.open || tool !== null || !flow || (file.reading === true && !resting() && note.hidden === true);
 
 function writeSelected(): void {
   const name = only();
@@ -792,6 +840,7 @@ const isThere = (name: string): boolean => shapeOf(name)?.change?.kind !== "remo
 const thereIn = (service: string): string[] => shapesIn(service).filter(isThere);
 
 function removeSelected(animate: boolean): void {
+  if (rests()) return;
   const { shapes, line, service } = board.selection;
   const half = hand();
   if (service) {
@@ -822,11 +871,12 @@ function syncBar(animate = true): void {
     const l = board.scene.lines.find((x) => x.key === line);
     const change = part?.change;
     const note = l && change ? change.details.join(", ") || `${change.kind} arrow from ${labelOf(l.from)} to ${labelOf(l.to)}` : "";
+    if (resting()) return bar.show(note ? { is: "note", note } : null, animate);
     return bar.show(l ? { is: "line", async: l.async, outcome: l.outcome, note, back: backOf([l]) } : null, animate);
   }
   if (service) {
     const [all, there] = [shapesIn(service), thereIn(service)];
-    return bar.show({ is: "service", count: there.length, sized: Boolean(areaOf(service)), back: all.length && !there.length ? "gone" : null });
+    return bar.show({ is: "service", count: there.length, sized: Boolean(areaOf(service)), rests: resting(), back: all.length && !there.length ? "gone" : null });
   }
   if (!picked.length) return bar.show(null);
   const services = new Set(picked.map((s) => s.service));
@@ -842,6 +892,7 @@ function syncBar(animate = true): void {
       if (!note) note = hand() ? `Now ${oneLine(part.label)}` : `Was ${oneLine(was.label)}`;
     } else if (kind !== "removed" || view() === "both") note = kind;
   }
+  if (resting()) return bar.show(name && picked[0].card?.count ? { is: "card", note } : note ? { is: "note", note } : null, animate);
   bar.show({
     is: "shapes",
     count: picked.length,
@@ -862,14 +913,16 @@ const backOf = (parts: readonly Pick<FlowScene["shapes"][number], "change" | "go
 /** The lines that write what is selected */
 function selectedLines(selection: Selection): number[] {
   const both = view() === "changes";
-  const lines = [...selection.shapes].flatMap((n) => [...(both ? nodesOf(n) : [nodeOf(n)]).map((node) => node?.span.line ?? 0), colorOf(n)?.span.line ?? 0, positionOf(n)?.span.line ?? 0]);
+  const lines = [...selection.shapes].flatMap((n) => [...(both ? nodesOf(n) : [nodeOf(n)]).map((node) => node?.span.line ?? 0), colorOf(n)?.span.line ?? 0, positionOf(n)?.span.line ?? 0, headOf(shapeOf(n)?.card?.service)]);
   const link = selection.line ? linkOf(selection.line) : undefined;
   if (selection.service) {
     const { service } = selection;
-    lines.push(compiled.doc.services.find((s) => s.name.text === ownName(service))?.span.line ?? 0, areaOf(service)?.span.line ?? 0);
+    lines.push(headOf(ownName(service)), areaOf(service)?.span.line ?? 0);
   }
-  return [...lines, ...[link?.index, link?.asIsIndex, link?.change?.was?.index].flatMap((i) => (i === undefined ? [] : compiled.doc.connections[i].span.line))];
+  return [...lines, ...indexesOf(link).map((i) => compiled.doc.connections[i].span.line)];
 }
+/** The line a service begins on */
+const headOf = (service: string | undefined): number => compiled.doc.services.find((s) => s.name.text === service)?.span.line ?? 0;
 
 /** What is selected on the board is marked in the text, and brought into view there */
 function syncSelection(selection: Selection, animate: boolean): void {
@@ -975,9 +1028,12 @@ function cue(line: number | null): void {
   const look = [...(compiled.doc.colors?.entries ?? []), ...(compiled.doc.layout?.positions ?? [])].find((e) => e.span.line === line);
   const connection = compiled.doc.connections.findIndex((c) => c.span.line === line);
   const service = [...compiled.doc.services, ...(compiled.doc.layout?.areas ?? [])].find((s) => s.span.line === line);
-  const name = node?.name.text ?? look?.name.text;
+  // What is in a folded service is where its card is
+  const cardOf = (service: string | undefined) => (flow?.shapes.some((s) => s.card && s.card.service === service) ? serviceCardId(service!) : undefined);
+  const own = node?.name.text ?? look?.name.text;
+  const name = cardOf(service?.name.text ?? (node ?? compiled.doc.nodes.find((n) => n.name.text === own))?.service?.text) ?? own;
   const names = name === undefined ? [] : view() !== "both" ? [name] : [...(isIn(node?.mark ?? null, "as-is") ? [name + AS_IS] : []), ...(isIn(node?.mark ?? null, "to-be") ? [name] : [])];
-  board.cue(new Set(names), links().find(({ link }) => link.index === connection || link.asIsIndex === connection || link.change?.was?.index === connection)?.key ?? null, new Set(service ? [service.name.text, service.name.text + AS_IS] : []));
+  board.cue(new Set(names), links().find(({ link }) => indexesOf(link).includes(connection))?.key ?? null, new Set(service ? [service.name.text, service.name.text + AS_IS] : []));
 }
 byId("editor").addEventListener("focusout", () => cue(null));
 byId("editor").addEventListener("focusin", () => {
@@ -1006,13 +1062,22 @@ function step(back: boolean, animate: boolean): void {
 function syncHistory(): void {
   byId<HTMLButtonElement>("undo").disabled = !undoDepth(editor.view.state);
   byId<HTMLButtonElement>("redo").disabled = !redoDepth(editor.view.state);
-  byId<HTMLButtonElement>("tidy").disabled = !compiled.model?.placed;
+  const placed = compiled.model?.placed;
+  byId<HTMLButtonElement>("tidy").disabled = !placed || resting();
   const down = file.direction === "down";
   const turnButton = byId<HTMLButtonElement>("direction");
-  turnButton.disabled = board.locked;
+  // A layout made by hand is for the direction it was made in
+  turnButton.disabled = !flow || (resting() && placed === true);
   turnButton.dataset.direction = file.direction;
   turnButton.title = down ? "Read to the right" : "Read downward";
   turnButton.setAttribute("aria-label", turnButton.title);
+  const names = compiled.model?.services.map((s) => s.name) ?? [];
+  const some = resting() || (names.length > 0 && foldFlow(compiled.model!, names) !== compiled.model);
+  const foldButton = byId<HTMLButtonElement>("fold");
+  foldButton.disabled = !compiled.model || !some;
+  if (!compiled.model) return;
+  foldButton.setAttribute("aria-pressed", String(resting()));
+  foldButton.title = resting() ? "Open every service" : some ? "Fold every service to one box" : "There is no service to fold";
 }
 byId("undo").addEventListener("click", () => step(true, true));
 byId("redo").addEventListener("click", () => step(false, true));
@@ -1020,14 +1085,53 @@ byId("redo").addEventListener("click", () => step(false, true));
 /** Give the shapes back to the automatic layout, in one direction */
 function tidy(direction: Direction): void {
   if (typing) readTyped();
-  if (board.locked) return;
   const was = compiled.model?.placed;
+  if (!flow || (was && resting())) return;
   if (was) files.checkpoint(file);
   apply(clearLayout(source()), { turn: direction, fit: "always" });
   if (was) toast("Laid out again", undoEdit);
 }
 byId("tidy").addEventListener("click", () => tidy(file.direction));
 byId("direction").addEventListener("click", () => tidy(file.direction === "down" ? "right" : "down"));
+
+// ---- folded services ----
+
+/** Draw these services as one card each and the others in full. That is a way to look at the file: the
+ *  text stays as it is, and so there is nothing to undo */
+function foldServices(names: string[], options: Draw = {}): void {
+  writer.commit();
+  if (typing) readTyped();
+  if (!flow || board.busy) return;
+  file.fold = foldOf(names);
+  // Who only reads has not changed the file
+  if (!file.reading) save();
+  look();
+  syncHistory();
+  board.select({ shapes: new Set(), line: null }, options.animate);
+  draw({ fit: "always", folding: true, ...options });
+}
+function openService(name: string, animate = true): void {
+  const card = shapeOf(name)?.card;
+  if (!card?.count) return board.select({ shapes: new Set([name]), line: null });
+  const { service } = card;
+  const area = service + halfOf(name);
+  foldServices(file.fold!.filter((name) => name !== service), {
+    animate,
+    then() {
+      selectService(area);
+      board.revealArea(area, animate, true);
+    },
+  });
+  say(`${service} opened`);
+}
+let toldFold = false;
+byId("fold").addEventListener("click", (e) => {
+  const open = resting();
+  foldServices(open ? [] : compiled.model!.services.map((s) => s.name), { animate: e.detail > 0 });
+  say(open ? "Every service is open" : "Every service is folded");
+  if (!open && !toldFold) toast("Press a service to open it");
+  toldFold = true;
+});
 
 // ---- the tools ----
 
@@ -1046,7 +1150,7 @@ for (const [i, kind] of TOOLS.entries()) {
 }
 
 function setTool(kind: Tool | null, animate = true): void {
-  if (kind && board.locked) return;
+  if (kind && rests()) return;
   tool = kind;
   board.setTool(kind);
   if (kind && (kind === "service" || !board.selection.line)) board.select({ shapes: new Set(), line: null });
@@ -1116,7 +1220,7 @@ function enclose(area: FlowRect, names: string[], half: string, animate = true):
 /** Without a selected arrow, in `both` it is there to be */
 function placeInMiddle(kind: Tool): void {
   const model = compiled.model;
-  if (!model || board.locked) return;
+  if (!model || rests()) return;
   const middle = inText(board.center(), "");
   if (kind === "service") {
     const { scene } = board;
@@ -1158,7 +1262,7 @@ function boardHasKeys(): boolean {
   if (document.activeElement?.closest("input, textarea, select, .cm-editor, .menu") || document.querySelector(".files:not([hidden])")) return false;
   if (boardPane.inert || board.busy || writer.open || window.getSelection()?.toString()) return false;
   if (typing) readTyped();
-  return !board.locked;
+  return !rests();
 }
 
 function selectionText() {
@@ -1262,7 +1366,7 @@ function arrow(dx: number, dy: number, e: KeyboardEvent): void {
     return say(labelOf(best));
   }
   // Held down after it has chosen a shape, the key does not go on to move it
-  if (e.repeat && !nudging) return;
+  if ((e.repeat && !nudging) || rests()) return;
   nudging = true;
   const by = STEP * (e.shiftKey ? 4 : 1);
   const names = (service ? shapesIn(service) : [...board.selection.shapes]).map(ownName);
@@ -1294,7 +1398,7 @@ document.addEventListener("keydown", (e) => {
     }
     return;
   }
-  if (target === shortcuts || (!file.reading && bar.key(e))) return;
+  if (target === shortcuts || ((!file.reading || resting()) && bar.key(e))) return;
   // The colors stay open after a choice, and Undo takes it back from there
   const undoes = command && /^[yz]$/i.test(e.key) && target.closest(".is-colors");
   if (target.closest(".menu") && !undoes) return;
@@ -1315,8 +1419,9 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault();
     return step(false, false);
   }
-  // Who only reads goes from shape to shape and from change to change
-  if (file.reading ? !ARROWS[e.key] && e.key.toLowerCase() !== "n" : board.locked) return;
+  if (!flow) return;
+  // Who only reads goes from shape to shape and from change to change, and into a folded service
+  if (file.reading && !ARROWS[e.key] && e.key.toLowerCase() !== "n" && !(e.key === "Enter" && resting())) return;
   if (command && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "d" && boardHasKeys()) {
     const part = selectionText();
     if (!part) return;
@@ -1336,9 +1441,9 @@ document.addEventListener("keydown", (e) => {
   }
   if (free && e.key === "Enter" && (only() || board.selection.line || board.selection.service)) {
     e.preventDefault();
-    return writeSelected();
+    return only() && shapeOf(only()!)?.card ? openService(only()!, false) : writeSelected();
   }
-  if (free && e.key === "Tab" && !e.shiftKey && only() && shapeOf(only()!)?.change?.kind !== "removed") {
+  if (free && e.key === "Tab" && !e.shiftKey && !board.locked && only() && shapeOf(only()!)?.change?.kind !== "removed") {
     e.preventDefault();
     return next(only()!, FORWARD[file.direction], false);
   }
@@ -1366,7 +1471,7 @@ const changeCount = byId("change-count");
 let changes: (FlowShape | FlowLink)[] = [];
 
 function changeIndex(): number {
-  if (changeSteps.hidden || !compiled.model) return -1;
+  if (changeSteps.hidden || !flow) return -1;
   const { line } = board.selection;
   if (line) {
     const link = wholeOf(line);
@@ -1381,11 +1486,11 @@ function syncCount(index: number): void {
   const position = index < 0 ? "" : `${index + 1} of ${count}`;
   changeCount.textContent = position || (count ? String(count) : "");
   changeCount.setAttribute("aria-label", position || (count === 1 ? "1 change" : `${count} changes`));
-  for (const b of changeSteps.querySelectorAll("button")) b.disabled = !compiled.model || laid?.model !== compiled.model;
+  for (const b of changeSteps.querySelectorAll("button")) b.disabled = !flow || laid?.model !== flow;
 }
 
 function visitChange(by: number, animate: boolean): void {
-  if (board.busy || changeSteps.hidden || !compiled.model || laid?.model !== compiled.model) return;
+  if (board.busy || changeSteps.hidden || !flow || laid?.model !== flow) return;
   const i = changeIndex();
   const index = i < 0 ? (by > 0 ? 0 : changes.length - 1) : (i + by + changes.length) % changes.length;
   const part = changes[index];
@@ -1398,7 +1503,7 @@ function visitChange(by: number, animate: boolean): void {
     board.reveal(name, animate, true);
     what = labelOf(name);
   } else {
-    const key = links().find(({ link }) => link.index === part.index)!.key;
+    const key = links().find(({ link }) => link.index === part.index && link.from === part.from && link.to === part.to)!.key;
     const line = board.scene.lines.find((l) => l.key === key)!;
     board.select({ shapes: new Set(), line: key }, animate);
     board.revealLabel(labelBox(line), animate, true);
@@ -1421,6 +1526,7 @@ function setView(next: FlowView | null, animate = true): void {
   draw({ animate, fit: other ? "always" : undefined });
   tell(told);
   const asIs = next === "as-is" || next === "both";
+  if (resting()) return;
   if (asIs && !warned && !file.reading) toast("An edit in As is goes into both versions");
   warned ||= asIs;
 }
@@ -1432,9 +1538,8 @@ function syncViews(): void {
   document.body.classList.toggle("is-plan", now !== null);
   syncInset();
   byId("plan").setAttribute("aria-pressed", String(now !== null));
-  const { model } = compiled;
   if (now === null || first) changes = [];
-  if (now && model) changes = [...model.shapes, ...model.connections].filter((x) => x.change);
+  if (now && flow) changes = [...flow.shapes, ...flow.connections].filter((x) => x.change);
   changeSteps.hidden = !changes.length || (now !== "changes" && now !== "both");
   if (now === null) return;
   for (const b of views.querySelectorAll<HTMLElement>("[data-view]")) b.setAttribute("aria-pressed", String(b.dataset.view === now));
@@ -1456,7 +1561,7 @@ const setPlan: (open: boolean, focus?: boolean) => void = menu(byId("plan-more")
 byId("plan").addEventListener("click", () => {
   if (view() === null) {
     setView("changes");
-    toast("The board now edits what is to be");
+    if (!resting()) toast("The board now edits what is to be");
   } else if (!marked) setView(null);
   else if (compiled.model) setPlan(true, true);
 });
@@ -1600,6 +1705,7 @@ function open(next: FlowFile, choose = false): void {
   file = next;
   saved = { ...file };
   undecided = choose;
+  called = [];
   files.open(file);
   syncReading();
   board.select({ shapes: new Set(), line: null });
@@ -1655,8 +1761,8 @@ const gallery = new Gallery<Drawn, FlowFile>(byId("files-menu"), [{ source: chec
   },
   copy(f) {
     saveNow();
-    const { source, direction, view } = latest(f);
-    const twin = { ...newFile(`${f.title} copy`, source, direction), view };
+    const { source, direction, view, fold } = latest(f);
+    const twin = { ...newFile(`${f.title} copy`, source, direction), view, fold };
     return keep(twin).id;
   },
   remove(f) {
@@ -1766,7 +1872,7 @@ const setExport = menu(byId("download"), byId("download-menu"));
 /** What is on the board, as a drawing of its own */
 async function drawingFor(look: SvgLook): Promise<string | null> {
   if (typing) readTyped();
-  const { model } = compiled;
+  const model = flow;
   if (!model) {
     toast("Fix the errors before exporting the diagram");
     return null;
@@ -1810,10 +1916,11 @@ byId("copy-source").addEventListener("click", () => void copy(source(), "Source 
 // ---- links ----
 
 const LINK = "#flow:";
-/** A link to the open file. It carries everything but which file of this browser it is */
+/** A link to the open file. It carries everything but which file of this browser it is,
+ *  and the folded services that the text no longer has */
 async function linkTo(reading: FlowFile["reading"]): Promise<string> {
   const { id: _id, at: _at, ...carried } = file;
-  return `${location.origin}${location.pathname}${LINK}${await pack({ v: 1, ...carried, source: source(), reading })}`;
+  return `${location.origin}${location.pathname}${LINK}${await pack({ v: 1, ...carried, source: source(), reading, fold: resting() ? file.fold : undefined })}`;
 }
 byId("share").addEventListener("click", async () => copy(await linkTo(file.reading), "Link copied"));
 async function copyReadingLink(): Promise<void> {
@@ -1837,7 +1944,7 @@ async function openLink(): Promise<boolean> {
     if (!shared) throw new Error("no source");
     // An unfinished edit may have changed the very file this link used to open.
     flush();
-    const same = files.list().filter((f) => matches(f, shared) && f.reading === shared.reading);
+    const same = files.list().filter((f) => matches(f, shared) && sameFold(f, shared) && f.reading === shared.reading);
     const had = same.find((f) => f.title === shared.title) ?? same[0];
     open(had ?? { ...shared, ...newFile(shared.title, shared.source, shared.direction) });
     if (!had) save();

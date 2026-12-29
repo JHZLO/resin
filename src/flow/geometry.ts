@@ -6,7 +6,7 @@
 
 import { type ElkLike, sansW } from "../svg.ts";
 import type { FlowDocument, Outcome } from "./ast.ts";
-import type { FlowLink, FlowModel, FlowPoint, FlowShape } from "./model.ts";
+import type { FlowCard, FlowLink, FlowModel, FlowPoint, FlowShape } from "./model.ts";
 
 /** Positions snap to this. The dots of the board are two steps apart */
 export const STEP = 12;
@@ -56,6 +56,8 @@ export interface FlowBox {
   was: string[];
   /** The service of a moved shape, or its move in Changes */
   move?: { text: string; full: string };
+  /** Of a folded service, with how many shapes were in it when that is shown too */
+  card?: FlowCard & { was?: number };
 }
 
 export const snap = (v: number): number => Math.round(v / STEP) * STEP;
@@ -90,7 +92,7 @@ function wrapLine(text: string, max: number, size: number): string[] {
   return lines;
 }
 
-type ToPlace = Pick<FlowShape, "kind" | "label" | "change"> & { service?: string | null };
+type ToPlace = Pick<FlowShape, "kind" | "label" | "change" | "card"> & { service?: string | null };
 
 export const movedService = (s: ToPlace): boolean => !!s.change?.was && s.change.was.service !== s.service;
 
@@ -110,9 +112,19 @@ function moveCaption(shape: ToPlace, both: boolean, limit: number): FlowBox["mov
 
 export const wrapWidth = (kind: FlowShape["kind"]): number => kind === "choice" ? 116 : kind === "store" ? 148 : 172;
 
+/** A folded service: a heading with the name over the description, and under it how much is inside */
+export const CARD = { pad: 16, foot: 30, room: 240 };
+export const cardHead = ({ description }: FlowCard): number => (description ? 54 : 36);
+
+function cardSize(card: FlowCard, before: FlowCard | undefined): Pick<FlowBox, "w" | "h" | "lines" | "was" | "card"> {
+  const text = Math.max(headingWidth(card.service, FONT), headingWidth(card.description ?? "", 12));
+  return { w: Math.max(144, wide(Math.min(text, CARD.room) + 2 * CARD.pad)), h: cardHead(card) + CARD.foot, lines: [card.service], was: [], card: { ...card, ...(before && before.count !== card.count && { was: before.count }) } };
+}
+
 /** A shape's size from its kind and what it says, also before when the shape holds both */
-export function sizeOf(shape: ToPlace, moved = false): Pick<FlowBox, "w" | "h" | "lines" | "was" | "move"> {
+export function sizeOf(shape: ToPlace, moved = false): Pick<FlowBox, "w" | "h" | "lines" | "was" | "move" | "card"> {
   const { kind, label } = shape;
+  if (shape.card) return cardSize(shape.card, shape.change?.was?.card);
   const limit = wrapWidth(kind);
   const said = (text: string) => wrap(text, limit);
   const move = moveCaption(shape, moved, limit);
@@ -218,9 +230,13 @@ export async function layoutFlow(model: FlowModel, elk: ElkLike, direction: Dire
     const end = (name: string) => (service.get(name) === home(c) ? id.get(name)! : block.get(service.get(name)!)!);
     return [end(c.from), end(c.to)] as const;
   };
+  const outer = [...inside(null).map((s) => id.get(s.name)!), ...block.values()];
+  // An open service among folded ones keeps its place, or opening it would turn the others around
+  const first = (own: string) => model.shapes.findIndex((s) => id.get(s.name) === own || (s.service && block.get(s.service) === own));
+  if (model.shapes.some((s) => s.card)) outer.sort((a, b) => first(a) - first(b));
   const rank = new Map(
     [null, ...block.keys()].flatMap((name) => [
-      ...running([...inside(name).map((s) => id.get(s.name)!), ...(name === null ? block.values() : [])], model.connections.filter((c) => home(c) === name).map(ends)),
+      ...running(name === null ? outer : inside(name).map((s) => id.get(s.name)!), model.connections.filter((c) => home(c) === name).map(ends)),
     ]),
   );
   // A connection that closes a loop leads back around the shapes, where its label has room anyway

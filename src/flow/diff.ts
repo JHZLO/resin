@@ -4,6 +4,7 @@
 
 import { type Change, type ChangeKind, markdownSign, merge } from "../diff.ts";
 import type { FlowVersion } from "./ast.ts";
+import { joinLinks } from "./fold.ts";
 import type { FlowChange, FlowLink, FlowModel, FlowShape } from "./model.ts";
 
 /** A text for where there is room for one line */
@@ -96,7 +97,7 @@ export function flowVersion(model: FlowModel, version: FlowVersion, marked = fal
   const connections = own(model.connections).map(({ asIsIndex, ...c }) => version === "as-is" && asIsIndex !== undefined ? { ...c, index: asIsIndex } : c);
   // A service that has shapes in the other version only is not drawn in this one, whatever its size
   const only = (name: string) => !shapes.some((s) => s.service === name) && model.shapes.some((s) => s.service === name || s.change?.was?.service === name);
-  return { ...model, shapes, connections, services: model.services.map((s) => (s.area && only(s.name) ? { ...s, area: null } : s)) };
+  return { ...model, shapes, connections: joinLinks(shapes, connections), services: model.services.map((s) => (s.area && only(s.name) ? { ...s, area: null } : s)) };
 }
 
 /** The changes of a model as Markdown: a line for each shape, then for each connection */
