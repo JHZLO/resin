@@ -51,10 +51,11 @@ refund  -> ledger
 refund  -> done
 ```
 
-- **Shapes**: `start` where it begins, `step` something that is done, `choice` a question, `store` data that is kept, `end` where it stops. Each is `kind name "text"`. A name is letters, digits and underscores, or anything else in backticks.
+- **Shapes**: `start` where it begins, `step` something that is done, `choice` a question, `store` data that is kept, `end` where it stops. Each is `kind name "text"`. A name is letters, digits and underscores, or anything else in backticks. Long text wraps by itself. Where a line has to end, write `\n` in the text of a shape.
 - **Connections**: `a -> b "text"` means `b` happens after `a`. `a ~> b` hands over without waiting: a message, an event, a job. One arrow per line.
 - **Answers**: every way out of a `choice` says which answer it is. An arrow that says "yes" is drawn in green and one that says "no" in red, so ask the question in such a way that yes lets the flow go on: "Is everything there?", not "Is anything missing?". resin reads yes and no in English and Korean. For any other answer, write `pass` before the text when the flow goes on as it should and `fail` when something is missing, refused or broken. Either word wins over a yes or no in the text, for a question that has to keep its wording. An answer that is neither good nor bad, such as a detour, gets no such word and says something other than yes or no: "member" and "guest".
 - **Services**: `service name "text" { ... }` holds the shapes one service, team or phase owns. Connections are written outside of it.
+- **Colors**: a block `colors { ... }` after the connections, with a line `name color` for each shape that gets one, sets the color of its edge. Use it only for a difference that neither the kind of a shape nor its service shows, such as what a person does by hand, and say in your answer what the color stands for. Take one or two of `blue`, `purple`, `teal` and `pink`: green and red already mean a good and a bad answer. Do not add colors to a flow in two versions, where they mix with the marks of what changes.
 
 For a flow in two versions, mark the lines that are only in one of them. `-` is only as is, `+` is only to be, and a line without a mark is in both:
 
@@ -82,12 +83,12 @@ The rest of the language is in [Flowcharts](https://jhzlo.github.io/resin/docs/f
 ## 4. Check it and look at it
 
 ```bash
-npx -y "@jhzlo/resin@^1.1.0" refund.flow --lint
-npx -y -p "@jhzlo/resin@^1.1.0" -p elkjs resin refund.flow --down --look light > refund.svg
+npx -y "@jhzlo/resin@^1.2.0" refund.flow --lint
+npx -y -p "@jhzlo/resin@^1.2.0" -p elkjs resin refund.flow --down --look light > refund.svg
 ```
 
 1. Fix every problem `--lint` prints. Beside errors it finds a `choice` with fewer than two ways out, a way out without its answer, a shape nothing leads to, and a step that leads nowhere. The last one goes for what follows a `~>` too: finish it with an `end` or a `store`.
-2. For two versions, run `npx -y "@jhzlo/resin@^1.1.0" refund.flow --markdown`, which lists the changes. Compare the list with what you meant to change.
+2. For two versions, run `npx -y "@jhzlo/resin@^1.2.0" refund.flow --markdown`, which lists the changes. Compare the list with what you meant to change.
 3. If you can look at images, look at the drawing, with the `--view` the link is going to have. Choose the direction that reads better: `--down` for a long flow, left to right for a short one.
 
 If npx cannot fetch resin, check the document yourself for what `--lint` finds, make the link, and tell the user that resin has not checked it. The playground shows any problem under the editor.
@@ -124,6 +125,16 @@ node <folder of this skill>/scripts/link.mjs refund.flow --view both --title "Re
 ```
 
 `--down` lays the flow out top to bottom, `--view` opens a flow in two versions as `changes`, `both`, `as-is` or `to-be`, and `--title` is the name it gets in the playground. When resin finds an error in the document, the script prints it and makes no link.
+
+When the user changed the drawing by hand, their changes are only in the link that **Share** in the playground copies. Ask for it if you do not have it. Take the document out of that link, into a new file, and change only what they ask for:
+
+```bash
+node <folder of this skill>/scripts/link.mjs --read '<link>' shared.flow
+```
+
+After `#flow:` a link has only letters, digits, `-` and `_`, so copy no more than that. The script prints the options for the new link. When the document is still the one you made, the link is your own: ask the user to press Share and give you that one.
+
+Keep the names, the `colors` and the places in the `layout`. If there is a `layout`, give a shape you add a place there too, and when it goes between others, move the ones after it along.
 
 ## 6. Answer
 

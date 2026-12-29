@@ -32,7 +32,7 @@ codex plugin add resin@resin
 
 **By hand**, copy a folder from [`skills/`](https://github.com/JHZLO/resin/tree/main/skills) in the repository into the folder your agent reads skills from, such as `~/.claude/skills`. Each folder works on its own.
 
-The skills need Node 22.18 or newer. They fetch resin from npm when they run, so a project does not have to install it. `resin-flow` checks a flowchart with version 1.1.0 or newer of the npm package. When npm cannot provide resin, the link is made without the check, and the agent tells you so.
+The skills need Node 22.18 or newer. They fetch resin from npm when they run, so a project does not have to install it. `resin-flow` checks a flowchart with version 1.2.0 or newer of the npm package. When npm cannot provide resin, the link is made without the check, and the agent tells you so.
 
 ## Ask for a diagram
 
@@ -42,6 +42,7 @@ The agent picks the skill from what you ask for. You do not have to name resin:
 - What does this migration do to the schema?
 - Draw a flowchart of when an order can be refunded. Read it from the code.
 - We want to refund the card instead of making a transfer. Show the flow as is and to be.
+- I moved a few shapes and pressed Share, here is the link. Add a step that emails the receipt.
 
 For a change you get one diagram with both versions in it and what differs marked, not two diagrams to compare by eye: [`resin diff`](diff.md) for a schema, and [marks](flowcharts.md#as-is-and-to-be) for a flowchart.
 

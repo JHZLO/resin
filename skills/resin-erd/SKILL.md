@@ -113,6 +113,14 @@ node <folder of this skill>/scripts/link.mjs after.erd --base before.erd
 
 When resin finds an error in the document, the script prints it and makes no link.
 
+When the user changed the document in the playground, the link you made does not have their changes. Ask for the one that **Share** copies, if you do not have it. Take the document out of that link, into a new file, and go on from there:
+
+```bash
+node <folder of this skill>/scripts/link.mjs --read '<link>' shared.erd
+```
+
+After `#erd:` a link has only letters, digits, `-` and `_`, so copy no more than that. For a link that compares two versions, add `--base shared-before.erd` to get the older one too.
+
 ## 6. Answer
 
 1. Start with the link, as a Markdown link with a short text. The address itself is long, so do not show it.

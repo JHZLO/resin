@@ -6,6 +6,10 @@ the grammar; the parser then points old syntax at its new form.
 
 ## [Unreleased]
 
+### Added
+
+- The agent skills go on with a diagram you changed by hand: give the agent the link you get from Share, and it takes the document out of it. They also know the `colors` and the `\n` of a flowchart. See [Agent skills](https://jhzlo.github.io/resin/docs/agent-skills/).
+
 ## [1.2.0] - 2026-12-29
 
 ### Added

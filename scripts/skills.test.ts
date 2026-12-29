@@ -68,6 +68,25 @@ describe("link.mjs", () => {
     expect(await unpack(hash(run(link("resin-flow"), "move.flow").stdout).slice("#flow:".length))).toEqual({ v: 1, title: "move", source: FLOW, direction: "right" });
   });
 
+  it("takes the document of a link back into a file, with the options for the same link", () => {
+    const flow = run(link("resin-flow"), "move.flow", "--down", "--view", "both", "--title", "It's $(moved)").stdout.trim();
+    const read = run(link("resin-flow"), "--read", `${flow}).`, "again.flow");
+    expect(read.stdout).toBe("--down --view both --title='It'\\''s $(moved)'\n");
+    expect(readFileSync(join(dir, "again.flow"), "utf8")).toBe(FLOW);
+
+    const erd = run(link("resin-erd"), "after.erd", "--base", "before.erd").stdout.trim();
+    run(link("resin-erd"), "--read", erd, "again.erd", "--base", "older.erd");
+    expect(readFileSync(join(dir, "again.erd"), "utf8")).toBe(ERD);
+    expect(readFileSync(join(dir, "older.erd"), "utf8")).toContain("int");
+  });
+
+  it("reads no link that is cut off or has no document, or into a file of the other language", () => {
+    const flow = run(link("resin-flow"), "move.flow").stdout.trim();
+    expect(run(link("resin-flow"), "--read", flow.split("#")[0], "none.flow")).toMatchObject({ status: 1, stderr: expect.stringContaining("no document in this link") });
+    expect(run(link("resin-flow"), "--read", flow.slice(0, -20), "cut.flow")).toMatchObject({ status: 1, stderr: "the link is not complete\n" });
+    expect(run(link("resin-flow"), "--read", flow, "wrong.erd")).toMatchObject({ status: 1, stderr: "the document of this link belongs in a .flow file\n" });
+  });
+
   it("prints the problem, and no link, for a document with an error", () => {
     const { status, stdout, stderr } = run(link("resin-erd"), "broken.erd");
     expect(status).toBe(1);
