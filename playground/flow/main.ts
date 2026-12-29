@@ -109,6 +109,17 @@ function flush(): void {
   bar.keep();
   saveNow();
 }
+// Firefox can interrupt pagehide during the editor update, after the field has closed.
+// Save first, leaving the field intact for the usual flush if this listener is interrupted.
+window.addEventListener("pagehide", (event) => {
+  if (event.persisted || !writer.open || !writing || !("shape" in writing)) return;
+  const { out } = shapeEdit(writing.shape, writer.text.trim());
+  if (out === file.source) return;
+  beforeEdit ??= { ...file };
+  file.source = out;
+  save();
+  saveNow();
+}, true);
 window.addEventListener("pagehide", flush);
 
 // ---- telling ----
@@ -746,6 +757,23 @@ function writeNew(name: string): void {
   write({ shape: name }, true);
 }
 
+function shapeEdit(shape: string, text: string) {
+  const [name, half] = [ownName(shape), halfOf(shape)];
+  let out = source();
+  let renamed: string | undefined;
+  if (text !== (nodeOf(shape)?.label?.text ?? "")) {
+    out = setLabel(out, name, text, tracked(half));
+    // A shape that has only a number is called what it says from now on, unless it is there as is
+    const free = !tracked(half) || nodesOf(name).every((n) => n.mark?.version === "to-be");
+    const given = free && /^(?:start|step|choice|store|end)\d+$/.test(name) ? nameFrom(text, new Set(compiled.doc.nodes.map((n) => n.name.text).filter((n) => n !== name))) : null;
+    if (given && given !== name) {
+      out = renameShape(out, name, given);
+      renamed = given;
+    }
+  }
+  return { out, name, half, renamed };
+}
+
 function finish(text: string, how: Ending): void {
   const part = writing;
   writing = null;
@@ -755,19 +783,7 @@ function finish(text: string, how: Ending): void {
   const animate = how === "blur";
   if ("shape" in part) {
     const { shape, fresh } = part;
-    const [name, half] = [ownName(shape), halfOf(shape)];
-    let out = source();
-    let renamed: string | undefined;
-    if (text !== (nodeOf(shape)?.label?.text ?? "")) {
-      out = setLabel(out, name, text, tracked(half));
-      // A shape that has only a number is called what it says from now on, unless it is there as is
-      const free = !tracked(half) || nodesOf(name).every((n) => n.mark?.version === "to-be");
-      const given = free && /^(?:start|step|choice|store|end)\d+$/.test(name) ? nameFrom(text, new Set(compiled.doc.nodes.map((n) => n.name.text).filter((n) => n !== name))) : null;
-      if (given && given !== name) {
-        out = renameShape(out, name, given);
-        renamed = given;
-      }
-    }
+    const { out, name, half, renamed } = shapeEdit(shape, text);
     const own = (renamed ?? name) + half;
     const then = how === "enter" || how === "escape" ? () => board.reveal(own) : undefined;
     apply(out, { join: fresh, animate, half, then, ...(renamed ? { renamed: { from: name, to: renamed } } : {}) });

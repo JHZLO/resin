@@ -99,6 +99,18 @@ test("keeps a shape label when the tab is closed before Enter", async ({ page, c
   }).toPass({ timeout: 15_000 });
 });
 
+test("keeps the label even if closing stops before the editor can finish", async ({ page }) => {
+  await open(page);
+  await shape(page).dblclick();
+  await page.keyboard.insertText("Approved");
+  await page.evaluate(() => {
+    window.addEventListener("pagehide", e => e.stopImmediatePropagation(), { capture: true, once: true });
+    window.dispatchEvent(new PageTransitionEvent("pagehide"));
+  });
+  await expect(page.locator(".fl-write textarea")).toHaveValue("Approved");
+  expect(await stored(page)).toEqual([expect.objectContaining({ source: 'step pay "Approved"\n' })]);
+});
+
 test("finishes a shape in the old file before a link opens its namesake", async ({ page }) => {
   await open(page);
   await shape(page).dblclick();
