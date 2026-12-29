@@ -28,12 +28,15 @@ layout {
 
 test.beforeEach(async ({ page }) => {
   await page.route(/https:\/\/(fonts\.(googleapis|gstatic)|api\.github)\.com\//, route => route.abort());
+  // Only Chromium lets a test read the clipboard
+  await page.addInitScript(() => Object.defineProperty(navigator, "clipboard", { value: { writeText: async (text: string) => void Object.assign(window, { copied: text }) } }));
 });
 async function open(page: Page, source = flow, more = {}) {
   await page.goto(`/playground/flow/#flow:${await pack({ v: 1, title: "Orders", source, direction: "right", ...more })}`);
   await expect(page.locator("#document-name")).toHaveText("Orders");
   await expect(page.locator(".fl-node").first()).toBeVisible();
 }
+const copied = (page: Page) => page.evaluate(() => (window as unknown as { copied: string }).copied);
 const code = (page: Page) => page.evaluate(() => [...document.querySelectorAll(".cm-line")].map(line => line.textContent).join("\n"));
 const fold = (page: Page) => page.locator("#fold");
 const card = (page: Page, service: string) => page.locator(`.fl-node.is-card[data-name="service \`${service}\`"]`);
@@ -106,8 +109,7 @@ test("does not let the hand draw while a service is folded, and says why", async
   await expect.poll(() => code(page)).not.toContain("start visit");
 });
 
-test("keeps what is folded with the file and in its link", async ({ page, context }) => {
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+test("keeps what is folded with the file and in its link", async ({ page }) => {
   await open(page);
   await fold(page).click();
   await card(page, "orders").click();
@@ -117,7 +119,7 @@ test("keeps what is folded with the file and in its link", async ({ page, contex
   await expect(cards(page)).toHaveCount(1);
   await page.locator("#share").click();
   await expect(toast(page)).toContainText("Link copied");
-  const link = await page.evaluate(() => navigator.clipboard.readText());
+  const link = await copied(page);
   await page.evaluate(() => localStorage.clear());
   await page.goto("about:blank");
   await page.goto(link);
@@ -125,12 +127,11 @@ test("keeps what is folded with the file and in its link", async ({ page, contex
   await expect(cards(page)).toHaveCount(1);
 });
 
-test("shares only the folded services that the text has", async ({ page, context }) => {
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+test("shares only the folded services that the text has", async ({ page }) => {
   await open(page, flow, { fold: ["gone", "payments"] });
   await page.locator("#share").click();
   await expect(toast(page)).toContainText("Link copied");
-  const link = await page.evaluate(() => navigator.clipboard.readText());
+  const link = await copied(page);
   expect(await unpack(link.split("#flow:")[1])).toMatchObject({ fold: ["payments"] });
   // It opens the file it came from, which may still have the name
   await page.evaluate(() => { for (const [k, v] of Object.entries(localStorage)) if (k.startsWith("resin.flow.file.")) localStorage.setItem(k, JSON.stringify({ ...JSON.parse(v), fold: ["gone", "payments"] })); });
@@ -147,7 +148,8 @@ test("follows the text while a service is folded", async ({ page }) => {
     await page.locator(".cm-line", { hasText: line }).click();
     await page.keyboard.press("Home");
     await page.keyboard.press("Shift+End");
-    await page.keyboard.insertText(text);
+    // Firefox cannot insert an empty text
+    await (text ? page.keyboard.insertText(text) : page.keyboard.press("Delete"));
   };
   await replace("store ledger", "store ledger\n  step bill");
   await expect(card(page, "payments")).toContainText("3 shapes");
