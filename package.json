@@ -1,6 +1,6 @@
 {
   "name": "@jhzlo/resin",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "A small language for entity-relationship diagrams and flowcharts, drawn as SVG.",
   "keywords": [
     "erd",

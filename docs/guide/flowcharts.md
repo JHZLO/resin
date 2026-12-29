@@ -16,7 +16,7 @@ accepted -> charge  "no"
 
 A document says what is true about the flow, not how to draw it, so the flow can be checked as well as drawn. What you choose by hand, the [color](#colors) of a shape and [where it stands](#layout), is kept in blocks of its own at the end. Draw it on the [command line](cli.md#flowcharts), with the [library](library.md#flowcharts), or in the [playground](playground.md#flowcharts), where you can also draw by hand and let resin write the text.
 
-The npm package reads flowcharts from version 1.1.0 on, and `\n` in their text and `colors` from the version after that.
+The npm package reads flowcharts from version 1.1.0 on, and `\n` in their text and `colors` from 1.2.0 on.
 
 ## Shapes
 

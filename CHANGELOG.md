@@ -6,6 +6,8 @@ the grammar; the parser then points old syntax at its new form.
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-29
+
 ### Added
 
 - A prompt that teaches an AI chat without skills to write resin, at [llms.txt](https://jhzlo.github.io/resin/llms.txt), with buttons on the site to copy it. See [In a chat without skills](https://jhzlo.github.io/resin/docs/agent-skills/#in-a-chat-without-skills).
