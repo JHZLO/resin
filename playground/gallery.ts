@@ -5,6 +5,8 @@
 
 import { ICONS } from "./flow/icons.ts";
 import { still } from "./flow/motion.ts";
+import { currentLanguage } from "../src/language.ts";
+import { t } from "./words/common.ts";
 
 export interface Item {
   id: string;
@@ -76,23 +78,23 @@ export function crop(box: Box, ratio: number): Box & { cut: "right" | "bottom" |
 }
 
 const day = (d: Date, back = 0) => new Date(d.getFullYear(), d.getMonth(), d.getDate() - back).getTime();
-const date = (then: Date, today: Date) => then.toLocaleDateString("en", { month: "short", day: "numeric", year: then.getFullYear() === today.getFullYear() ? undefined : "numeric" });
+const date = (then: Date, today: Date) => then.toLocaleDateString(currentLanguage(), { month: "short", day: "numeric", year: then.getFullYear() === today.getFullYear() ? undefined : "numeric" });
 
 /** When a file last changed, from now */
 export function ago(at: number, now: number): string {
   const minutes = Math.floor((now - at) / 60_000);
-  if (minutes < 1) return "Just now";
-  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 1) return t("Just now");
+  if (minutes < 60) return t("{n} min ago", { n: minutes });
   const [then, today] = [new Date(at), new Date(now)];
-  if (day(then) === day(today)) return `${Math.floor(minutes / 60)} hr ago`;
-  if (day(then) === day(today, 1)) return "Yesterday";
+  if (day(then) === day(today)) return t("{n} hr ago", { n: Math.floor(minutes / 60) });
+  if (day(then) === day(today, 1)) return t("Yesterday");
   return date(then, today);
 }
 
 export function versionTime(at: number, now: number): string {
   const [then, today] = [new Date(at), new Date(now)];
-  const when = day(then) === day(today) ? "Today" : day(then) === day(today, 1) ? "Yesterday" : date(then, today);
-  return `${when} ${then.toLocaleTimeString("en", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}`;
+  const when = day(then) === day(today) ? t("Today") : day(then) === day(today, 1) ? t("Yesterday") : date(then, today);
+  return `${when} ${then.toLocaleTimeString(currentLanguage(), { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}`;
 }
 
 function sketch({ bounds, marks }: NonNullable<Picture["drawing"]>, ratio: number, fresh: boolean): string {
@@ -116,7 +118,7 @@ function nearest(cards: readonly HTMLElement[], here: HTMLElement, [dx, dy]: rea
 }
 
 /** The layout failed: it is tried again when the gallery opens */
-const NOT_DRAWN: Picture = { drawing: null, said: "not drawn" };
+const NOT_DRAWN: Picture = { drawing: null, said: t("not drawn") };
 interface Tile<D> {
   of: D;
   key: string;
@@ -170,7 +172,7 @@ export class Gallery<D, T extends Item & D> {
     if (!files.length) {
       const empty = document.createElement("li");
       empty.className = "history-empty";
-      empty.textContent = "Earlier versions will appear here as you edit.";
+      empty.textContent = t("Earlier versions will appear here as you edit.");
       this.cards.append(empty);
     }
     this.focus();
@@ -234,11 +236,11 @@ export class Gallery<D, T extends Item & D> {
       return card;
     }
     const act = (what: string, label: string, icon: string) => `<button type="button" data-do="${what}" aria-label="${label}" title="${label}">${icon}</button>`;
-    const actions = restore ? "" : `<span class="card-acts">${act("rename", "Rename", ICONS.rename)}${act("copy", "Duplicate", ICONS.copy)}${act("remove", "Delete", ICONS.remove)}</span>`;
+    const actions = restore ? "" : `<span class="card-acts">${act("rename", t("Rename"), ICONS.rename)}${act("copy", t("Duplicate"), ICONS.copy)}${act("remove", t("Delete"), ICONS.remove)}</span>`;
     card.innerHTML = `<button type="button" class="card-open"><span class="pic"></span></button><span class="card-name"></span><span class="card-sub"></span>${actions}`;
     const [open, name, sub, acts] = this.label(card, file, !!restore);
     if (restore) {
-      open.title = `Restore ${file.title}`;
+      open.title = t("Restore {title}", { title: file.title });
       sub.id = `detail-${file.id}`;
       open.setAttribute("aria-describedby", sub.id);
       open.addEventListener("click", () => restore(file));
@@ -271,7 +273,7 @@ export class Gallery<D, T extends Item & D> {
     open.setAttribute("aria-labelledby", name.id);
     const when = version ? "" : ago(file.at, Date.now());
     sub.textContent = when;
-    this.tiles.push(this.tile(file, open.querySelector(".pic")!, CARD, ({ said }) => (sub.textContent = when ? `${when}, ${said}` : said)));
+    this.tiles.push(this.tile(file, open.querySelector(".pic")!, CARD, ({ said }) => (sub.textContent = when ? when + t(", ") + said : said)));
     return parts;
   }
 
@@ -291,7 +293,7 @@ export class Gallery<D, T extends Item & D> {
     input.autocomplete = "off";
     input.spellcheck = false;
     input.value = before;
-    input.setAttribute("aria-label", "Name");
+    input.setAttribute("aria-label", t("Name"));
     const title = (text: string) => files.rename(file, (file.title = text));
     let writing = true;
     const end = () => {

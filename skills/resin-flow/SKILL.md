@@ -16,6 +16,7 @@ A flowchart is a text file that ends in `.flow`. Write it in a temporary folder 
 Read the code, the document or the conversation the flow comes from before drawing. Every question, answer and result on the chart must come from there. If something is not known, leave it out and say so.
 
 - Draw one flow per document, and name its start, its questions and its ends the way the people who use it would.
+- Write the texts in the language of the person who asks, and the names of the shapes in Latin letters, which need no backticks.
 - Begin the file with a `%%` comment that says where the facts come from: the file, the commit or the date.
 - Above about 25 shapes, split the flow at a natural border, such as one document per service, and give a link for each.
 
@@ -53,7 +54,7 @@ refund  -> done
 
 - **Shapes**: `start` where it begins, `step` something that is done, `choice` a question, `store` data that is kept, `end` where it stops. Each is `kind name "text"`. A name is letters, digits and underscores, or anything else in backticks. Long text wraps by itself. Where a line has to end, write `\n` in the text of a shape.
 - **Connections**: `a -> b "text"` means `b` happens after `a`. `a ~> b` hands over without waiting: a message, an event, a job. One arrow per line.
-- **Answers**: every way out of a `choice` says which answer it is. An arrow that says "yes" is drawn in green and one that says "no" in red, so ask the question in such a way that yes lets the flow go on: "Is everything there?", not "Is anything missing?". resin reads yes and no in English and Korean. For any other answer, write `pass` before the text when the flow goes on as it should and `fail` when something is missing, refused or broken. Either word wins over a yes or no in the text, for a question that has to keep its wording. An answer that is neither good nor bad, such as a detour, gets no such word and says something other than yes or no: "member" and "guest".
+- **Answers**: every way out of a `choice` says which answer it is. An arrow that says "yes" is drawn in green and one that says "no" in red, so ask the question in such a way that yes lets the flow go on: "Is everything there?", not "Is anything missing?". resin reads yes and no in English, in Korean (`예`, `아니오`) and in Japanese (`はい`, `いいえ`), also with more after a comma. For any other answer, write `pass` before the text when the flow goes on as it should and `fail` when something is missing, refused or broken. Either word wins over a yes or no in the text, for a question that has to keep its wording. An answer that is neither good nor bad, such as a detour, gets no such word and says something other than yes or no: "member" and "guest".
 - **Services**: `service name "text" { ... }` holds the shapes one service, team or phase owns. Connections are written outside of it.
 - **Colors**: a block `colors { ... }` after the connections, with a line `name color` for each shape that gets one, sets the color of its edge. Use it only for a difference that neither the kind of a shape nor its service shows, such as what a person does by hand, and say in your answer what the color stands for. Take one or two of `blue`, `purple`, `teal` and `pink`: green and red already mean a good and a bad answer. Do not add colors to a flow in two versions, where they mix with the marks of what changes.
 

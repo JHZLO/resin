@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { setLanguage } from "../src/language.ts";
 import { ago, crop } from "./gallery.ts";
 
 describe("the part of a drawing on its card", () => {
@@ -41,5 +42,15 @@ describe("when a file last changed", () => {
     const night = new Date(2026, 2, 10, 0, 20).getTime();
     expect(ago(new Date(2026, 2, 9, 23, 50).getTime(), night)).toBe("30 min ago");
     expect(ago(new Date(2026, 2, 9, 22, 50).getTime(), night)).toBe("Yesterday");
+  });
+
+  it.each([
+    ["ko", "12분 전", "어제", "3월 8일"],
+    ["ja", "12分前", "昨日", "3月8日"],
+  ] as const)("says it in the language of the page: %s", (language, minutes, yesterday, date) => {
+    setLanguage(language);
+    const said = [new Date(2026, 2, 10, 9, 18), new Date(2026, 2, 9, 23, 50), new Date(2026, 2, 8)].map((at) => ago(at.getTime(), now));
+    setLanguage("en");
+    expect(said).toEqual([minutes, yesterday, date]);
   });
 });

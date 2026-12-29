@@ -7,14 +7,11 @@
 // that belong to one column only (its enum values, that it is encrypted) sit under its description.
 
 import { type Model, type ModelColumn, type ModelTable, type Relation, type SqlDdl, type SqlDialect, SQL_DIALECTS, toSql } from "../src/index.ts";
-
-/** ", Order service": a service's description after its name, when it has one */
-const serviceDescription = (model: Model, name: string): string => {
-  const d = model.services.find((s) => s.name === name)?.description;
-  return d ? `, ${d}` : "";
-};
+import { sayChange } from "../src/words.ts";
+import { VIEWER, filled, t as tr } from "./words.ts";
 
 type Child = Node | string | null | false | undefined;
+type Text = keyof typeof VIEWER;
 
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string | null, ...children: Child[]): HTMLElementTagNameMap[K] {
   const el = document.createElement(tag);
@@ -34,14 +31,14 @@ type Key = "PK" | "UK" | "FK" | "IX";
 /** A column's strongest role: primary key, unique, reference, or just indexed */
 const keyOf = (c: ModelColumn, refs: Relation[], table: ModelTable): Key | null =>
   c.pk ? "PK" : c.uk ? "UK" : c.ref || refs.length || table.foreignKeys?.some((fk) => fk.columns.includes(c.name)) ? "FK" : c.index ? "IX" : null;
-const kindOf = (r: Relation): string => (r.kind === "physical" ? "foreign key" : "logical");
+const kindOf = (r: Relation) => (r.kind === "physical" ? "foreign key" : "logical");
 const columnsOf = (r: Relation, side: "parent" | "child"): string[] => r[`${side}Columns`] ?? [r[`${side}Column`]];
 const columnSuffix = (columns: string[]): string => columns.length === 1 ? `.${columns[0]}` : ` (${columns.join(", ")})`;
 
 function link(name: string, open: OpenTable | OpenService): HTMLButtonElement {
   const b = h("button", "d-link", name);
   b.type = "button";
-  b.title = `Show ${name}`;
+  b.title = tr("Show {name}", { name });
   b.addEventListener("click", (event) => open(name, event.detail !== 0));
   return b;
 }
@@ -52,7 +49,7 @@ const DONE_ICON = `${ICON}<path d="M20 6 9 17l-5-5"/></svg>`;
 
 /** Copies a column's or table's name, to paste into a query, and shows a check for a moment. In a row it
  *  copies without picking the column */
-function copyButton(text: string, title = "Copy column name"): HTMLButtonElement {
+function copyButton(text: string, title = tr("Copy column name")): HTMLButtonElement {
   const b = h("button", "d-copy");
   b.type = "button";
   b.title = title;
@@ -67,8 +64,8 @@ function copyButton(text: string, title = "Copy column name"): HTMLButtonElement
   b.addEventListener("click", (event) => {
     event.stopPropagation();
     navigator.clipboard?.writeText(text).then(
-      () => say(true, "Copied"),
-      () => say(false, "Copying is blocked in this browser"),
+      () => say(true, tr("Copied")),
+      () => say(false, tr("Copying is blocked in this browser")),
     ).finally(() => {
       clearTimeout(reset);
       reset = setTimeout(() => say(false, b.title), 1200);
@@ -158,8 +155,8 @@ function neighborList(name: string, refs: Relation[], open: OpenTable, only: HTM
   const wrap = (text: string) => h("span", null, ...text.split(/(?<=_)/).flatMap(part => [part, h("wbr", null)]));
   const search = h("input", "m-search");
   search.type = "search";
-  search.placeholder = "Find a table or column";
-  search.setAttribute("aria-label", "Find a related table or column");
+  search.placeholder = tr("Find a table or column");
+  search.setAttribute("aria-label", tr("Find a related table or column"));
   const count = h("span", "m-count");
   count.setAttribute("role", "status");
   const root = h("div", "m-root", wrap(name));
@@ -167,7 +164,7 @@ function neighborList(name: string, refs: Relation[], open: OpenTable, only: HTM
   const list = h("div", "m-list");
   const graph = h("div", "m-graph", root, arcs, list);
   const details = h("div", "m-detail");
-  const empty = h("span", "m-empty", "No matching tables or columns");
+  const empty = h("span", "m-empty", tr("No matching tables or columns"));
   const rows = [...byTable.keys()].sort().map(other => {
     const links = byTable.get(other)!;
     const first = links[0];
@@ -175,7 +172,7 @@ function neighborList(name: string, refs: Relation[], open: OpenTable, only: HTM
     const more = links.length > 1 ? h("small", null, `×${links.length}`) : null;
     const inspect = h("button", "m-inspect", wrap(other), h("span", "m-fields", wrap(fields.join(", "))), more);
     inspect.type = "button";
-    inspect.title = "Pin or unpin this connection";
+    inspect.title = tr("Pin or unpin this connection");
     inspect.setAttribute("aria-pressed", "false");
     const go = link(other, open);
     go.classList.add("m-open");
@@ -207,7 +204,7 @@ function neighborList(name: string, refs: Relation[], open: OpenTable, only: HTM
     for (const r of next?.links ?? []) {
       const side = (table: string, cols: string[]) => h("span", table === name ? "is-root" : null, wrap(table), h("span", "m-fields", wrap(cols.join(", "))));
       details.append(h("div", "m-pair", side(r.child, columnsOf(r, "child")),
-        h("span", "m-kind", r.kind === "physical" ? "FK" : "Logical", h("span", null, "⟶")),
+        h("span", "m-kind", r.kind === "physical" ? "FK" : tr("Logical"), h("span", null, "⟶")),
         side(r.parent, columnsOf(r, "parent"))));
     }
     details.scrollTop = 0;
@@ -260,7 +257,7 @@ function neighborList(name: string, refs: Relation[], open: OpenTable, only: HTM
       if (!match) item.arc.style.display = "none";
       return match;
     });
-    count.textContent = term ? `${visible.length} / ${rows.length}` : `${rows.length} tables`;
+    count.textContent = term ? `${visible.length} / ${rows.length}` : tr("{n} tables", { n: rows.length });
     graph.hidden = details.hidden = !visible.length;
     empty.hidden = !!visible.length;
     list.scrollTop = 0;
@@ -283,7 +280,7 @@ function neighborList(name: string, refs: Relation[], open: OpenTable, only: HTM
   observer.observe(root);
   observer.observe(list);
   filter();
-  const legend = refs.some(r => r.kind === "logical") ? "Dashed lines show logical references" : "Arrows point to the referenced table";
+  const legend = refs.some(r => r.kind === "logical") ? tr("Dashed lines show logical references") : tr("Arrows point to the referenced table");
   return h("div", "d-map m-branch", h("div", "m-tools", count, search), graph, empty,
     h("div", "m-labels", h("span", null, legend), only), details);
 }
@@ -294,7 +291,7 @@ function relationMap(name: string, refs: Relation[], open: OpenTable, related?: 
   if (!outgoing.length && !incoming.length) return null;
   let only: HTMLButtonElement | null = null;
   if (related) {
-    only = h("button", "d-link m-only", "Show only these on the board");
+    only = h("button", "d-link m-only", tr("Show only these on the board"));
     only.type = "button";
     only.addEventListener("click", () => related(name));
   }
@@ -314,7 +311,7 @@ function relationMap(name: string, refs: Relation[], open: OpenTable, related?: 
   const W = Math.max(520, Math.ceil(rx * 2 + widest + 16));
   const H = ry * 2 + H_NODE + 16;
   const cx = W / 2, cy = H / 2;
-  const svg = svgEl("svg", { class: "m-svg", viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `${name} and the tables it is joined to` });
+  const svg = svgEl("svg", { class: "m-svg", viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": tr("{name} and the tables it is joined to", { name }) });
   const defs = svgEl("defs", {});
   const arrow = svgEl("marker", { id: "rz-m-arrow", viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse" });
   arrow.append(svgEl("path", { class: "m-arrow", d: "M1 1 9 5 1 9" }));
@@ -336,7 +333,7 @@ function relationMap(name: string, refs: Relation[], open: OpenTable, related?: 
     const [x1, y1] = edge(cx, cy, self.w / 2 + 3, self.h / 2 + 3, dx / len, dy / len);
     const [x2, y2] = edge(x, y, w / 2 + 3, H_NODE / 2 + 3, -dx / len, -dy / len);
     lines.append(svgEl("path", { class: "m-line", d: `M${x1} ${y1}L${x2} ${y2}`, [out ? "marker-end" : "marker-start"]: "url(#rz-m-arrow)" }));
-    const g = svgEl("g", { class: "m-node", tabindex: 0, role: "button", "aria-label": `Show ${n}` });
+    const g = svgEl("g", { class: "m-node", tabindex: 0, role: "button", "aria-label": tr("Show {name}", { name: n }) });
     g.append(svgEl("rect", { x: x - w / 2, y: y - H_NODE / 2, width: w, height: H_NODE, rx: 8 }), svgEl("text", { x, y: y + 4.5 }, label(n)));
     const go = (animate: boolean) => open(n, animate);
     g.addEventListener("click", (e) => go(e.detail !== 0));
@@ -344,7 +341,7 @@ function relationMap(name: string, refs: Relation[], open: OpenTable, related?: 
     nodes.append(g);
   });
   svg.append(lines, nodes, svgEl("rect", { class: "m-self", x: cx - self.w / 2, y: cy - self.h / 2, width: self.w, height: self.h, rx: 10 }), svgEl("text", { class: "m-self-name", x: cx, y: cy + 5 }, label(name)));
-  return h("div", "d-map", svg, h("div", "m-labels", h("span", null, "Arrows point to the referenced table"), only));
+  return h("div", "d-map", svg, h("div", "m-labels", h("span", null, tr("Arrows point to the referenced table")), only));
 }
 
 /** One relation as a card: the two tables and their columns, the line between them with its marks,
@@ -353,7 +350,7 @@ function relationCard(r: Relation, open: OpenTable): HTMLElement {
   const side = (table: string, columns: string[]) => {
     const b = h("button", "r-table", h("b", null, table), h("span", null, columns.join(", ")));
     b.type = "button";
-    b.title = `Show ${table}`;
+    b.title = tr("Show {name}", { name: table });
     b.addEventListener("click", (e) => open(table, e.detail !== 0));
     return b;
   };
@@ -372,7 +369,7 @@ function relationCard(r: Relation, open: OpenTable): HTMLElement {
       "div",
       "r-foot",
       h("span", "r-card-kind", r.one ? "1 : 1" : "1 : N"),
-      h("span", null, `${kindOf(r)}${r.optional ? ", optional" : ""}`),
+      h("span", null, tr(r.optional ? `${kindOf(r)}, optional` : kindOf(r))),
       r.constraint ? h("span", "r-name", r.constraint) : null,
     ),
   );
@@ -396,15 +393,15 @@ function tableDdl(model: Model, name: string, dialect: SqlDialect): string | nul
 function codeBlock(sql: string, label: string): HTMLElement {
   const copy = h("button", "c-copy");
   copy.type = "button";
-  copy.innerHTML = `${COPY_ICON}<span>Copy</span>`;
+  copy.innerHTML = `${COPY_ICON}<span>${tr("Copy")}</span>`;
   let reset: ReturnType<typeof setTimeout> | undefined;
   copy.addEventListener("click", () => {
     navigator.clipboard?.writeText(sql).then(
-      () => { copy.classList.add("is-done"); copy.innerHTML = `${DONE_ICON}<span>Copied</span>`; },
-      () => { copy.innerHTML = `${COPY_ICON}<span>Blocked</span>`; },
+      () => { copy.classList.add("is-done"); copy.innerHTML = `${DONE_ICON}<span>${tr("Copied")}</span>`; },
+      () => { copy.innerHTML = `${COPY_ICON}<span>${tr("Blocked")}</span>`; },
     ).finally(() => {
       clearTimeout(reset);
-      reset = setTimeout(() => { copy.classList.remove("is-done"); copy.innerHTML = `${COPY_ICON}<span>Copy</span>`; }, 1400);
+      reset = setTimeout(() => { copy.classList.remove("is-done"); copy.innerHTML = `${COPY_ICON}<span>${tr("Copy")}</span>`; }, 1400);
     });
   });
   const pre = h("pre", "c-code");
@@ -425,10 +422,11 @@ export function tableDetails(model: Model, name: string, open: OpenTable, pick: 
   const outgoing = model.relations.filter((r) => r.child === name);
   const incoming = model.relations.filter((r) => r.parent === name);
   const changed = { added: "NEW", removed: "REMOVED", changed: "CHANGED" } as const;
-  const tags = [t.change && changed[t.change.kind], t.origin === "external" && "EXTERNAL", t.origin === "audit" && "GENERATED", t.audit && t.audit.method.toUpperCase()].filter(
+  const tags = [t.change && tr(changed[t.change.kind]), t.origin === "external" && "EXTERNAL", t.origin === "audit" && "GENERATED", t.audit && t.audit.method.toUpperCase()].filter(
     (x): x is string => typeof x === "string",
   );
   const indexes = indexesOf(t);
+  const about = model.services.find((s) => s.name === t.service)?.description;
   const keyFor = (c: ModelColumn) => keyOf(c, outgoing.filter((r) => columnsOf(r, "child").includes(c.name)), t);
   const unique = (c: ModelColumn) => indexes.some((ix) => ix.kind === "UK" && ix.columns.includes(c.name));
   const keys = (c: ModelColumn): Child[] => {
@@ -444,24 +442,24 @@ export function tableDetails(model: Model, name: string, open: OpenTable, pick: 
   const audit: Child[] = [];
   if (t.audit) {
     audit.push(
-      h("li", "d-note", `Audited with ${t.audit.method} on `, ...t.audit.columns.flatMap((c, i) => [i ? ", " : "", code(c)]), "."),
-      h("li", "d-note", "Generated tables: ", link("revinfo", open), ", ", link(model.tables.find(x => x.origin === "audit" && x.service === t.service && (x.label ?? x.name) === `${t.label ?? t.name}_aud`)?.name ?? `${t.name}_aud`, open)),
+      h("li", "d-note", ...filled<Child>(tr("Audited with {method} on {columns}."), { method: t.audit.method, columns: t.audit.columns.flatMap((c, i) => [i ? ", " : "", code(c)]) })),
+      h("li", "d-note", ...filled<Child>(tr("Generated tables: {tables}"), { tables: [link("revinfo", open), ", ", link(model.tables.find(x => x.origin === "audit" && x.service === t.service && (x.label ?? x.name) === `${t.label ?? t.name}_aud`)?.name ?? `${t.name}_aud`, open)] })),
     );
   } else if (t.origin === "audit") {
     const label = t.label ?? t.name;
     const base = label.endsWith("_aud") ? model.tables.find(x => x.audit && x.service === t.service && (x.label ?? x.name) === label.slice(0, -4))?.name ?? null : null;
     audit.push(
       base
-        ? h("li", "d-note", "Generated by the audit of ", link(base, open), ": one row per revision of each change.")
-        : h("li", "d-note", "One row per revision, shared by every audited table."),
+        ? h("li", "d-note", ...filled<Child>(tr("Generated by the audit of {table}: one row per revision of each change."), { table: link(base, open) }))
+        : h("li", "d-note", tr("One row per revision, shared by every audited table.")),
     );
   }
 
   const body = h("div", "d-page");
   const tabs: [Tab, string, number | null][] = [
-    ["columns", "Columns", t.columns.length],
-    ["indexes", "Indexes", indexes.length],
-    ["relations", "Relations", outgoing.length + incoming.length],
+    ["columns", tr("Columns"), t.columns.length],
+    ["indexes", tr("Indexes"), indexes.length],
+    ["relations", tr("Relations"), outgoing.length + incoming.length],
     ["ddl", "DDL", null],
   ];
   const ink = h("span", "d-ink");
@@ -481,14 +479,14 @@ export function tableDetails(model: Model, name: string, open: OpenTable, pick: 
       const ref = outgoing.find((r) => columnsOf(r, "child").includes(c.name));
       const nameButton = h("button", "d-col-name", c.name);
       nameButton.type = "button";
-      nameButton.title = "Open this column";
+      nameButton.title = tr("Open this column");
       const row = h(
         "tr",
         null,
         h("td", "t-key", ...keys(c)),
         h("td", "t-name", nameButton, c.nullable ? h("span", "t-q", "?") : null),
         h("td", "t-type", c.type),
-        h("td", "t-desc", c.description ? c.description : ref ? h("span", "t-ref", `→ ${ref.parent}${columnSuffix(columnsOf(ref, "parent"))}`) : h("span", "t-none", "no description")),
+        h("td", "t-desc", c.description ? c.description : ref ? h("span", "t-ref", `→ ${ref.parent}${columnSuffix(columnsOf(ref, "parent"))}`) : h("span", "t-none", tr("no description"))),
         h("td", "t-go", "›"),
       );
       row.dataset.c = c.name;
@@ -498,56 +496,56 @@ export function tableDetails(model: Model, name: string, open: OpenTable, pick: 
         show(1);
       });
     });
-    const head = h("tr", null, ...([["Key", "t-key"], ["Name", null], ["Type", null], ["Description", null], ["", "t-go"]] as const).map(([l, c]) => h("th", c, l)));
+    const head = h("tr", null, ...([["Key", "t-key"], ["Name", null], ["Type", null], ["Description", null], ["", "t-go"]] as const).map(([l, c]) => h("th", c, l && tr(l))));
     return [
       h("table", "t-table t-cols t-fixed", h("thead", null, head), h("tbody", null, ...rows)),
-      t.columns.some((c) => c.nullable) ? h("p", "t-hint", "? = nullable") : null,
+      t.columns.some((c) => c.nullable) ? h("p", "t-hint", tr("? = nullable")) : null,
     ];
   };
 
   const columnPage = (c: ModelColumn) => {
-    const back = h("button", "d-back", "‹ Columns");
+    const back = h("button", "d-back", tr("‹ Columns"));
     back.type = "button";
     back.addEventListener("click", () => { memory.column = null; show(-1); });
     const out = outgoing.filter((r) => columnsOf(r, "child").includes(c.name));
     const inc = incoming.filter((r) => columnsOf(r, "parent").includes(c.name));
     const mine = indexes.filter((ix) => ix.columns.includes(c.name));
     const k = keyFor(c);
-    const facts: [string, Child[]][] = [["Null", [c.nullable ? "NULL" : "NOT NULL"]]];
-    facts.push(["Key", k === "PK" ? [h("span", "d-key k-pk", "PRIMARY")] : k === "FK" ? [h("span", "d-key k-fk", "FOREIGN")] : [h("span", "t-none", "none")]]);
+    const facts: [Text, Child[]][] = [["Null", [c.nullable ? "NULL" : "NOT NULL"]]];
+    facts.push(["Key", k === "PK" ? [h("span", "d-key k-pk", "PRIMARY")] : k === "FK" ? [h("span", "d-key k-fk", "FOREIGN")] : [h("span", "t-none", tr("none"))]]);
     if (c.enumValues) facts.push(["Values", slashed(c.enumValues)]);
-    if (c.enc) facts.push(["Stored", ["encrypted"]]);
-    if (c.change) facts.push(["Change", [c.change.kind, c.change.details.length ? `: ${c.change.details.join("; ")}` : ""]]);
-    for (const r of out) facts.push(["References", [link(r.parent, open), `${columnSuffix(columnsOf(r, "parent"))}`, h("span", "f-sub", kindOf(r))]]);
+    if (c.enc) facts.push(["Stored", [tr("encrypted")]]);
+    if (c.change) facts.push(["Change", [c.change.details.length ? tr("{kind}: {details}", { kind: tr(c.change.kind), details: c.change.details.map(sayChange).join("; ") }) : tr(c.change.kind)]]);
+    for (const r of out) facts.push(["References", [link(r.parent, open), `${columnSuffix(columnsOf(r, "parent"))}`, h("span", "f-sub", tr(kindOf(r)))]]);
     if (inc.length) facts.push(["Referenced by", inc.flatMap((r, i) => [i ? ", " : "", link(r.child, open), columnSuffix(columnsOf(r, "child"))])]);
-    facts.push(["Indexes", mine.length ? mine.map((ix) => h("span", "f-ix", ix.name ?? (ix.kind === "PK" ? "primary key" : "unnamed"), ix.columns.length > 1 ? h("span", "f-sub", `${ix.columns.indexOf(c.name) + 1} of ${ix.columns.length}${ix.kind === "UK" ? ", unique" : ""}`) : ix.kind === "UK" ? h("span", "f-sub", "unique") : null)) : [h("span", "t-none", "none")]]);
+    facts.push(["Indexes", mine.length ? mine.map((ix) => h("span", "f-ix", ix.name ?? tr(ix.kind === "PK" ? "primary key" : "unnamed"), ix.columns.length > 1 ? h("span", "f-sub", tr(ix.kind === "UK" ? "{n} of {all}, unique" : "{n} of {all}", { n: ix.columns.indexOf(c.name) + 1, all: ix.columns.length })) : ix.kind === "UK" ? h("span", "f-sub", tr("unique")) : null)) : [h("span", "t-none", tr("none"))]]);
     return [
       back,
       h("div", "c-title", h("span", "c-name", c.name), h("span", "d-type", c.type), copyButton(c.name)),
-      h("p", c.description ? "c-desc" : "c-desc t-none", c.description ?? "no description"),
-      h("dl", "c-facts", ...facts.flatMap(([label, v]) => [h("dt", null, label), h("dd", v.length > 1 && label === "Indexes" ? "is-list" : null, ...v)])),
+      h("p", c.description ? "c-desc" : "c-desc t-none", c.description ?? tr("no description")),
+      h("dl", "c-facts", ...facts.flatMap(([label, v]) => [h("dt", null, tr(label)), h("dd", v.length > 1 && label === "Indexes" ? "is-list" : null, ...v)])),
     ];
   };
 
   const indexesPage = () => indexes.length
-    ? [h("table", "t-table t-fixed t-ix", h("thead", null, h("tr", null, h("th", null, "Name"), h("th", null, "Columns"), h("th", "t-kind", ""))), h("tbody", null, ...indexes.map((ix) =>
+    ? [h("table", "t-table t-fixed t-ix", h("thead", null, h("tr", null, h("th", null, tr("Name")), h("th", null, tr("Columns")), h("th", "t-kind", ""))), h("tbody", null, ...indexes.map((ix) =>
         h("tr", null,
-          h("td", ix.name ? "t-name" : "t-name t-none", ix.name ?? (ix.kind === "PK" ? "primary key" : "unnamed")),
+          h("td", ix.name ? "t-name" : "t-name t-none", ix.name ?? tr(ix.kind === "PK" ? "primary key" : "unnamed")),
           h("td", "t-type", ix.columns.join(", ")),
           h("td", "t-kind", ix.kind === "IX" ? null : h("span", `d-key k-${ix.kind.toLowerCase()}`, ix.kind === "PK" ? "PRIMARY" : "UNIQUE"))))))]
-    : [h("p", "d-note t-none", "No indexes")];
+    : [h("p", "d-note t-none", tr("No indexes"))];
 
   const relationsPage = () => [
-    outgoing.length ? h("section", "d-section", h("h3", null, "Refers to ", h("em", null, String(outgoing.length))), ...outgoing.map((r) => relationCard(r, open))) : null,
-    incoming.length ? h("section", "d-section", h("h3", null, "Used by ", h("em", null, String(incoming.length))), ...incoming.map((r) => relationCard(r, open))) : null,
-    !outgoing.length && !incoming.length ? h("p", "d-note t-none", "Joined to no other table") : null,
-    audit.length ? list("Audit", ...audit) : null,
+    outgoing.length ? h("section", "d-section", h("h3", null, ...filled<Child>(tr("Refers to {n}"), { n: h("em", null, String(outgoing.length)) })), ...outgoing.map((r) => relationCard(r, open))) : null,
+    incoming.length ? h("section", "d-section", h("h3", null, ...filled<Child>(tr("Used by {n}"), { n: h("em", null, String(incoming.length)) })), ...incoming.map((r) => relationCard(r, open))) : null,
+    !outgoing.length && !incoming.length ? h("p", "d-note t-none", tr("Joined to no other table")) : null,
+    audit.length ? list(tr("Audit"), ...audit) : null,
   ];
 
   const ddlPage = () => {
     const dialect = options.dialect ?? "mysql";
     const sql = tableDdl(model, name, dialect);
-    return [sql ? codeBlock(sql, DIALECT_NAMES[dialect]) : h("p", "d-note t-none", t.origin === "external" ? "An external table: the DDL leaves it out" : "No DDL for this table")];
+    return [sql ? codeBlock(sql, DIALECT_NAMES[dialect]) : h("p", "d-note t-none", tr(t.origin === "external" ? "An external table: the DDL leaves it out" : "No DDL for this table"))];
   };
 
   function show(dir: number): void {
@@ -575,10 +573,10 @@ export function tableDetails(model: Model, name: string, open: OpenTable, pick: 
     h(
       "header",
       "d-head",
-      h("h2", "d-name", t.name, copyButton(t.name, "Copy table name")),
+      h("h2", "d-name", t.name, copyButton(t.name, tr("Copy table name"))),
       tags.length ? h("span", "d-tags", ...tags.map((x) => h("span", "d-chip", x))) : null,
       t.description ? h("p", "d-desc", t.description) : null,
-      t.service ? h("p", "d-meta", "In service ", link(t.service, openService), serviceDescription(model, t.service)) : null,
+      t.service ? h("p", "d-meta", ...filled<Child>(tr(about ? "In service {service}, {description}" : "In service {service}"), { service: link(t.service, openService), description: about })) : null,
     ),
     relationMap(name, [...outgoing, ...incoming].filter(r => r.child !== r.parent), open, options.related),
     bar,
@@ -600,7 +598,6 @@ export function serviceDetails(model: Model, name: string, open: OpenTable, pick
   const cross = model.relations.filter((r) => r.origin === "table" && serviceOf(r.parent) !== serviceOf(r.child));
   const out = cross.filter((r) => serviceOf(r.child) === name);
   const inc = cross.filter((r) => serviceOf(r.parent) === name);
-  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
   const button = (text: string, title: string) => {
     const b = h("button", "d-col-name", text);
@@ -615,7 +612,7 @@ export function serviceDetails(model: Model, name: string, open: OpenTable, pick
       h(
         "tr",
         null,
-        h("td", "t-name", button(labelOf(t.name), `Open ${t.name}`), ...tags.map((x) => h("span", "d-chip", x))),
+        h("td", "t-name", button(labelOf(t.name), tr("Open {name}", { name: t.name })), ...tags.map((x) => h("span", "d-chip", x))),
         h("td", "t-type t-num", String(t.columns.length)),
         h("td", "t-desc", t.description ?? ""),
       ),
@@ -633,27 +630,27 @@ export function serviceDetails(model: Model, name: string, open: OpenTable, pick
       const head = h(
         "th",
         null,
-        other ? link(other.name, openService) : h("span", "t-none", "No service"),
+        other ? link(other.name, openService) : h("span", "t-none", tr("No service")),
         other?.description ? h("span", "s-desc", other.description) : null,
-        h("span", "s-count", plural(rs.length, "reference")),
+        h("span", "s-count", tr(rs.length === 1 ? "{n} reference" : "{n} references", { n: rs.length })),
       );
       head.colSpan = 4;
       head.scope = "rowgroup";
       const rows = rs.map((r) => {
         const crossing = r.kind === "physical" && serviceOf(r.parent) !== null && serviceOf(r.child) !== null;
         const arrow = h("td", crossing ? "t-arrow is-warn" : "t-arrow", r.kind === "physical" ? "->" : "~>");
-        arrow.title = crossing ? "A foreign key across services: write ~> for a logical reference" : r.kind === "physical" ? "Foreign key" : "Logical reference";
+        arrow.title = tr(crossing ? "A foreign key across services: write ~> for a logical reference" : r.kind === "physical" ? "Foreign key" : "Logical reference");
         const from = `${labelOf(r.child)}${columnSuffix(columnsOf(r, "child"))}`;
         const to = `${labelOf(r.parent)}${columnSuffix(columnsOf(r, "parent"))}`;
-        const cardinality = side === "parent" ? (r.one ? "one-to-one" : "many-to-one") : r.one ? "one-to-one" : "one-to-many";
+        const cardinality = r.one ? "one-to-one" : side === "parent" ? "many-to-one" : "one-to-many";
         return pressable(
           h(
             "tr",
             null,
-            h("td", "t-name", button(from, "Show this reference on the diagram")),
+            h("td", "t-name", button(from, tr("Show this reference on the diagram"))),
             arrow,
             h("td", "t-name", to),
-            h("td", "t-rel", `${cardinality}${r.optional && side === "parent" ? ", optional" : ""}`),
+            h("td", "t-rel", tr(r.optional && cardinality !== "one-to-many" && side === "parent" ? `${cardinality}, optional` : cardinality)),
           ),
           (animate) => pick(r.child, columnsOf(r, "child")[0], animate),
         );
@@ -661,14 +658,14 @@ export function serviceDetails(model: Model, name: string, open: OpenTable, pick
       return h("tbody", null, h("tr", "s-group", head), ...rows);
     });
   };
-  const refs = (title: string, heads: string[], body: HTMLElement[]) => {
+  const refs = (title: Text, heads: (Text | "")[], body: HTMLElement[]) => {
     const cols = h("colgroup", null, ...["c-from", "c-arrow", null, "c-rel"].map((c) => h("col", c)));
     const head = h("tr", null, ...heads.map((label) => {
-      const cell = h("th", null, label);
+      const cell = h("th", null, label && tr(label));
       cell.scope = "col";
       return cell;
     }));
-    return h("section", "d-section", h("h3", null, title), h("div", "t-wrap", h("table", "t-table s-refs", cols, h("thead", null, head), ...body)));
+    return h("section", "d-section", h("h3", null, tr(title)), h("div", "t-wrap", h("table", "t-table s-refs", cols, h("thead", null, head), ...body)));
   };
   /** The names on the other side, for the header: services, and tables outside every service */
   const names = (rels: Relation[], side: "parent" | "child"): Child[] => {
@@ -676,11 +673,11 @@ export function serviceDetails(model: Model, name: string, open: OpenTable, pick
     for (const r of rels) {
       const s = serviceOf(r[side]);
       if (s) seen.set(`s:${s}`, link(s, openService));
-      else seen.set(`t:${r[side]}`, h("span", null, link(r[side], open), " ", h("span", "t-lab", "(no service)")));
+      else seen.set(`t:${r[side]}`, h("span", null, link(r[side], open), " ", h("span", "t-lab", tr("(no service)"))));
     }
-    return seen.size ? [...seen.values()].flatMap((x, i) => (i ? [", ", x] : [x])) : [h("span", "t-lab", "nothing")];
+    return seen.size ? [...seen.values()].flatMap((x, i) => (i ? [", ", x] : [x])) : [h("span", "t-lab", tr("nothing"))];
   };
-  const fact = (term: string, ...value: Child[]): Child[] => [h("dt", null, term), h("dd", null, ...value)];
+  const fact = (term: Text, ...value: Child[]): Child[] => [h("dt", null, tr(term)), h("dd", null, ...value)];
 
   return h(
     "div",
@@ -692,7 +689,7 @@ export function serviceDetails(model: Model, name: string, open: OpenTable, pick
       sv.description ? h("p", "d-desc", sv.description) : null,
       h("dl", "d-facts", ...fact("Tables", String(tables.length)), ...fact("Depends on", ...names(out, "parent")), ...fact("Used by", ...names(inc, "child"))),
     ),
-    table("Tables", "t-svc", [["Table", null], ["Columns", "t-num"], ["Description", null]], owned),
+    table(tr("Tables"), "t-svc", [[tr("Table"), null], [tr("Columns"), "t-num"], [tr("Description"), null]], owned),
     out.length ? refs("Depends on", ["Column", "", "References", "Relation"], groups(out, "parent")) : null,
     inc.length ? refs("Used by", ["From", "", "Column", "Relation"], groups(inc, "child")) : null,
   );
@@ -705,12 +702,12 @@ export function columnDetails(model: Model, table: string, column: string, open:
   if (!t || !c) return null;
   const outgoing = model.relations.filter((r) => r.child === table && columnsOf(r, "child").includes(column));
   const incoming = model.relations.filter((r) => r.parent === table && columnsOf(r, "parent").includes(column));
-  const facts: [string, Child[]][] = [["Table", [link(t.name, open)]], ["Null", [nullity(c)]]];
+  const facts: [Text, Child[]][] = [["Table", [link(t.name, open)]], ["Null", [nullity(c)]]];
   if (c.enumValues) facts.push(["Values", [c.enumValues.join(", ")]]);
-  if (c.enc) facts.push(["Stored", ["encrypted"]]);
-  if (c.index) facts.push(["Index", [c.index.name ?? "unnamed"]]);
-  if (c.uk) facts.push(["Unique", [c.ukName ?? "unnamed"]]);
-  for (const r of outgoing) facts.push(["References", [link(r.parent, open), `${columnSuffix(columnsOf(r, "parent"))}, ${kindOf(r)}`]]);
+  if (c.enc) facts.push(["Stored", [tr("encrypted")]]);
+  if (c.index) facts.push(["Index", [c.index.name ?? tr("unnamed")]]);
+  if (c.uk) facts.push(["Unique", [c.ukName ?? tr("unnamed")]]);
+  for (const r of outgoing) facts.push(["References", [link(r.parent, open), `${columnSuffix(columnsOf(r, "parent"))}, ${tr(kindOf(r))}`]]);
   if (incoming.length)
     facts.push(["Referenced by", incoming.flatMap((r, i) => [i ? ", " : "", link(r.child, open), columnSuffix(columnsOf(r, "child"))])]);
   return h(
@@ -718,7 +715,7 @@ export function columnDetails(model: Model, table: string, column: string, open:
     "d-pop",
     h("div", "d-pop-head", key(keyOf(c, outgoing, t)), h("span", "d-pop-name", c.name), h("span", "d-type", c.type), copyButton(c.name)),
     c.description ? h("p", "d-desc", c.description) : null,
-    h("dl", "d-facts", ...facts.flatMap(([k, v]) => [h("dt", null, k), h("dd", null, ...v)])),
+    h("dl", "d-facts", ...facts.flatMap(([k, v]) => [h("dt", null, tr(k)), h("dd", null, ...v)])),
   );
 }
 
@@ -761,11 +758,11 @@ export function sqlDetails(
     }),
   );
   dialects.setAttribute("role", "group");
-  dialects.setAttribute("aria-label", "Database");
+  dialects.setAttribute("aria-label", tr("Database"));
   let picker: HTMLElement | null = null;
   if (model?.services.length) {
-    const select = h("select", null, h("option", null, "All services"), ...model.services.map((s) => h("option", null, s.name)));
-    select.setAttribute("aria-label", "Service");
+    const select = h("select", null, h("option", null, tr("All services")), ...model.services.map((s) => h("option", null, s.name)));
+    select.setAttribute("aria-label", tr("Service"));
     (select.options[0] as HTMLOptionElement).value = "";
     for (const o of [...select.options].slice(1)) o.value = o.textContent!;
     select.value = service ?? "";
@@ -775,13 +772,13 @@ export function sqlDetails(
   }
   // What SQL cannot hold, said where it happens rather than in the docs only
   const lossy = model?.tables.some((t) => t.columns.some((c) => c.enc || c.ref?.kind === "logical") || t.foreignKeys?.some((fk) => fk.kind === "logical"));
-  const notes = [...(ddl?.notes ?? []), ...(ddl && lossy ? ["Logical references (~>) and enc are written as SQL comments: importing does not bring them back"] : [])];
+  const notes = [...(ddl?.notes ?? []), ...(ddl && lossy ? [tr("Logical references (~>) and enc are written as SQL comments: importing does not bring them back")] : [])];
   return h(
     "div",
     "sql-view",
     h("div", "sql-controls", dialects, picker),
-    ddl ? sqlCode(ddl.sql) : h("p", "d-note", "Fix the errors first: SQL is written from a document without errors."),
-    notes.length ? h("section", "d-section", h("h3", null, "Notes"), h("ul", "sql-notes", ...notes.map((n) => h("li", "d-note", n)))) : null,
+    ddl ? sqlCode(ddl.sql) : h("p", "d-note", tr("Fix the errors first: SQL is written from a document without errors.")),
+    notes.length ? h("section", "d-section", h("h3", null, tr("Notes")), h("ul", "sql-notes", ...notes.map((n) => h("li", "d-note", n)))) : null,
   );
 }
 

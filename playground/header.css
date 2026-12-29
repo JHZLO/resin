@@ -15,6 +15,12 @@
 .corner .btn:active { transform: scale(.94); }
 #theme .i { display: none; }
 #theme[data-mode="auto"] .i-auto, #theme[data-mode="light"] .i-light, #theme[data-mode="dark"] .i-dark { display: block; }
+/* Both pages have a .menu of their own: this one is as wide as its three names */
+#language-menu { width: 144px; }
+#language-menu button { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+#language-menu .menu-title { grid-column: 1; }
+.corner #language-menu svg { width: 14px; height: 14px; color: var(--g-t2); }
+#language-menu [aria-checked="false"] svg { visibility: hidden; }
 .link-source > svg:first-child { display: none; }
 .star-label { display: inline-flex; align-items: center; gap: 4px; }
 .corner .star-label svg { width: 13px; height: 13px; }
@@ -79,4 +85,15 @@
   .corner-right { gap: 2px; height: 38px; padding: 0 4px; border: 1px solid var(--g-hair); border-radius: 12px; background: var(--panel); box-shadow: var(--chrome); pointer-events: auto; }
   .corner-right > .corner { height: auto; padding: 0; border: 0; background: none; box-shadow: none; }
   .corner :is(#share, #download) { width: 30px; padding: 0; font-size: 0; gap: 0; justify-content: center; }
+}
+/* The name of the file needs the room of the kind's, which the ink marks without it */
+@media (max-width: 400px) {
+  .bar { gap: 4px; }
+  .corner-group { gap: 4px; }
+  .hub:not(.is-open) .kinds svg + span { display: none; }
+  .hub:not(.is-open) .kinds > a, .hub:not(.is-open) .kinds-ink > span { padding: 0 7px; }
+  .corner-right, .corner-right > .corner { gap: 0; }
+  .corner-right .btn, .corner :is(#share, #download) { width: clamp(28px, 8vw, 30px); min-width: 0; }
+  .corner-file, .corner-edit { padding: 0 2px; }
+  .corner .doc-pick { padding: 0 6px; }
 }

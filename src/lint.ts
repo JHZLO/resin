@@ -108,11 +108,11 @@ export function lint(doc: Document): Diagnostic[] {
     // The type most of them have; Map keeps first-seen order, so a tie goes to the first
     const norm = [...counts].reduce((best, next) => (next[1] > best[1] ? next : best))[0];
     const usual = uses.filter((u) => u.column.type.name.text === norm).map((u) => code(u.table.name.text));
-    const where = usual.length > 3 ? `${usual.slice(0, 3).join(", ")} and ${usual.length - 3} more` : usual.join(", ");
+    const more = usual.length - 3;
     for (const u of uses)
       if (u.column.type.name.text !== norm)
         out.push(
-          finding("type-drift", `column ${code(name)} is ${u.column.type.name.text} here but ${norm} in ${where}`, u.column.type.span, `use the same type for every ${code(name)} column`),
+          finding("type-drift", `column ${code(name)} is ${u.column.type.name.text} here but ${norm} in ${usual.slice(0, 3).join(", ")}${more > 0 ? ` and ${more} more` : ""}`, u.column.type.span, `use the same type for every ${code(name)} column`),
         );
   }
 

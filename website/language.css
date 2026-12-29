@@ -1,0 +1,14 @@
+/* The menu for the language in the header of the landing page and of the docs, as the playground has it
+   (playground/header.css and playground/flow/flow.css). The build puts this sheet into both, and each sets --menu and --menu-rim. */
+.menu-wrap { position: relative; display: inline-flex; }
+.menu { position: absolute; right: 0; top: calc(100% + 8px); z-index: 40; display: grid; gap: 1px; width: 144px; padding: 5px; border: 1px solid var(--menu-rim); border-radius: 14px; background: var(--menu); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18); font-size: 13px; line-height: 1.4; transform-origin: top right; transition: opacity 150ms ease, transform 200ms cubic-bezier(0.23, 1, 0.32, 1); }
+@starting-style { .menu { opacity: 0; transform: scale(0.97) translateY(-4px); } }
+.menu a { display: flex; align-items: center; justify-content: space-between; padding: 7px 10px; border-radius: 9px; transition: background-color 120ms ease; }
+.menu a:focus-visible { outline: none; background: var(--menu-rim); }
+@media (hover: hover) and (pointer: fine) { .menu a:hover { background: var(--menu-rim); } }
+.menu svg { width: 14px; height: 14px; }
+.menu [aria-checked="false"] svg { visibility: hidden; }
+@media (prefers-reduced-motion: reduce) {
+  .menu { transition: opacity 150ms ease; }
+  @starting-style { .menu { transform: none; } }
+}

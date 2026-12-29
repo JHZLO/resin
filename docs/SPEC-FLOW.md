@@ -81,13 +81,17 @@ it should; `fail`, it does not. Any connection may have one: a step can fail as 
 outcome is not an answer, so it does not stand in for the string.
 
 A plain yes or no needs neither: without one of the two words, yes is drawn as `pass` and no as `fail`.
-These are the strings `yes`, `예` and `네`, and `no`, `아니오` and `아니요`, in either case, alone or
-followed by `,` `.` `:` `;` or `(`. A word that is written wins, because `yes` is good news after
-"Payment accepted?" and bad news after "Anything missing?". The model keeps what is written.
+These are the strings `yes`, `예`, `네` and `はい`, and `no`, `아니오`, `아니요` and `いいえ`, in either
+case, alone or followed by `,` `.` `:` `;` or `(`, also in their full-width forms `，` `、` `．` `。` `：`
+`；` and `（`. A word that is written wins, because `yes` is good news after "Payment accepted?" and bad
+news after "Anything missing?". The model keeps what is written.
 
-On the board, the first arrow from a choice starts with `yes`, in Korean if a shape or arrow
-has Korean text. After a plain yes or no the second arrow starts with the opposite in the same
-language. The suggestions are editable labels.
+On the board, the first arrow from a choice starts with a yes. After a plain yes or no the second arrow
+starts with the opposite in the same language. For the first one, the text of the shapes and arrows
+decides: it is Korean when some of it is in Hangul, Japanese when some is in kana, and English when all
+its letters are Latin. Text with Chinese characters only, or no text yet, does not say: then it is the
+language that is set (`setLanguage`). The names the board gives to new shapes, such as `step1`, do not
+count. The suggestions are editable labels, and the hint of `choice-label` suggests the same ones.
 
 Connections are written outside services, because most of what matters in them crosses a border.
 
@@ -274,3 +278,6 @@ an edge in that color, and the words. The row wraps where the drawing ends, and 
 Only the colors of shapes in the drawing are listed, so a version leaves out a color that only the other
 one has, and `both` has one list for its two halves. The list is part of the drawing and of its size, but
 it is not a shape: no connector goes around it and nothing makes room for it.
+
+What resin itself says in a drawing, such as "As is" or "No service", is in the language that is set
+([SPEC.md §5](SPEC.md#5-svg-rendering)).

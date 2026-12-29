@@ -7,6 +7,7 @@
 // shows as a change to the `audit` of their table.
 
 import type { Model, ModelColumn, ModelConstraint, ModelTable, Relation } from "./model.ts";
+import { sayChange, t } from "./words.ts";
 
 export type ChangeKind = "added" | "removed" | "changed";
 
@@ -154,12 +155,12 @@ export const markdownSign = { added: "\\+", removed: "\\-", changed: "~" } as co
 
 /** The changes as Markdown: a line per table, its column changes under it */
 export function diffMarkdown(changes: ChangeEntry[]): string {
-  if (changes.length === 0) return "No changes to the schema.\n";
+  if (changes.length === 0) return `${t("No changes to the schema.")}\n`;
   const lines: string[] = [];
   for (const c of changes) {
-    const what = c.details.length ? `: ${c.details.join("; ")}` : "";
-    if (c.column === null) lines.push(`- ${markdownSign[c.kind]} table \`${c.table}\` ${c.kind}${what}`);
-    else lines.push(`  - ${markdownSign[c.kind]} column \`${c.column}\` ${c.kind}${what}`);
+    const what = c.details.length ? `: ${c.details.map(sayChange).join("; ")}` : "";
+    if (c.column === null) lines.push(`- ${markdownSign[c.kind]} ${t("table")} \`${c.table}\` ${t(c.kind)}${what}`);
+    else lines.push(`  - ${markdownSign[c.kind]} ${t("column")} \`${c.column}\` ${t(c.kind)}${what}`);
   }
   return `${lines.join("\n")}\n`;
 }

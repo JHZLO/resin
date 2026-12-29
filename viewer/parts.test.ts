@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setLanguage } from "../src/language.ts";
 import { cardParts } from "./parts.ts";
 
 /** Just enough of the DOM to read what was built and to press its buttons */
@@ -42,5 +43,15 @@ describe("cardParts", () => {
     expect(keys.title).toBe("Leave out the key labels");
     types.dispatchEvent(new Event("click"));
     expect(toggle).toHaveBeenCalledWith("types");
+  });
+
+  it("speaks the language that is set when it is made", () => {
+    const said = () => (cardParts(new Set(["types"]), () => {}) as unknown as ElementStub).children.find((c) => c.dataset.part === "types")!.title;
+    setLanguage("ko");
+    const korean = said();
+    setLanguage("ja");
+    const japanese = said();
+    setLanguage("en");
+    expect([korean, japanese, said()]).toEqual(["타입 보기", "型を表示", "Show the types"]);
   });
 });

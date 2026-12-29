@@ -3,6 +3,7 @@
 // it, a removed connection after the one before it. What differs carries `change`.
 
 import { type Change, type ChangeKind, markdownSign, merge } from "../diff.ts";
+import { sayChange, t } from "../words.ts";
 import type { FlowVersion } from "./ast.ts";
 import { joinLinks } from "./fold.ts";
 import type { FlowChange, FlowLink, FlowModel, FlowShape } from "./model.ts";
@@ -102,10 +103,11 @@ export function flowVersion(model: FlowModel, version: FlowVersion, marked = fal
 
 /** The changes of a model as Markdown: a line for each shape, then for each connection */
 export function diffFlowMarkdown(model: FlowModel): string {
-  const line = (what: string, { kind, details }: Change) => `- ${markdownSign[kind]} ${what} ${kind}${details.length ? `: ${details.join("; ")}` : ""}\n`;
+  const line = (what: string, { kind, details }: Change) => `- ${markdownSign[kind]} ${what} ${t(kind)}${details.length ? `: ${details.join("; ")}` : ""}\n`;
+  const spoken = (change: Change) => ({ ...change, details: change.details.map(sayChange) });
   const lines = [
-    ...model.shapes.flatMap((s) => (s.change ? [line(`${s.kind} \`${s.name}\``, s.change.kind === "changed" || s.label === s.name ? s.change : { ...s.change, details: [oneLine(s.label)] })] : [])),
-    ...model.connections.flatMap((c) => (c.change ? [line(`connection \`${c.from} ${c.async ? "~>" : "->"} ${c.to}\``, c.change.kind === "changed" ? c.change : { ...c.change, details: [c.outcome, c.label].filter((said) => said !== null) })] : [])),
+    ...model.shapes.flatMap((s) => (s.change ? [line(`${t(s.kind)} \`${s.name}\``, s.change.kind === "changed" || s.label === s.name ? spoken(s.change) : { ...s.change, details: [oneLine(s.label)] })] : [])),
+    ...model.connections.flatMap((c) => (c.change ? [line(`${t("connection")} \`${c.from} ${c.async ? "~>" : "->"} ${c.to}\``, c.change.kind === "changed" ? spoken(c.change) : { ...c.change, details: [c.outcome, c.label].filter((said) => said !== null) })] : [])),
   ];
-  return lines.join("") || "No changes to the flow.\n";
+  return lines.join("") || `${t("No changes to the flow.")}\n`;
 }

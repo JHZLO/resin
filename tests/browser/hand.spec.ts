@@ -33,7 +33,7 @@ test("Escape restores the selection before a Shift drag", async ({ page }) => {
   await expect(page.locator(".fl-node")).toHaveCount(2);
 });
 
-for (const [first, next] of [["예", "아니오"], ["네", "아니오"], ["아니요", "예"], ["아니오", "예"], ["YES", "no"], ["no", "yes"], ["No, declined", "yes"]]) {
+for (const [first, next] of [["예", "아니요"], ["네", "아니요"], ["아니요", "예"], ["아니오", "예"], ["YES", "no"], ["no", "yes"], ["No, declined", "yes"]]) {
   test(`suggests the opposite of ${first} on the next way out`, async ({ page }) => {
     await open(page, `choice ok "승인?"\nstep pay\nok -> pay "${first}"\n`);
     await shape(page, "ok").click();

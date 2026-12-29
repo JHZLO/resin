@@ -2,12 +2,12 @@
 // Every change recompiles; errors show up as lint marks and in the problems list, and the diagram
 // keeps the last valid drawing (dimmed) until the source compiles again.
 
-import orderExample from "../examples/order.erd";
-import shopExample from "../examples/shop.erd";
 import { type CardPart, type Diagnostic, type Model, type SqlDdl, type SqlDialect, type SvgLook, type SvgResult, CARD_PARTS, SQL_DIALECTS, compile, diff, format, fromSql, looksLikeSql, parse, toSql } from "../src/index.ts";
+import { currentLanguage } from "../src/language.ts";
 import { Documents, type LocalDocument } from "./documents.ts";
 import { AnalysisClient } from "./analysis-client.ts";
 import { edge, editorEdge } from "./edge.ts";
+import { inThisLanguage, order, shop } from "./examples.ts";
 import { RenderClient } from "./render-client.ts";
 import { copyPng, fileName, pickFiles, readFile, saveFile, svgToPng } from "./files.ts";
 import { Gallery, type Item } from "./gallery.ts";
@@ -18,6 +18,7 @@ import { isDark, themeButton } from "./theme.ts";
 import { createWorkspace } from "./workspace.ts";
 import { drawing, relatedModel, relationPath, serviceModel, subset } from "./schema-tools.ts";
 import { columnDetails, serviceDetails, sqlDetails, tableDetails } from "../viewer/details.ts";
+import { filled } from "../viewer/words.ts";
 import { type PasteConverter, createEditor } from "./editor.ts";
 import { type SharedState, decode, encode } from "./share.ts";
 import { showStars } from "./stars.ts";
@@ -26,17 +27,28 @@ import { installSelectList } from "./select-list.ts";
 installSelectList();
 import { Canvas, type MountedDrawing } from "../viewer/canvas.ts";
 import { MOVE_MS } from "../viewer/view.ts";
+import { languageButton, translatePage } from "./language.ts";
+import { COMMON } from "./words/common.ts";
+import { ERD, plural, t } from "./words/erd.ts";
+import { local } from "./words/messages.ts";
 
-const EXAMPLES: Record<string, string> = {
-  order: orderExample,
-  shop: shopExample,
-  blank: 'table things "Start here" {\n  id    bigint       pk\n  name  varchar(100)\n}\n',
-};
+translatePage({ ...COMMON, ...ERD });
+
+const blank = (label: string) => `table things "${label}" {\n  id    bigint       pk\n  name  varchar(100)\n}\n`;
+const BLANKS = ["Start here", ...ERD["Start here"]].map(blank);
+const EXAMPLES: Record<string, string> = { order, shop, blank: blank(t("Start here")) };
+/** An example nobody has changed, in whichever language it was opened, in the one of the page; null for any other source */
+const exampleCode = (code: string): string | null => (BLANKS.includes(code) ? EXAMPLES.blank : inThisLanguage(code));
+/** Its name among the examples, or "" */
+function exampleName(code: string): string {
+  const here = exampleCode(code);
+  return Object.keys(EXAMPLES).find((name) => EXAMPLES[name] === here) ?? "";
+}
 const PANEL_STORE = "resin.panel";
 
 const byId = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
 
-const state: SharedState & { grid: boolean } = { code: EXAMPLES.order, columns: "all", audit: "collapse", edges: "angular", related: null, service: null, base: null, grid: true };
+const state: SharedState & { grid: boolean } = { code: order, columns: "all", audit: "collapse", edges: "angular", related: null, service: null, base: null, grid: true };
 let storage: Pick<Storage, "getItem" | "setItem">;
 try { storage = localStorage; } catch { storage = { getItem: () => null, setItem: () => { throw new Error("Storage unavailable"); } }; }
 const documents = new Documents(storage, state);
@@ -76,7 +88,7 @@ function save(): void {
   showSaveStatus();
 }
 function showSaveStatus(): void {
-  byId("save-status").textContent = documents.error ? "Not saved" : documents.pending ? "Saving…" : "Saved locally";
+  byId("save-status").textContent = t(documents.error ? "Not saved" : documents.pending ? "Saving…" : "Saved locally");
   byId("workspace-open").classList.toggle("is-unsaved", documents.error !== null);
   byId("save-error").textContent = documents.error ?? "";
   byId("save-error").hidden = documents.error === null;
@@ -137,7 +149,7 @@ function toast(message: string, action?: { label: string; run: () => void }): vo
   clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => {
     el.hidden = true;
-  }, action ? 6000 : Math.max(1800, 60 * message.length)); // a reason takes longer to read than "Link copied"
+  }, action ? 6000 : Math.max(1800, (currentLanguage() === "en" ? 60 : 120) * message.length)); // a reason takes longer to read than "Link copied"
 }
 
 async function copy(text: string, done: string): Promise<void> {
@@ -145,7 +157,7 @@ async function copy(text: string, done: string): Promise<void> {
     await navigator.clipboard.writeText(text);
     toast(done);
   } catch {
-    toast("Copying is blocked in this browser");
+    toast(t("Copying is blocked in this browser"));
   }
 }
 
@@ -182,8 +194,7 @@ function showProblems(ds: Diagnostic[], findings: Diagnostic[] = []): void {
   const errors = ds.filter((d) => d.severity === "error").length;
   const warnings = ds.length - errors;
   const count = byId("problem-count");
-  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
-  count.textContent = ds.length === 0 ? "No problems" : [errors && plural(errors, "error"), warnings && plural(warnings, "warning")].filter(Boolean).join(", ");
+  count.textContent = ds.length === 0 ? t("No problems") : [errors && plural(errors, "error"), warnings && plural(warnings, "warning")].filter(Boolean).join(t(", "));
   count.dataset.state = errors ? "error" : warnings ? "warning" : "ok";
   // The island at the top of the canvas says the same, so problems show while the editor is folded
   const isle = byId("isle-problems");
@@ -208,7 +219,7 @@ function showProblems(ds: Diagnostic[], findings: Diagnostic[] = []): void {
       where.textContent = `${d.span.line}:${d.span.col}`;
       const text = document.createElement("span");
       text.className = "problem-text";
-      richText(text, d.message);
+      richText(text, local(d.message));
       if (d.rule) {
         const rule = document.createElement("span");
         rule.className = "problem-rule";
@@ -219,7 +230,7 @@ function showProblems(ds: Diagnostic[], findings: Diagnostic[] = []): void {
       if (d.hint) {
         const hint = document.createElement("span");
         hint.className = "problem-hint";
-        richText(hint, d.hint);
+        richText(hint, local(d.hint));
         button.append(hint);
       }
       button.addEventListener("click", () => editor.focusAt(d.span.line, d.span.col));
@@ -459,13 +470,13 @@ function closeInspector(): void {
 /** The panel shows a table, a service or the SQL: its label, its name and its buttons follow */
 const sqlCopyHome = byId("sql-copy").parentElement!;
 function setInspectorMode(mode: "table" | "service" | "sql"): void {
-  byId("inspector-label").textContent = { table: "Table", service: "Service", sql: "SQL" }[mode];
-  inspector.setAttribute("aria-label", { table: "Table details", service: "Service details", sql: "SQL" }[mode]);
+  byId("inspector-label").textContent = t(({ table: "Table", service: "Service", sql: "SQL" } as const)[mode]);
+  inspector.setAttribute("aria-label", t(({ table: "Table details", service: "Service details", sql: "SQL" } as const)[mode]));
   const related = byId("inspector-related");
   // A table says "show only these" on its relation map
   related.hidden = mode !== "service";
-  byId("inspector-related-label").textContent = mode === "service" ? "Service only" : "Related only";
-  related.title = mode === "service" ? "Show this service's tables, with the services they link to folded" : "Show this table and the tables it is joined to";
+  byId("inspector-related-label").textContent = t(mode === "service" ? "Service only" : "Related only");
+  related.title = t(mode === "service" ? "Show this service's tables, with the services they link to folded" : "Show this table and the tables it is joined to");
   byId("service-sql").hidden = mode !== "service";
   byId("sql-copy").hidden = mode !== "sql";
   // Back to the bar before the body is rebuilt, so the button outlives each SQL view
@@ -491,7 +502,8 @@ function currentSql(): { model: Model | null; ddl: SqlDdl | null } {
   const model = compile(state.code).model;
   if (!model) return { model: null, ddl: null };
   if (sqlService && !model.services.some((s) => s.name === sqlService)) sqlService = null;
-  return { model, ddl: toSql(model, { dialect: sqlDialect, service: sqlService ?? undefined }) };
+  const ddl = toSql(model, { dialect: sqlDialect, service: sqlService ?? undefined });
+  return { model, ddl: { ...ddl, notes: ddl.notes.map(local) } };
 }
 const sqlFileName = () => `${fileName(documents.activeInfo.title)}${sqlService ? `.${sqlService}` : ""}.${sqlDialect}.sql`;
 
@@ -531,8 +543,8 @@ function showSql(): void {
 
 byId("sql-copy").addEventListener("click", () => {
   const { ddl } = currentSql();
-  if (ddl) copy(ddl.sql, "SQL copied");
-  else toast("Fix the errors first: SQL is written from a document without errors");
+  if (ddl) copy(ddl.sql, t("SQL copied"));
+  else toast(t("Fix the errors first: SQL is written from a document without errors"));
 });
 
 function showPop(table: string, column: string): void {
@@ -673,7 +685,7 @@ function layoutStatus(message: string, busy = false): void {
   byId("layout-retry").hidden = busy;
   viewport.setAttribute("aria-busy", String(busy));
 }
-byId("layout-cancel").addEventListener("click", () => { renderSeq++; analyzer.cancel(); renderer.cancel(); layoutStatus("Layout cancelled. Retry when ready."); setStale(true); });
+byId("layout-cancel").addEventListener("click", () => { renderSeq++; analyzer.cancel(); renderer.cancel(); layoutStatus(t("Layout cancelled. Retry when ready.")); setStale(true); });
 byId("layout-retry").addEventListener("click", () => void render());
 function modelForView(model: Model, current: SharedState): Model {
   let shown = model;
@@ -699,7 +711,7 @@ async function render(): Promise<void> {
   renderer.cancel();
   layoutStatus("");
   try {
-    layoutStatus("Reading the schema…", true);
+    layoutStatus(t("Reading the schema…"), true);
     const result = await analyzer.analyze(state.code, state.base ?? null);
     if (seq !== renderSeq) return;
     editor.showDiagnostics([...result.diagnostics, ...result.findings]);
@@ -738,7 +750,7 @@ async function render(): Promise<void> {
       if (fitNext) { canvas.view.fit(); fitNext = false; }
       return;
     }
-    layoutStatus("Laying out the diagram…", true);
+    layoutStatus(t("Laying out the diagram…"), true);
     const shown = modelForView(full, state);
     if (mountedModelKey !== result.modelKey) mountedViews.clear();
     const restored = mountedViews.get(key);
@@ -758,7 +770,7 @@ async function render(): Promise<void> {
     drawnModel = shown;
     const empty = shown.tables.length === 0;
     byId("empty").hidden = !empty;
-    byId("empty").textContent = full.tables.length ? "No tables match this view. Use Reset view to see all tables." : "Add a table, or paste SQL, to see it here.";
+    byId("empty").textContent = t(full.tables.length ? "No tables match this view. Use Reset view to see all tables." : "Add a table, or paste SQL, to see it here.");
     mountedViews.delete(key);
     if (currentDiagram && mountedModelKey === result.modelKey) rememberView(mountedKey, currentDiagram);
     currentDiagram = canvas.show(restored ?? (empty ? { ...(rendered as SvgResult), svg: "" } : rendered), fitNext);
@@ -778,10 +790,9 @@ async function render(): Promise<void> {
     const tables = counted(full);
     const drawnInFull = new Set(shown.tables.filter(inFull).map((t) => t.name));
     const relations = shown.relations.filter((r) => (state.audit === "expand" || r.origin !== "audit") && (drawnInFull.has(r.parent) || drawnInFull.has(r.child))).length;
-    const tablesText = counted(shown) !== tables ? `${counted(shown)} of ${tables} tables` : `${tables} ${tables === 1 ? "table" : "tables"}`;
-    const services = full.services.length;
-    byId("stats").textContent = empty ? "" : drawing(full, state).fold && !state.service ? `${services} ${services === 1 ? "service" : "services"}, ${tablesText}` : `${tablesText}, ${relations} ${relations === 1 ? "relation" : "relations"}`;
-    const filters = [state.view?.path && `Path: ${state.view.path.join(" → ")}`, state.view?.services && "Service filter", state.view?.changesOnly && "Changed tables and neighbors", state.related && state.view?.direction && state.view.direction !== "both" && `${state.view.direction} references`].filter(Boolean);
+    const tablesText = counted(shown) !== tables ? t("{n} of {all} tables", { n: counted(shown), all: tables }) : plural(tables, "table");
+    byId("stats").textContent = empty ? "" : (drawing(full, state).fold && !state.service ? [plural(full.services.length, "service"), tablesText] : [tablesText, plural(relations, "relation")]).join(t(", "));
+    const filters = [state.view?.path && t("Path: {path}", { path: state.view.path.join(" → ") }), state.view?.services && t("Service filter"), state.view?.changesOnly && t("Changed tables and neighbors"), state.related && state.view?.direction && state.view.direction !== "both" && t(`${state.view.direction} references`)].filter(Boolean);
     byId("view-summary").hidden = filters.length === 0;
     byId("view-summary-text").textContent = filters.join(" / ");
     showRelated(Math.max(0, counted(shown) - 1), shown.tables.some((t) => !inFull(t) || (t.service === null && (state.audit === "expand" || t.origin !== "audit"))));
@@ -789,7 +800,7 @@ async function render(): Promise<void> {
   } catch (e) {
     if (seq !== renderSeq) return;
     if (e instanceof DOMException && e.name === "AbortError") return;
-    layoutStatus(e instanceof Error ? e.message : "Layout failed. Please retry.");
+    layoutStatus(e instanceof Error ? local(e.message) : t("Layout failed. Please retry."));
     setStale(true);
   }
 }
@@ -817,8 +828,7 @@ function syncControls(): void {
   for (const b of document.querySelectorAll<HTMLButtonElement>("[data-part]")) b.setAttribute("aria-pressed", String(!hidden.has(b.dataset.part as CardPart)));
   canvas.setGrid(state.grid);
   const select = byId<HTMLSelectElement>("example");
-  const match = Object.entries(EXAMPLES).find(([, text]) => text === state.code);
-  select.value = match ? match[0] : "";
+  select.value = exampleName(state.code);
   // A document that is not an example shows its own name
   select.querySelector<HTMLOptionElement>('option[value=""]')!.textContent = `${fileName(documents.activeInfo.title)}.erd`;
 }
@@ -848,10 +858,10 @@ function showCompare(changes: ReturnType<typeof diff>["changes"] | null): void {
   const tables = changes.filter((c) => c.column === null);
   const count = (kind: string) => tables.filter((c) => c.kind === kind).length;
   // Short enough for the editor's width: only the kinds that happened, the noun once
-  const parts = (["added", "changed", "removed"] as const).filter((k) => count(k)).map((k, i) => `${count(k)}${i ? "" : ` ${count(k) === 1 ? "table" : "tables"}`} ${k}`);
+  const parts = (["added", "changed", "removed"] as const).filter((k) => count(k)).map((k, i) => t(i ? `{n} ${k as "changed" | "removed"}` : `{n} ${count(k) === 1 ? "table" : "tables"} ${k}`, { n: count(k) })).join(t(", "));
   const text = byId("compare-text");
-  text.textContent = tables.length ? parts.join(", ") : "No changes since the base version";
-  text.title = tables.length ? `Compared with the base version: ${parts.join(", ")}` : "";
+  text.textContent = parts || t("No changes since the base version");
+  text.title = parts && t("Compared with the base version: {changes}", { changes: parts });
 }
 
 byId("compare-stop").addEventListener("click", () => {
@@ -895,18 +905,17 @@ function showRelated(others: number, linked: boolean): void {
   if (shown === null) return;
   // One service has no steps: it reaches as far as its references cross
   pill.querySelector<HTMLElement>(".seg")!.hidden = state.related === null;
-  pill.setAttribute("aria-label", state.related ? "Related tables" : "One service");
+  pill.setAttribute("aria-label", t(state.related ? "Related tables" : "One service"));
   const name = document.createElement("b");
   name.textContent = shown;
-  const long = document.createElement("span");
-  long.className = "label-long";
-  long.textContent = state.related
-    ? others === 0 ? " joins no other table" : ` and ${others} related ${others === 1 ? "table" : "tables"}`
-    : linked ? " and its neighbors" : " links to no other service";
+  const said = state.related
+    ? others === 0 ? t("{name} joins no other table") : t(`{name} and {n} related ${others === 1 ? "table" : "tables"}`, { n: others })
+    : t(linked ? "{name} and its neighbors" : "{name} links to no other service");
+  const long = filled(said, { name }).map((part) => typeof part === "string" ? Object.assign(document.createElement("span"), { className: "label-long", textContent: part }) : part);
   const short = document.createElement("span");
   short.className = "label-short";
   short.textContent = state.related ? ` +${others}` : "";
-  byId("related-text").replaceChildren(name, long, short);
+  byId("related-text").replaceChildren(...long, short);
   fitFloats();
 }
 
@@ -957,16 +966,16 @@ function search(query: string): Hit[] {
   const q = query.trim().toLowerCase();
   const tables = lastModel.tables.filter((t) => state.audit === "expand" || t.origin !== "audit");
   const scored: { hit: Hit; score: number; order: number }[] = [];
-  tables.forEach((t, order) => {
-    const columns = `${t.columns.length} ${t.columns.length === 1 ? "column" : "columns"}`;
-    if (!q) return scored.push({ hit: { table: t.name, description: t.description, name: null, meta: columns, column: null }, score: 0, order });
-    const at = t.name.toLowerCase().indexOf(q);
-    if (at >= 0) return scored.push({ hit: { table: t.name, description: t.description, name: [at, q.length], meta: columns, column: null }, score: at === 0 ? 0 : 1, order });
-    if (t.description?.toLowerCase().includes(q)) return scored.push({ hit: { table: t.name, description: t.description, name: null, meta: columns, column: null }, score: 2, order });
-    const c = t.columns.find((x) => x.name.toLowerCase().includes(q));
+  tables.forEach(({ name, description, columns }, order) => {
+    const meta = plural(columns.length, "column");
+    if (!q) return scored.push({ hit: { table: name, description, name: null, meta, column: null }, score: 0, order });
+    const at = name.toLowerCase().indexOf(q);
+    if (at >= 0) return scored.push({ hit: { table: name, description, name: [at, q.length], meta, column: null }, score: at === 0 ? 0 : 1, order });
+    if (description?.toLowerCase().includes(q)) return scored.push({ hit: { table: name, description, name: null, meta, column: null }, score: 2, order });
+    const c = columns.find((x) => x.name.toLowerCase().includes(q));
     if (c) {
-      const meta = `column ${c.name}`;
-      scored.push({ hit: { table: t.name, description: t.description, name: null, meta, column: [7 + c.name.toLowerCase().indexOf(q), q.length] }, score: 3, order });
+      const meta = t("column {name}", { name: c.name });
+      scored.push({ hit: { table: name, description, name: null, meta, column: [meta.lastIndexOf(c.name) + c.name.toLowerCase().indexOf(q), q.length] }, score: 3, order });
     }
   });
   return scored.sort((a, b) => a.score - b.score || a.order - b.order).slice(0, 8).map((s) => s.hit);
@@ -1206,7 +1215,7 @@ byId("full-toggle").addEventListener("click", () => {
   else void document.documentElement.requestFullscreen?.();
 });
 document.addEventListener("fullscreenchange", () => {
-  const on = Boolean(document.fullscreenElement), btn = byId("full-toggle"), label = on ? "Exit full screen" : "Full screen";
+  const on = Boolean(document.fullscreenElement), btn = byId("full-toggle"), label = t(on ? "Exit full screen" : "Full screen");
   btn.setAttribute("aria-pressed", String(on));
   btn.setAttribute("aria-label", label);
   btn.title = label;
@@ -1234,8 +1243,8 @@ document.addEventListener("keydown", (e) => {
 });
 
 byId("share").addEventListener("click", async () => {
-  if (!(await writeHash())) return toast("Could not create a link. Please try again");
-  await copy(location.href, "Link copied");
+  if (!(await writeHash())) return toast(t("Could not create a link. Please try again"));
+  await copy(location.href, t("Link copied"));
 });
 
 /** Files are plain (graphite) by default: transparent, with ink that follows the system theme. Light and dark carry
@@ -1245,7 +1254,7 @@ async function exportSvg(look: SvgLook): Promise<string | null> {
   const snapshot = { ...state, related: state.related ? { ...state.related } : null };
   const model = compile(snapshot.code).model;
   if (!model) {
-    toast("Fix the errors before exporting the diagram");
+    toast(t("Fix the errors before exporting the diagram"));
     return null;
   }
   const base = snapshot.base !== null && snapshot.base !== undefined ? compile(snapshot.base).model : null;
@@ -1255,7 +1264,7 @@ async function exportSvg(look: SvgLook): Promise<string | null> {
     const { svg } = await exporter.render(shown, { ...drawing(full, snapshot), audit: snapshot.audit, edges: snapshot.edges, room: snapshot.room, direction: snapshot.layout ?? "right", hide: snapshot.hide, look, standalone: true });
     return svg + "\n";
   } catch {
-    toast("Could not export the diagram. Please try again");
+    toast(t("Could not export the diagram. Please try again"));
     return null;
   }
 }
@@ -1263,7 +1272,7 @@ async function exportSvg(look: SvgLook): Promise<string | null> {
 byId("copy-image").addEventListener("click", () => void copyPng(exportSvg(canvasLook()), toast));
 byId("copy-svg").addEventListener("click", async () => {
   const svg = await exportSvg("graphite");
-  if (svg) await copy(svg, "SVG copied");
+  if (svg) await copy(svg, t("SVG copied"));
 });
 
 async function download(look: SvgLook): Promise<void> {
@@ -1321,6 +1330,13 @@ document.addEventListener("pointerdown", (e) => {
 
 // The canvas follows the theme
 themeButton(byId("theme"), () => render());
+languageButton(async () => {
+  // By its address: the browser can lose the history state in a reload, and the hash may still be the one of another document
+  if (await documents.flush()) return history.replaceState(null, "", `#open:${documents.activeInfo.id}`);
+  // What this browser could not keep goes along in the address, as a link does
+  await writeHash();
+  history.replaceState(null, "");
+});
 
 const work = byId("work");
 editorEdge();
@@ -1367,7 +1383,7 @@ try {
   /* start open */
 }
 
-byId("copy-source").addEventListener("click", () => copy(state.code, "Source copied"));
+byId("copy-source").addEventListener("click", () => copy(state.code, t("Source copied")));
 
 // ---- formatting ----
 
@@ -1378,11 +1394,11 @@ function formatSource(): void {
   try {
     result = format(editor.getText());
   } catch {
-    toast("Could not format this document");
+    toast(t("Could not format this document"));
     return;
   }
-  if (result.text === null) toast("Fix the errors first: only a document that parses can be formatted");
-  else if (result.text === editor.getText()) toast("Already formatted");
+  if (result.text === null) toast(t("Fix the errors first: only a document that parses can be formatted"));
+  else if (result.text === editor.getText()) toast(t("Already formatted"));
   else editor.reformat(result.text);
 }
 byId("format-source").addEventListener("click", () => {
@@ -1396,6 +1412,7 @@ document.addEventListener("keydown", (e) => {
   formatSource();
 });
 // The status names the problems; clicking it goes to the first one
+byId("isle-problems").dataset.go = t("Go to it");
 byId("isle-problems").addEventListener("click", () => {
   if (folded()) fold(false);
   byId("problem-count").click();
@@ -1431,8 +1448,7 @@ for (const seg of viewFloat.querySelectorAll<HTMLElement>(".seg")) {
   new ResizeObserver(place).observe(seg);
 }
 document.addEventListener("pointerdown", (e) => {
-  const t = e.target as Element;
-  if (!viewFloat.hidden && !t.closest("#view-pop, #view-open")) setViewPop(false);
+  if (!viewFloat.hidden && !(e.target as Element).closest("#view-pop, #view-open")) setViewPop(false);
 });
 byId("dock-sql").addEventListener("click", () => byId("download-sql").click());
 // The details panel sits at the right, or in the middle of the window. Remembered between visits
@@ -1441,7 +1457,7 @@ const placeButton = byId("inspector-place");
 function place(centered: boolean): void {
   inspector.classList.toggle("is-centered", centered);
   placeButton.setAttribute("aria-pressed", String(centered));
-  placeButton.title = centered ? "Dock the panel at the right" : "Center the panel";
+  placeButton.title = t(centered ? "Dock the panel at the right" : "Center the panel");
   placeButton.setAttribute("aria-label", placeButton.title);
 }
 try { place(localStorage.getItem(PLACE_STORE) === "center"); } catch { /* the default place */ }
@@ -1467,8 +1483,8 @@ const sqlNotes = byId("sql-notes");
 const sqlUndo = byId("sql-undo");
 byId("sql-key").textContent = /Mac|iPhone|iPad/.test(navigator.platform) ? "Cmd V" : "Ctrl V";
 
-/** The last conversion: the document a plain paste would have left, the one it became, and its notes */
-let conversion: { raw: string; converted: string; notes: string[] } | null = null;
+/** The last conversion: the document a plain paste would have left, and the one it became */
+let conversion: { raw: string; converted: string } | null = null;
 let hintSeen = false;
 try {
   hintSeen = localStorage.getItem(SQL_HINT_STORE) === "seen";
@@ -1492,16 +1508,15 @@ function closeSqlBar(): void {
 
 function showConverted(tables: number, raw: string, converted: string, sql: string, result: ReturnType<typeof fromSql>): void {
   rememberHint();
-  const notes = result.notes.map(n => `SQL ${n.line}:${n.col} - ${n.message}`);
-  documents.imported({ sql, source: result.source, notes: result.notes });
-  conversion = { raw, converted, notes };
+  const { notes } = result;
+  documents.imported({ sql, source: result.source, notes });
+  conversion = { raw, converted };
   const count = document.createElement("b");
-  count.textContent = `${tables} ${tables === 1 ? "table" : "tables"}`;
-  sqlText.replaceChildren("Converted ", count, " from SQL");
-  sqlNotes.textContent = `${notes.length} ${notes.length === 1 ? "note" : "notes"}`;
+  count.textContent = plural(tables, "table");
+  sqlText.replaceChildren(...filled(t("Converted {tables} from SQL"), { tables: count }));
   sqlNotes.hidden = false;
-  sqlNotes.textContent = notes.length ? `${notes.length} notes / Review` : "Review import";
-  sqlNotes.title = "Review the original SQL and all conversion notes";
+  sqlNotes.textContent = notes.length ? t("{n} notes / Review", { n: notes.length }) : t("Review import");
+  sqlNotes.title = t("Review the original SQL and all conversion notes");
   sqlUndo.hidden = false;
   sqlBar.dataset.state = "done";
   sqlBar.hidden = false;
@@ -1525,16 +1540,19 @@ byId("sql-close").addEventListener("click", () => {
   closeSqlBar();
 });
 
+/** Why no table came out of some SQL */
+const noTables = ({ notes }: ReturnType<typeof fromSql>): string => notes.length ? local(notes[0].message) : t("No tables found in this SQL");
+
 /** SQL DDL pasted into the editor comes in as resin. An empty editor or an example nobody has
  *  edited is a starting point, not work, so the SQL takes its place; into a document of one's own it
  *  goes where it was pasted, and references to tables already there point at them. One undo brings
  *  back the SQL as it was pasted */
 function convertSql(pasted: string, doc: string, rest: string): ReturnType<PasteConverter> {
   if (!looksLikeSql(pasted)) return null;
-  const whole = doc.trim() === "" || Object.values(EXAMPLES).includes(doc);
+  const whole = doc.trim() === "" || exampleName(doc) !== "";
   const converted = fromSql(pasted, { known: whole ? [] : parse(rest).doc.tables.map((t) => t.name.text) });
   if (converted.tables === 0) {
-    toast(converted.notes[0]?.message ?? "No tables found in this SQL");
+    toast(noTables(converted));
     documents.imported({ sql: pasted, source: converted.source, notes: converted.notes });
     return null;
   }
@@ -1559,15 +1577,14 @@ const editor = createEditor(
   (text) => {
     state.code = text;
     // The file name follows the text: an edited example is untitled
-    const match = Object.entries(EXAMPLES).find(([, example]) => example === text);
-    byId<HTMLSelectElement>("example").value = match ? match[0] : "";
+    byId<HTMLSelectElement>("example").value = exampleName(text);
     followSqlBar(text);
     save();
     scheduleHash();
     scheduleRender();
   },
   (line, col) => {
-    cursorPos.textContent = `Ln ${line}, Col ${col}`;
+    cursorPos.textContent = t("Ln {line}, Col {col}", { line, col });
   },
   convertSql,
 );
@@ -1603,11 +1620,11 @@ const workspace = createWorkspace({
 byId("view-reset").addEventListener("click", () => { state.view = {}; state.related = null; state.service = null; fitNext = true; save(); scheduleHash(); syncControls(); void render(); });
 byId("explore-open").addEventListener("click", () => workspace.show("Explore"));
 byId("edit-copy").addEventListener("click", () => {
-  openDocument(documents.create(`${documents.activeInfo.title} copy`, { ...state, reading: false }));
+  openDocument(documents.create(t("{title} copy", { title: documents.activeInfo.title }), { ...state, reading: false }));
 });
 byId("share-reading").addEventListener("click", async () => {
   const hash = await encode({ ...state, reading: true });
-  await copy(`${location.href.split("#")[0]}${hash}`, "Reading link copied");
+  await copy(`${location.href.split("#")[0]}${hash}`, t("Reading link copied"));
 });
 byId("download-source").addEventListener("click", () => saveFile(state.code, `${fileName(documents.activeInfo.title)}.erd`));
 byId("download-png").addEventListener("click", async () => {
@@ -1615,7 +1632,7 @@ byId("download-png").addEventListener("click", async () => {
   if (!svg) return;
   try {
     saveFile(await svgToPng(svg), `${fileName(documents.activeInfo.title)}.png`, "image/png");
-  } catch { toast("Could not create the PNG. Try SVG instead."); }
+  } catch { toast(t("Could not create the PNG. Try SVG instead.")); }
 });
 function syncReading(): void {
   byId("edit-copy").hidden = !state.reading;
@@ -1638,7 +1655,7 @@ function startDocument(title: string, code: string): void {
 
 // ---- the documents of this browser ----
 
-const gallery = new Gallery<{ state: SharedState }, Item & { state: SharedState }>(byId("files-menu"), [EXAMPLES.order, EXAMPLES.shop].map((code) => ({ state: { ...state, code } })), {
+const gallery = new Gallery<{ state: SharedState }, Item & { state: SharedState }>(byId("files-menu"), [order, shop].map((code) => ({ state: { ...state, code } })), {
   list: () => documents.list().map(({ id, title, updated, state }) => ({ id, title, at: updated, state })),
   current: () => documents.activeInfo.id,
   key: ({ state }) => key(state),
@@ -1657,11 +1674,11 @@ const gallery = new Gallery<{ state: SharedState }, Item & { state: SharedState 
     const wasOpen = f.id === documents.activeInfo.id;
     // Not one that is only for reading: its editor is closed
     const next = documents.list().find((d) => d.id !== f.id && !d.state.reading);
-    if (!next) startDocument("Untitled", "");
+    if (!next) startDocument(t("Untitled"), "");
     else if (wasOpen) openDocument(documents.open(next.id)!);
     const gone = documents.remove(f.id)!;
     const then = documents.activeInfo.id;
-    toast(`Deleted ${f.title}`, { label: "Undo", run: () => {
+    toast(t("Deleted {title}", { title: f.title }), { label: t("Undo"), run: () => {
       documents.putBack(gone);
       if (wasOpen && documents.activeInfo.id === then) {
         openDocument(documents.open(gone.id)!);
@@ -1675,15 +1692,15 @@ const gallery = new Gallery<{ state: SharedState }, Item & { state: SharedState 
 const kinds = new Kinds([gallery, flowcharts()]);
 byId("new-file").addEventListener("click", () => {
   kinds.close();
-  startDocument("Untitled", "");
+  startDocument(t("Untitled"), "");
 });
 byId("new-orders").addEventListener("click", () => {
   kinds.close();
-  startDocument("Orders", EXAMPLES.order);
+  startDocument(t("Orders"), order);
 });
 byId("new-shop").addEventListener("click", () => {
   kinds.close();
-  startDocument("Shop", EXAMPLES.shop);
+  startDocument(t("Shop"), shop);
 });
 byId("open-history").addEventListener("click", () => {
   kinds.close({ focus: true });
@@ -1700,7 +1717,7 @@ async function openFile(file: File): Promise<void> {
   }
   const kind = /\.(erd|sql)$/i.exec(file.name)?.[1].toLowerCase();
   const sql = kind === "sql" || (!kind && looksLikeSql(source)) ? fromSql(source) : null;
-  if (sql && !sql.tables) return toast(sql.notes[0]?.message ?? "No tables found in this SQL");
+  if (sql && !sql.tables) return toast(noTables(sql));
   kinds.close({ focus: true });
   startDocument(file.name.replace(/\.[^.]+$/, ""), sql?.source ?? source);
   if (!sql) return;
@@ -1713,11 +1730,12 @@ async function adopt(shared: Partial<typeof state> | null): Promise<void> {
   if (typeof shared?.code !== "string") return;
   // A link without one service's view shows the whole schema, whatever was open before
   const next = { ...state, service: null, hide: [], reading: false, ...shared };
+  if (next.base == null) next.code = exampleCode(next.code) ?? next.code;
   const same = (d: LocalDocument) => d.state.code === next.code && !!d.state.reading === !!next.reading;
   if (!same(documents.active)) {
     const had = documents.list().find(d => same(d) && (d.state.base ?? null) === (next.base ?? null));
     if (had) documents.open(had.id);
-    else documents.create("Shared schema", next);
+    else documents.create(t("Shared schema"), next);
   }
   Object.assign(state, next); editor.resetText(state.code); fitNext = true;
   syncControls(); syncReading(); save(); await render();
@@ -1734,6 +1752,7 @@ window.addEventListener("hashchange", async () => {
   document.body.inert = true;
   try {
   try { await documents.connect(indexedDB); } catch { /* Local storage remains available when IndexedDB is blocked. */ }
+  documents.translateExamples(exampleCode);
   // Back from another page: the document that was open here
   const [wanted, start] = [asked("open") ?? history.state?.resinDocument, asked("start")];
   if (wanted && wanted !== documents.activeInfo.id) documents.open(wanted);

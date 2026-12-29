@@ -3,7 +3,7 @@
 
 import { labelSize, wrap } from "../../src/flow/geometry.ts";
 import type { FlowPoint } from "../../src/flow/index.ts";
-import { SANS } from "../../src/svg.ts";
+import { sansFont } from "../../src/svg.ts";
 
 /** How writing ended. "tab" goes on to the next shape */
 export type Ending = "enter" | "tab" | "blur" | "escape";
@@ -58,7 +58,7 @@ export class Writer {
     this.box.className = "fl-write";
     this.box.hidden = true;
     this.field.rows = 1;
-    this.box.style.fontFamily = SANS;
+    this.box.style.fontFamily = sansFont();
     this.rows.className = "fl-rows";
     this.rows.setAttribute("aria-hidden", "true");
     this.rows.hidden = true;

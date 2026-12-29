@@ -4,6 +4,7 @@
 
 import type { ChangeKind } from "../diff.ts";
 import { sansW } from "../svg.ts";
+import { t } from "../words.ts";
 import type { FlowVersion, NodeKind, Outcome, ShapeColor } from "./ast.ts";
 import { flowVersion } from "./diff.ts";
 import { AREA, type Direction, type FlowBox, LABEL_PAD, LINE, STEP, answerOf, diamond, labelSize, movedService, saidBefore, serviceWidth, sizeOf, withAnswers, wrap } from "./geometry.ts";
@@ -200,7 +201,7 @@ function bothScene(model: FlowModel, at: ReadonlyMap<string, FlowPoint>, directi
     shapes: [...one.shapes, ...two.shapes],
     lines: [...one.lines, ...two.lines],
     areas: [...one.areas, ...two.areas],
-    titles: [title("As is", halves.asIs), title("To be", halves.toBe)],
+    titles: [title(t("As is"), halves.asIs), title(t("To be"), halves.toBe)],
     legend: [],
     halves,
     lanes: model.lanes,

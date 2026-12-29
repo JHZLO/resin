@@ -2,6 +2,8 @@ import { compile, diff, type Document, type Model, type ModelDiff, type SvgOptio
 import { quoteName, tableId, typeText, type Table } from "../src/ast.ts";
 import { resolveRef } from "../src/checker.ts";
 import type { SharedState } from "./share.ts";
+import { t as tr } from "./words/erd.ts";
+import { local } from "./words/messages.ts";
 
 const q = quoteName;
 const text = (s: string | null) => s === null ? "" : ` ${JSON.stringify(s)}`;
@@ -56,12 +58,12 @@ export function referenceCandidates(model: Model): Candidate[] {
     if (c.ref || !c.name.toLowerCase().endsWith("_id") || model.relations.some(r => r.child === child.name && (r.childColumns ?? [r.childColumn]).includes(c.name))) continue;
     const stem = c.name.toLowerCase().slice(0, -3);
     const targets = model.tables.filter(t => t.origin === "table" && singular(t.label ?? t.name) === singular(stem));
-    const local = targets.filter(t => t.service === child.service);
-    for (const parent of local.length ? local : targets) {
+    const near = targets.filter(t => t.service === child.service);
+    for (const parent of near.length ? near : targets) {
       const keys = parent.columns.filter(c => c.pk);
       if (keys.length !== 1 || typeKey(keys[0].type) !== typeKey(c.type)) continue;
       result.push({ child: child.name, column: c.name, parent: parent.name, target: keys[0].name,
-        reason: targets.length > 1 && !local.length ? "Name and type match; multiple services match" : "Column name and primary-key type match" });
+        reason: tr(targets.length > 1 && !near.length ? "Name and type match; multiple services match" : "Column name and primary-key type match") });
     }
   }
   return result;
@@ -69,14 +71,14 @@ export function referenceCandidates(model: Model): Candidate[] {
 
 export function addLogicalReferences(source: string, candidates: Candidate[], replace = false): string {
   const r = compile(source);
-  if (!r.model) throw new Error("Fix the source errors before adding a reference.");
+  if (!r.model) throw new Error(tr("Fix the source errors before adding a reference."));
   for (const candidate of candidates) {
     const child = r.doc.tables.find(t => tableId(t) === candidate.child);
     const parent = r.doc.tables.find(t => tableId(t) === candidate.parent);
     const c = child?.columns.find(c => c.name.text === candidate.column);
     const target = parent?.columns.find(c => c.name.text === candidate.target);
-    if (!child || !parent || !c || !target) throw new Error("A reference endpoint no longer exists.");
-    if ((c.ref && !(replace && c.ref.kind === "logical")) || child.foreignKeys.some(k => k.columns.some(x => x.text === c.name.text))) throw new Error(`Column ${candidate.child}.${candidate.column} already has a reference.`);
+    if (!child || !parent || !c || !target) throw new Error(tr("A reference endpoint no longer exists."));
+    if ((c.ref && !(replace && c.ref.kind === "logical")) || child.foreignKeys.some(k => k.columns.some(x => x.text === c.name.text))) throw new Error(tr("Column {column} already has a reference.", { column: `${candidate.child}.${candidate.column}` }));
     c.ref = { kind: "logical", table: parent.name, service: parent.service, column: target.name, span: c.span };
   }
   return checked(writeDocument(r.doc, [source]));
@@ -84,19 +86,19 @@ export function addLogicalReferences(source: string, candidates: Candidate[], re
 
 export function removeLogicalReference(source: string, table: string, column: string): string {
   const r = compile(source);
-  if (!r.model) throw new Error("Fix the source errors before editing a reference.");
+  if (!r.model) throw new Error(tr("Fix the source errors before editing a reference."));
   const c = r.doc.tables.find(t => tableId(t) === table)?.columns.find(c => c.name.text === column);
-  if (c?.ref?.kind !== "logical") throw new Error("Select a column with a logical reference.");
+  if (c?.ref?.kind !== "logical") throw new Error(tr("Select a column with a logical reference."));
   c.ref = null;
   return checked(writeDocument(r.doc, [source]));
 }
 
 export function assignService(source: string, name: string): string {
   if (!name.trim()) return source;
-  if (/[`\r\n]/.test(name)) throw new Error("A service name cannot contain backticks or line breaks.");
+  if (/[`\r\n]/.test(name)) throw new Error(tr("A service name cannot contain backticks or line breaks."));
   const r = compile(source);
-  if (!r.model) throw new Error("The imported source contains errors.");
-  if (r.doc.services.length) throw new Error("This import already has SQL schema services. Leave the service field empty to keep them.");
+  if (!r.model) throw new Error(tr("The imported source contains errors."));
+  if (r.doc.services.length) throw new Error(tr("This import already has SQL schema services. Leave the service field empty to keep them."));
   const nameNode = { text: name.trim(), span: { line: 1, col: 1, len: name.length } };
   r.doc.services.push({ name: nameNode, description: null, span: nameNode.span });
   for (const t of r.doc.tables) if (!t.external) t.service = nameNode;
@@ -107,7 +109,7 @@ export function assignService(source: string, name: string): string {
 export function mergeImport(current: string, incoming: string, previousImport: string | null): { source: string; changes: ModelDiff["changes"]; notes: string[] } {
   const before = compile(current);
   const next = compile(incoming);
-  if (!before.model || !next.model) throw new Error("Both versions must compile before an import can be merged.");
+  if (!before.model || !next.model) throw new Error(tr("Both versions must compile before an import can be merged."));
   const oldImported = previousImport ? compile(previousImport).doc : { tables: [] };
   const notes: string[] = [];
   const targets = new Map(next.doc.tables.flatMap(t => t.columns.filter(c => c.ref).map(c => [c, resolveRef(next.doc, c)] as const)));
@@ -143,22 +145,23 @@ export function mergeImport(current: string, incoming: string, previousImport: s
     }
     for (const fk of old.foreignKeys.filter(k => k.kind === "logical")) {
       if (fk.columns.every(c => t.columns.some(tc => tc.name.text === c.text)) && !t.foreignKeys.some(k => k.columns.map(c => c.text).join() === fk.columns.map(c => c.text).join())) t.foreignKeys.push(fk);
-      else notes.push(`Review the logical constraint on ${tableId(t)} (${list(fk.columns)}).`);
+      else notes.push(tr("Review the logical constraint on {table} ({columns}).", { table: tableId(t), columns: list(fk.columns) }));
     }
-    if (old.audit?.columns?.some(c => !t.columns.some(tc => tc.name.text === c.text))) notes.push(`The audit list on ${tableId(t)} refers to a removed column. Edit the preview before applying.`);
+    if (old.audit?.columns?.some(c => !t.columns.some(tc => tc.name.text === c.text))) notes.push(tr("The audit list on {table} refers to a removed column. Edit the preview before applying.", { table: tableId(t) }));
   }
   const doc: Document = { tables: [...before.doc.tables.filter(t => !replaced.has(tableId(t))), ...next.doc.tables], services: [...before.doc.services] };
   for (const service of next.doc.services) if (!doc.services.some(s => s.name.text === service.name.text)) doc.services.push(service);
   // Do not discard a manual relation whose target was removed. The invalid preview must be reviewed.
   const source = writeDocument(doc, [current, incoming]);
   const after = compile(source);
-  if (!after.model) notes.push(...after.diagnostics.filter(d => d.severity === "error").map(d => d.message));
+  if (!after.model) notes.push(...errors(after));
   return { source, changes: after.model ? diff(before.model, after.model).changes : [], notes };
 }
 
+const errors = ({ diagnostics }: ReturnType<typeof compile>) => diagnostics.filter(d => d.severity === "error").map(d => local(d.message));
 function checked(source: string): string {
   const r = compile(source);
-  if (!r.model) throw new Error(r.diagnostics.filter(d => d.severity === "error").map(d => d.message).join("\n"));
+  if (!r.model) throw new Error(errors(r).join("\n"));
   return source;
 }
 

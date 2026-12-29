@@ -16,6 +16,8 @@ export type { Direction } from "./geometry.ts";
 export type { FlowScene, FlowView, Hue, SceneArea, SceneLine, SceneMeaning, SceneShape } from "./scene.ts";
 export type { FlowSvgOptions, FlowSvgResult } from "./svg.ts";
 export type { FlowLintRule } from "./checker.ts";
+export { LANGUAGES, setLanguage } from "../language.ts";
+export type { Language } from "../language.ts";
 export { formatDiagnostic, hasErrors } from "../diagnostics.ts";
 export { FLOW_VERSIONS, NODE_KINDS, OUTCOMES, SHAPE_COLORS } from "./ast.ts";
 export { FLOW_LINT_RULES, checkFlow, lintFlow } from "./checker.ts";

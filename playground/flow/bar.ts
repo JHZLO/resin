@@ -2,12 +2,16 @@
 // what fits the selection, stands clear of the shape's dots, and keeps out of the way of the hand.
 
 import { type FlowMeaning, NODE_KINDS, type NodeKind, type Outcome, SHAPE_COLORS, type ShapeColor } from "../../src/flow/index.ts";
+import { currentLanguage } from "../../src/language.ts";
 import { esc } from "../../src/svg.ts";
 import type { Board, Side } from "./canvas.ts";
+import { walk } from "../menu.ts";
+import { t } from "../words/flow.ts";
 import { ICONS, KIND_ICONS } from "./icons.ts";
 import { Pill } from "./pill.ts";
 
-export const KIND_NAMES: Record<NodeKind, string> = { start: "Start", step: "Step", choice: "Choice", store: "Store", end: "End" };
+export const KIND_NAMES: Record<NodeKind, string> = { start: t("Start"), step: t("Step"), choice: t("Choice"), store: t("Store"), end: t("End") };
+export const shapeCount = (n: number): string => t(n === 1 ? "{n} shape" : "{n} shapes", { n });
 
 /** What the bar is about */
 export type Subject =
@@ -46,21 +50,13 @@ export interface BarEvents {
 /** Room for the dots between the bar and a shape; a line and an area have none */
 const CLEAR = { shapes: 34, line: 16, service: 16, card: 16, note: 16 };
 
-/** The arrow keys walk through the entries of a menu, from the one that has the focus or else the checked one */
-export function walk(items: readonly HTMLElement[], e: KeyboardEvent): boolean {
-  const by = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }[e.key];
-  if (!by) return false;
-  const at = items.find((item) => item === document.activeElement) ?? items.find((item) => item.ariaChecked === "true");
-  items.at(at ? (items.indexOf(at) + by) % items.length : 0)?.focus();
-  return true;
-}
-
 export const adviceMarkup = (text: string): string => esc(text).replace(/`([^`]+)`/g, "<code>$1</code>");
 
 /** What a bar's button opens under it */
 type Menu = "service" | "color";
 
-const named = (color: string): string => color[0].toUpperCase() + color.slice(1);
+/** Only the English is written in small letters. In the others it may begin with a name */
+const capital = (text: string): string => (currentLanguage() === "en" ? text.replace(/^./, (c) => c.toUpperCase()) : text);
 const swatch = (color: ShapeColor | null | undefined): string => `<i class="swatch${color ? "" : color === null ? " is-none" : " is-several"}"${color ? ` style="--c: var(--shape-${color})"` : ""}></i>`;
 
 export class Bar {
@@ -186,7 +182,7 @@ export class Bar {
     this.opened = menu;
     const open = menu !== null;
     if (menu === "color") {
-      this.menu.innerHTML = `<span class="pills" role="menu" aria-label="Color" aria-orientation="horizontal">${[null, ...SHAPE_COLORS].map((c) => `<button type="button" role="menuitemradio" data-color="${c ?? ""}">${swatch(c)}</button>`).join("")}</span>`;
+      this.menu.innerHTML = `<span class="pills" role="menu" aria-label="${t("Color")}" aria-orientation="horizontal">${[null, ...SHAPE_COLORS].map((c) => `<button type="button" role="menuitemradio" data-color="${c ?? ""}">${swatch(c)}</button>`).join("")}</span>`;
       this.swatches = new Pill(this.menu.firstElementChild as HTMLElement);
       this.menu.append(this.field);
     } else if (menu && this.subject?.is === "shapes") {
@@ -207,13 +203,13 @@ export class Bar {
         }
         return b;
       };
-      this.menu.replaceChildren(...services.map((s) => row(`=${s.name}`, s.name, s.description, s.name === service)), row("none", "No service", null, service === null), row("new", "New service", "An area around these shapes"));
+      this.menu.replaceChildren(...services.map((s) => row(`=${s.name}`, s.name, s.description, s.name === service)), row("none", t("No service"), null, service === null), row("new", t("New service"), t("An area around these shapes")));
     }
     this.menu.hidden = !open;
     this.menu.classList.toggle("is-colors", menu === "color");
     // A menu has no place for a text field: of the colors only their row is one
     this.menu.role = menu === "color" ? null : "menu";
-    this.menu.ariaLabel = menu === "color" ? null : "Service";
+    this.menu.ariaLabel = menu === "color" ? null : t("Service");
     this.syncColor(false);
     this.box.classList.toggle("is-open", open);
     if (open) {
@@ -241,15 +237,15 @@ export class Bar {
     const button = this.inner.querySelector<HTMLElement>('[data-do="color"]');
     if (button) {
       button.innerHTML = swatch(color);
-      button.title = `Color: ${color === undefined ? "several" : (color ?? "none")}`;
+      button.title = t("Color: {color}", { color: t(color === undefined ? "several" : (color ?? "none")) });
       button.setAttribute("aria-label", button.title);
     }
     if (this.opened !== "color") return;
     const meaning = (c: string | null | undefined): string => legend.find((m) => m.color === c)?.text ?? "";
     for (const b of this.menu.querySelectorAll<HTMLElement>("[data-color]")) {
-      const c = b.dataset.color!;
+      const c = b.dataset.color as ShapeColor | "";
       b.setAttribute("aria-checked", String(color !== undefined && c === (color ?? "")));
-      b.title = c ? named(c) + (meaning(c) && `: ${meaning(c)}`) : "No color";
+      b.title = c ? capital(t(c)) + (meaning(c) && `: ${meaning(c)}`) : t("No color");
       b.setAttribute("aria-label", b.title);
     }
     this.swatches!.to(this.menu.querySelector('[aria-checked="true"]'), animate);
@@ -258,7 +254,7 @@ export class Bar {
     this.means = color ?? null;
     field.defaultValue = field.value = meaning(color);
     field.disabled = !color;
-    field.placeholder = `What ${color ?? "a color"} means`;
+    field.placeholder = color ? t("What {color} means", { color: t(color) }) : t("What a color means");
     field.setAttribute("aria-label", field.placeholder);
   }
 
@@ -275,15 +271,15 @@ export class Bar {
     if (this.drawn !== `${shape} ${gone}`) {
       this.drawn = `${shape} ${gone}`;
       this.openMenu(null);
-      const kinds = `<span class="pills" role="group" aria-label="Kind of shape">${NODE_KINDS.map((k) => button(`data-kind="${k}"`, KIND_NAMES[k], KIND_ICONS[k])).join("")}</span><span class="sep"></span>`;
-      const lines = `<span class="pills" role="group" aria-label="Kind of connection">${button('data-async="false"', "Waits for the next step", ICONS.solid)}${button('data-async="true"', "Does not wait", ICONS.dashed)}</span><span class="sep"></span>${button('data-outcome="pass"', "Good answer", ICONS.pass)}${button('data-outcome="fail"', "Bad answer", ICONS.fail)}<span class="sep"></span>`;
-      const write = button('data-do="write"', shape === "line" ? "Label (Enter)" : "Text (Enter)", ICONS.text);
-      const color = button('data-do="color" aria-haspopup="menu" aria-expanded="false"', "Color", "");
-      const service = button('data-do="service" aria-haspopup="menu" aria-expanded="false"', "Service", ICONS.service, `<span class="ctx-service"></span>${ICONS.chevron}`);
-      const restore = button('data-do="restore"', "Back to as is", ICONS.restore, gone ? "Restore" : "");
-      const end = restore + button('data-do="remove"', "Delete (Backspace)", ICONS.remove);
-      const area = button('data-do="write"', "Name (Enter)", ICONS.text) + button('data-do="fit"', "Fit to its shapes", ICONS.fit) + button('data-do="fold"', "Fold to one box", ICONS.fold) + button('data-do="dissolve"', "Remove the area, keep its shapes", ICONS.dissolve) + button('data-do="remove"', "", ICONS.remove);
-      const folds = shape === "card" ? button('data-do="open"', "Open (Enter)", ICONS.open, "Open") : shape === "opened" ? button('data-do="fold"', "Fold to one box", ICONS.fold, "Fold") : "";
+      const kinds = `<span class="pills" role="group" aria-label="${t("Kind of shape")}">${NODE_KINDS.map((k) => button(`data-kind="${k}"`, KIND_NAMES[k], KIND_ICONS[k])).join("")}</span><span class="sep"></span>`;
+      const lines = `<span class="pills" role="group" aria-label="${t("Kind of connection")}">${button('data-async="false"', t("Waits for the next step"), ICONS.solid)}${button('data-async="true"', t("Does not wait"), ICONS.dashed)}</span><span class="sep"></span>${button('data-outcome="pass"', t("Good answer"), ICONS.pass)}${button('data-outcome="fail"', t("Bad answer"), ICONS.fail)}<span class="sep"></span>`;
+      const write = button('data-do="write"', t(shape === "line" ? "Label (Enter)" : "Text (Enter)"), ICONS.text);
+      const color = button('data-do="color" aria-haspopup="menu" aria-expanded="false"', t("Color"), "");
+      const service = button('data-do="service" aria-haspopup="menu" aria-expanded="false"', t("Service"), ICONS.service, `<span class="ctx-service"></span>${ICONS.chevron}`);
+      const restore = button('data-do="restore"', t("Back to as is"), ICONS.restore, gone ? t("Restore") : "");
+      const end = restore + button('data-do="remove"', t("Delete (Backspace)"), ICONS.remove);
+      const area = button('data-do="write"', t("Name (Enter)"), ICONS.text) + button('data-do="fit"', t("Fit to its shapes"), ICONS.fit) + button('data-do="fold"', t("Fold to one box"), ICONS.fold) + button('data-do="dissolve"', t("Remove the area, keep its shapes"), ICONS.dissolve) + button('data-do="remove"', "", ICONS.remove);
+      const folds = shape === "card" ? button('data-do="open"', t("Open (Enter)"), ICONS.open, t("Open")) : shape === "opened" ? button('data-do="fold"', t("Fold to one box"), ICONS.fold, t("Fold")) : "";
       this.box.classList.toggle("is-bare", rests);
       this.inner.hidden = shape === "note";
       if (rests) this.inner.innerHTML = folds;
@@ -294,23 +290,24 @@ export class Bar {
     }
     this.syncColor(!this.menu.contains(document.activeElement));
     const name = this.inner.querySelector(".ctx-service");
-    if (name && subject.is === "shapes") name.textContent = subject.service === undefined ? "Several" : (subject.service ?? "No service");
+    if (name && subject.is === "shapes") name.textContent = subject.service === undefined ? t("Several") : (subject.service ?? t("No service"));
     const n = this.inner.querySelector(".ctx-count");
-    if (n) n.textContent = `${subject.is === "shapes" && subject.count > 1 ? `${subject.count} shapes` : ""}${gone ? " Only as is" : ""}`.trim();
+    const shapes = subject.is === "shapes" && subject.count > 1 ? shapeCount(subject.count) : "";
+    if (n) n.textContent = !gone ? shapes : shapes ? t("{shapes} Only as is", { shapes }) : t("Only as is");
     if (subject.is === "service" && !gone && !rests) {
       for (const what of ["fit", "fold", "dissolve"]) this.inner.querySelector<HTMLElement>(`[data-do="${what}"]`)!.hidden = !subject.count || (what === "fit" && !subject.sized);
       const remove = this.inner.querySelector<HTMLElement>('[data-do="remove"]')!;
-      remove.title = subject.count ? "Delete with its shapes (Backspace)" : "Delete (Backspace)";
+      remove.title = t(subject.count ? "Delete with its shapes (Backspace)" : "Delete (Backspace)");
       remove.setAttribute("aria-label", remove.title);
     } else if ("back" in subject && !rests) this.inner.querySelector<HTMLElement>('[data-do="restore"]')!.hidden = !subject.back;
     const on = subject.is === "line" ? `[data-async="${subject.async}"]` : subject.is === "shapes" ? `[data-kind="${subject.kind}"]` : "none";
     for (const b of this.inner.querySelectorAll<HTMLElement>("[data-kind], [data-async]")) b.setAttribute("aria-pressed", String(b.matches(on)));
     if (subject.is === "line") for (const b of this.inner.querySelectorAll<HTMLElement>("[data-outcome]")) b.setAttribute("aria-pressed", String(b.dataset.outcome === subject.outcome));
-    const note = subject.is === "service" ? "" : subject.note.replace(/^./, (c) => c.toUpperCase());
+    const note = subject.is === "service" ? "" : capital(subject.note);
     const advice = subject.is === "shapes" && subject.advice;
     this.note.hidden = !note && !advice;
     this.note.textContent = note;
-    if (advice) this.note.insertAdjacentHTML("beforeend", `${note ? ". " : ""}<span class="ctx-advice">${adviceMarkup(advice.replace(/^./, (c) => c.toUpperCase()))}</span>`);
+    if (advice) this.note.insertAdjacentHTML("beforeend", `${note ? ". " : ""}<span class="ctx-advice">${adviceMarkup(capital(advice))}</span>`);
     const hidden = this.box.hidden;
     this.box.hidden = false;
     this.pill?.to(this.inner.querySelector(on), animate && !hidden);

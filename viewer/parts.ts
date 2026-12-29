@@ -4,14 +4,15 @@
 // button. The page keeps which parts are hidden and builds this again when they change.
 
 import { CARD_PARTS, type CardPart } from "../src/index.ts";
+import { VIEWER, t } from "./words.ts";
 
 interface Sample {
-  caption: string;
+  caption: keyof typeof VIEWER;
   cls: string;
   text: string;
 }
 const NAME: Sample = { caption: "Column", cls: "p-name", text: "customer_id" };
-const SAMPLE: Record<CardPart, Sample & { what: string }> = {
+const SAMPLE: Record<CardPart, Sample & { what: keyof typeof VIEWER }> = {
   keys: { caption: "Key", cls: "p-key", text: "FK", what: "the key labels" },
   tags: { caption: "Tags", cls: "p-tag", text: "IX", what: "the tags" },
   descriptions: { caption: "Description", cls: "p-desc", text: "Customer", what: "the descriptions" },
@@ -30,7 +31,8 @@ function span(cls: string, text: string): HTMLSpanElement {
 function cell(tag: "span" | "button", s: Sample): HTMLElement {
   const el = document.createElement(tag);
   el.className = "p-part";
-  el.append(span("p-cap", s.caption), span(`p-val ${s.cls}`, s.text));
+  // Of the samples only the description is a word, and has an entry
+  el.append(span("p-cap", t(s.caption)), span(`p-val ${s.cls}`, t(s.text as keyof typeof VIEWER)));
   return el;
 }
 
@@ -39,13 +41,13 @@ export function cardParts(hidden: ReadonlySet<CardPart>, toggle: (part: CardPart
   const row = document.createElement("div");
   row.className = "rz-parts";
   row.setAttribute("role", "group");
-  row.setAttribute("aria-label", "Parts of a row");
+  row.setAttribute("aria-label", t("Parts of a row"));
   const button = (part: CardPart): HTMLElement => {
     const b = cell("button", SAMPLE[part]) as HTMLButtonElement;
     b.type = "button";
     b.dataset.part = part;
     b.setAttribute("aria-pressed", String(!hidden.has(part)));
-    b.title = `${hidden.has(part) ? "Show" : "Leave out"} ${SAMPLE[part].what}`;
+    b.title = t(hidden.has(part) ? "Show {what}" : "Leave out {what}", { what: t(SAMPLE[part].what) });
     b.addEventListener("click", () => toggle(part));
     return b;
   };

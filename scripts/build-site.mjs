@@ -2,53 +2,58 @@
 //   site/index.html            the landing page
 //   site/docs/...              the docs, one page per file in docs/guide/, with every example drawn by resin,
 //                              and the file itself, for the links in llms.txt
-//   site/playground/index.html the playground, one self-contained page
+//   site/ko/, site/ja/         the landing page and the docs in Korean and Japanese, from docs/guide/<language>/
+//   site/playground/index.html the playground, one self-contained page in all three languages
 //   site/assets/               the landing's and the docs' styles and scripts
 //   site/llms.txt              both languages on one page, as a prompt for an AI chat
 // An example that does not compile, or compiles with a warning, fails the build: the docs show only
-// what resin really accepts.
+// what resin really accepts. So does a link to a page or a heading that the site does not have.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { access, copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import ELK from "elkjs";
 import { build } from "esbuild";
 import { Marked } from "marked";
-import { header } from "../playground/header.ts";
+import { LANGUAGE_MENU, header } from "../playground/header.ts";
+import { LANGUAGE_HEAD, PICK_LANGUAGE } from "../playground/language.ts";
 import { encode, pack } from "../playground/share.ts";
+import { COMMON } from "../playground/words/common.ts";
 import { compileFlow, toFlowSvg } from "../src/flow/index.ts";
 import { compile, formatDiagnostic, toSvg } from "../src/index.ts";
+import { LANGUAGES, currentLanguage, setLanguage, translator } from "../src/language.ts";
 import { highlightResin } from "../website/highlight.ts";
+import { FRAME, LANDING, SCRIPT } from "../website/words.ts";
+import { translation } from "./translations.ts";
 
 const SITE = "https://jhzlo.github.io/resin/";
 const REPO = "https://github.com/JHZLO/resin";
 const elk = new ELK();
 
-/** The docs' table of contents: groups of [file name in docs/guide, title] */
+const WORDS = { ...COMMON, ...SCRIPT, ...FRAME, ...LANDING };
+const say = translator(WORDS);
+/** The compiler does not check this file, so a text that has no words fails the build */
+const t = (text, values) => {
+  if (!Object.hasOwn(WORDS, text)) throw new Error(`the site has no words for "${text}"`);
+  return say(text, values);
+};
+
+/** The docs' table of contents: groups of file names in docs/guide. A page has its title from its file */
 const NAV = [
-  ["Getting started", [["introduction", "Introduction"], ["quick-start", "Quick start"], ["playground", "Playground"], ["sql", "Importing SQL"], ["agent-skills", "Agent skills"]]],
-  [
-    "Language",
-    [
-      ["tables", "Tables"],
-      ["columns", "Columns and types"],
-      ["nullability", "Nullability"],
-      ["keys", "Keys"],
-      ["references", "References"],
-      ["indexes", "Indexes"],
-      ["enums-and-encryption", "Enums and encryption"],
-      ["constraints", "Table constraints"],
-      ["external-tables", "External tables"],
-      ["services", "Services"],
-      ["audit", "Audit tables"],
-      ["names", "Names and comments"],
-      ["flowcharts", "Flowcharts"],
-    ],
-  ],
-  ["Outputs", [["svg", "SVG"], ["generating-sql", "Generating SQL"], ["diff", "Comparing versions"], ["formatting", "Formatting"], ["cli", "Command line"], ["library", "Library"], ["embedding", "Embedding the viewer"]]],
-  ["Reference", [["grammar", "Grammar"], ["diagnostics", "Diagnostics"], ["lint", "Lint"], ["migrating", "Migrating"]]],
+  ["Getting started", ["introduction", "quick-start", "playground", "sql", "agent-skills"]],
+  ["Language", ["tables", "columns", "nullability", "keys", "references", "indexes", "enums-and-encryption", "constraints", "external-tables", "services", "audit", "names", "flowcharts"]],
+  ["Outputs", ["svg", "generating-sql", "diff", "formatting", "cli", "library", "embedding"]],
+  ["Reference", ["grammar", "diagnostics", "lint", "migrating"]],
 ];
-const PAGES = NAV.flatMap(([group, pages]) => pages.map(([slug, title]) => ({ group, slug, title })));
-/** Where a page lives, from the site's root */
+const PAGES = NAV.flatMap(([group, slugs]) => slugs.map((slug) => ({ group, slug })));
+
+// ---- addresses: `home` is where the pages of a language start, `root` where the site does ----
+
+const homeOf = (language) => (language === "en" ? "" : `${language}/`);
+/** The way up from a path */
+const up = (path) => path.replace(/[^/]+\//g, "../");
+const rootOf = (path) => up(homeOf(currentLanguage()) + path);
+
+/** Where a page lives, from the start of its language */
 const pathOf = (slug) => (slug === "introduction" ? "docs/" : `docs/${slug}/`);
 
 const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -60,6 +65,15 @@ const slugify = (s) =>
     .trim()
     .replace(/\s+/g, "-");
 
+/** The pages written so far, by address. Every one is checked for links at the end */
+const written = new Map();
+async function writePage(path, html) {
+  const address = homeOf(currentLanguage()) + path;
+  await mkdir(`site/${address}`, { recursive: true });
+  await writeFile(`site/${address}index.html`, html);
+  written.set(address, html);
+}
+
 // ---- icons and shared pieces ----
 
 const ICON = {
@@ -70,16 +84,22 @@ const ICON = {
   star: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true"><path d="m12 3.6 2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.2-4.1 5.8-.8Z"/></svg>',
   search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>',
   copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>',
+  globe: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.4 2.4 3.6 5.2 3.6 8.5s-1.2 6.1-3.6 8.5c-2.4-2.4-3.6-5.2-3.6-8.5s1.2-6.1 3.6-8.5Z"/></svg>',
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
   menu: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>',
   note: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg>',
   tip: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.4 1 1.1 1 1.8V16h5v-.3c0-.7.4-1.4 1-1.8A6 6 0 0 0 12 3Z"/></svg>',
   warning: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20Z"/><path d="M12 10v4M12 17v.01"/></svg>',
 };
-const THEME_BUTTON = `<button type="button" class="nav-link icon" id="theme" data-mode="auto" aria-label="Theme: auto" title="Theme: auto">
+const themeButton = () => `<button type="button" class="nav-link icon" id="theme" data-mode="auto" aria-label="${t("Theme: auto")}" title="${t("Theme: auto")}">
 <svg class="i i-auto" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17a8.5 8.5 0 0 0 0-17Z" fill="currentColor" stroke="none"/></svg>
 <svg class="i i-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></svg>
 <svg class="i i-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/></svg>
 </button>`;
+/** The menu for the language: links to the same page in each, which website/language.ts wires */
+const languageMenu = (path) => `<span class="menu-wrap"><button type="button" class="nav-link icon" id="language" aria-label="${t("Language")}" title="${t("Language")}" aria-haspopup="menu" aria-expanded="false" aria-controls="language-menu">${ICON.globe}</button><div class="menu" id="language-menu" role="menu" aria-label="${t("Language")}" hidden>
+${Object.entries(LANGUAGES).map(([language, name]) => `<a role="menuitemradio" href="${rootOf(path) + homeOf(language) + path || "./"}" lang="${language}" hreflang="${language}" aria-checked="${language === currentLanguage()}">${name}${ICON.check}</a>`).join("\n")}
+</div></span>`;
 /** The logo: one SVG file, website/brand/mark.svg. Pages link it as their icon and inline it in the header */
 const MARK_FILE = await readFile("website/brand/mark.svg", "utf8");
 const MARK = MARK_FILE.replace(/<title>[^<]*<\/title>\s*/, "")
@@ -95,43 +115,57 @@ const MARK = MARK_FILE.replace(/<title>[^<]*<\/title>\s*/, "")
  */
 const social = (title, description) => `<meta property="og:type" content="website">
 <meta property="og:site_name" content="resin">
+<meta property="og:locale" content="${{ en: "en_US", ko: "ko_KR", ja: "ja_JP" }[currentLanguage()]}">
 <meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="${esc(description)}">
 <meta property="og:image" content="${SITE}assets/social.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="resin: ERDs and flowcharts, written as text. Two tables joined by a key, and a payment as a flowchart.">
+<meta property="og:image:alt" content="${esc(t("resin: ERDs and flowcharts, written as text. Two tables joined by a key, and a payment as a flowchart."))}">
 <meta name="twitter:card" content="summary_large_image">`;
 
-function head(root, title, description) {
+/** On an English page: a visitor who chose another language, or whose browser prefers one, goes to the page
+ *  in that language before anything loads. The other pages stay as they are, so nothing goes in circles.
+ *  Where the browser keeps nothing, English could never be chosen, so the address alone decides.
+ *  Links to the playground from the time when it was at the start of the site go on to it */
+const forward = (path) => `<script>(function(l){${path ? "" : 'if(location.hash.indexOf("#erd:")===0)location.replace("playground/"+location.hash);else '}if(l!=="en")try{localStorage.length;location.replace("${rootOf(path)}"+l+"/${path}"+location.search+location.hash)}catch(e){}})(${PICK_LANGUAGE})</script>`;
+
+/** What the head of the landing page and of a page of the docs share */
+function head(path, title, description, sheet, scheme) {
+  const root = rootOf(path);
+  const type = currentLanguage() === "ja" ? "JP" : "KR";
   return `<!doctype html>
-<html lang="en" data-root="${root}">
+<html lang="${currentLanguage()}" data-home="${up(path)}">
 <head>
 <meta charset="utf-8">
+${currentLanguage() === "en" ? forward(path) : ""}
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(description)}">
+<link rel="canonical" href="${SITE}${homeOf(currentLanguage())}${path}">
+${[...Object.keys(LANGUAGES), "x-default"].map((language) => `<link rel="alternate" hreflang="${language}" href="${SITE}${language === "x-default" ? "" : homeOf(language)}${path}">`).join("\n")}
 ${social(title, description)}
-<meta name="color-scheme" content="dark light">
+<meta name="color-scheme" content="${scheme}">
 <link rel="icon" type="image/svg+xml" href="${root}assets/mark.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="${root}assets/site.css">
-<script>try{var t=localStorage.getItem("resin.theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>`;
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+${type}:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="${root}assets/${sheet}">`;
 }
 
-function siteHead(root, current, docs) {
+function siteHead(path) {
+  const [home, root] = [up(path), rootOf(path)];
   const link = (href, label, icon, here) =>
     `<a class="nav-link" href="${href}"${here ? ' aria-current="page"' : ""}>${icon}<span class="label">${label}</span></a>`;
   return `<header class="site-head">
-${docs ? `<button type="button" class="nav-link icon menu-btn" aria-label="Menu">${ICON.menu}</button>` : ""}
-<a class="logo" href="${root}" aria-label="resin home">${MARK}<span>resin</span>${docs ? "<small>docs</small>" : ""}</a>
+<button type="button" class="nav-link icon menu-btn" aria-label="${t("Menu")}">${ICON.menu}</button>
+<a class="logo" href="${home}" aria-label="${t("resin home")}">${MARK}<span>resin</span><small>${t("docs")}</small></a>
 <nav class="nav-links">
-${link(`${root}docs/`, "Docs", ICON.book, current === "docs")}
-${link(`${root}playground/`, "Playground", ICON.play, false)}
-${THEME_BUTTON}
-<a class="nav-link star" href="${REPO}" target="_blank" rel="noopener" aria-label="Star resin on GitHub" title="Star resin on GitHub">${ICON.github}<span class="star-label">${ICON.star}<span class="label">Star</span></span><span class="star-count" data-stars hidden></span></a>
+${link(`${home}docs/`, t("Docs"), ICON.book, true)}
+${link(`${root}playground/`, t("Playground"), ICON.play, false)}
+${languageMenu(path)}
+${themeButton()}
+<a class="nav-link star" href="${REPO}" target="_blank" rel="noopener" aria-label="${t("Star resin on GitHub")}" title="${t("Star resin on GitHub")}">${ICON.github}<span class="star-label">${ICON.star}<span class="label">Star</span></span><span class="star-count" data-stars hidden></span></a>
 </nav>
 </header>`;
 }
@@ -139,7 +173,7 @@ ${THEME_BUTTON}
 // ---- examples: drawn by resin, in both themes ----
 
 /** The kinds of document a fenced block can hold, by its tag. `playground` is the page and link that opens it there */
-const LANGUAGES = {
+const KINDS = {
   erd: {
     file: "schema.erd",
     compile,
@@ -155,33 +189,55 @@ const LANGUAGES = {
     highlight: (code) => highlightResin(code, true),
   },
 };
-const languageOf = (info) => LANGUAGES[/^(erd|flow)\b/.exec(info ?? "")?.[1]];
+const kindOf = (info) => KINDS[/^(erd|flow)\b/.exec(info ?? "")?.[1]];
 
-let figures = 0;
-async function drawExample(language, code, info, where) {
-  const result = language.compile(code);
+/** What is drawn already. A page has the same examples in every language, and they are drawn for the English one */
+const figures = new Set();
+async function drawExample(kind, code, info, where) {
+  const result = kind.compile(code);
   if (result.diagnostics.length) {
     const report = result.diagnostics.map((d) => formatDiagnostic(d, code, where)).join("\n\n");
     throw new Error(`an example in ${where} does not compile cleanly:\n\n${report}`);
   }
   const hash = createHash("sha1").update(code + (info.direction ?? "") + (info.lanes ? "lanes" : "") + (info.view ?? "")).digest("hex").slice(0, 10);
-  for (const look of ["dark", "light"]) {
-    const { svg } = await language.draw(result.model, look, info);
+  for (const look of figures.has(hash) ? [] : ["dark", "light"]) {
+    const { svg } = await kind.draw(result.model, look, info);
     await writeFile(`site/docs/figures/${hash}.${look}.svg`, svg + "\n");
-    figures++;
   }
-  return { hash, playground: await language.playground(code, info) };
+  figures.add(hash);
+  return { hash, playground: await kind.playground(code, info) };
 }
 
 /** `erd example file=orders.erd "A caption"`: the file name and the caption, both optional. A `flow
  *  example` can also say `direction=down`, `lanes=on` and `view=both` */
-function parseInfo(info, language) {
-  const file = /\bfile=(\S+)/.exec(info)?.[1] ?? language.file;
+function parseInfo(info, kind) {
+  const file = /\bfile=(\S+)/.exec(info)?.[1] ?? kind.file;
   const caption = /"([^"]*)"/.exec(info)?.[1] ?? "";
   const direction = /\bdirection=(right|down)\b/.exec(info)?.[1];
   const lanes = /\blanes=on\b/.test(info) || undefined;
   const view = /\bview=(as-is|to-be|both|changes)\b/.exec(info)?.[1];
   return { file, caption, direction, lanes, view };
+}
+
+const lexer = (source) => new Marked({ gfm: true }).lexer(source);
+function headingsOf(tokens) {
+  const found = [];
+  new Marked().walkTokens(tokens, (token) => void (token.type === "heading" && found.push(token)));
+  return found;
+}
+
+/** A page of the docs in the current language. Its headings have the ids of the English page, so that a
+ *  link to one is the same in every language */
+function readPage({ group, slug }) {
+  const file = `${homeOf(currentLanguage())}${slug}.md`;
+  const source = translation(file);
+  const tokens = lexer(source);
+  const english = headingsOf(lexer(translation(`${slug}.md`)));
+  const headings = headingsOf(tokens);
+  if (tokens[0] !== headings[0] || headings[0].depth !== 1) throw new Error(`docs/guide/${file} must start with "# " and its title`);
+  if (headings.length !== english.length) throw new Error(`docs/guide/${file} does not have the headings of ${slug}.md`);
+  for (const [i, heading] of headings.entries()) heading.id = slugify(english[i].text);
+  return { group, slug, file, source, tokens, title: headings[0].text };
 }
 
 // ---- the prompt for an AI chat ----
@@ -198,7 +254,7 @@ let PROMPT = await readFile("website/llms.md", "utf8");
 for (const [placeholder, text] of Object.entries({
   "%ERD%": await skillSection("resin-erd", "### The language"),
   "%FLOW%": await skillSection("resin-flow", "## 3. Write the document"),
-  "%DOCS%": PAGES.map(({ slug, title }) => `- [${title}](${SITE}docs/${slug}.md)`).join("\n"),
+  "%DOCS%": PAGES.map(({ slug }) => `- [${readPage({ slug }).title}](${SITE}docs/${slug}.md)`).join("\n"),
 })) {
   if (!PROMPT.includes(placeholder)) throw new Error(`website/llms.md has no ${placeholder} placeholder`);
   PROMPT = PROMPT.replace(placeholder, () => text);
@@ -206,30 +262,30 @@ for (const [placeholder, text] of Object.entries({
 
 // ---- one docs page ----
 
-async function renderPage(page, index) {
-  const source = await readFile(`docs/guide/${page.slug}.md`, "utf8");
-  const where = `docs/guide/${page.slug}.md`;
-  const root = page.slug === "introduction" ? "../" : "../../";
+async function renderPage(page, pages) {
+  const { tokens } = page;
+  const where = `docs/guide/${page.file}`;
+  const path = pathOf(page.slug);
+  const [home, root] = [up(path), rootOf(path)];
   const examples = {};
   const marked = new Marked({ gfm: true });
-  const tokens = marked.lexer(source);
 
   // Draw every example first (drawing is asynchronous, rendering is not)
   let n = 0;
   const walk = async (list) => {
     for (const t of list) {
-      const language = t.type === "code" && languageOf(t.lang);
-      if (language) {
+      const kind = t.type === "code" && kindOf(t.lang);
+      if (kind) {
         const info = t.lang;
         if (/\bexample\b/.test(info)) {
-          const said = parseInfo(info, language);
+          const said = parseInfo(info, kind);
           const { file, caption } = said;
-          const drawn = await drawExample(language, t.text, said, where);
+          const drawn = await drawExample(kind, t.text, said, where);
           const id = `ex-${++n}`;
           examples[id] = {
             file,
             code: t.text,
-            html: language.highlight(t.text),
+            html: kind.highlight(t.text),
             dark: `${root}docs/figures/${drawn.hash}.dark.svg`,
             light: `${root}docs/figures/${drawn.hash}.light.svg`,
             href: `${root}${drawn.playground}`,
@@ -238,7 +294,7 @@ async function renderPage(page, index) {
           t.example = id;
         } else if (!/\binvalid\b/.test(info)) {
           // A plain snippet may show a warning, but not an error, unless it is marked `invalid`
-          const errors = language.compile(t.text).diagnostics.filter((d) => d.severity === "error");
+          const errors = kind.compile(t.text).diagnostics.filter((d) => d.severity === "error");
           if (errors.length) throw new Error(`a snippet in ${where} does not compile (mark it \`invalid\` if it should not):\n\n${errors.map((d) => formatDiagnostic(d, t.text, where)).join("\n\n")}`);
         }
       }
@@ -254,27 +310,26 @@ async function renderPage(page, index) {
         const info = token.lang ?? "";
         if (token.example) {
           const ex = examples[token.example];
-          const alt = esc(ex.caption || `The diagram resin draws for ${ex.file}`);
-          return `<div class="block glass ex"><div class="block-bar"><span>${esc(ex.file)}</span><span class="sp"></span><button type="button" class="mini-btn" data-copy="${token.example}">${ICON.copy}<span>Copy</span></button><a class="mini-btn" href="${ex.href}">${ICON.play}Open in playground</a></div><pre class="code">${ex.html}</pre><div class="block-fig"><img class="fig on-dark" src="${ex.dark}" alt="${alt}" loading="lazy"><img class="fig on-light" src="${ex.light}" alt="${alt}" loading="lazy"></div></div>\n`;
+          const alt = esc(ex.caption || t("The diagram resin draws for {file}", { file: ex.file }));
+          return `<div class="block glass ex"><div class="block-bar"><span>${esc(ex.file)}</span><span class="sp"></span><button type="button" class="mini-btn" data-copy="${token.example}">${ICON.copy}<span>${t("Copy")}</span></button><a class="mini-btn" href="${ex.href}">${ICON.play}<span class="long">${t("Open in playground")}</span><span class="short">${t("Open")}</span></a></div><pre class="code">${ex.html}</pre><div class="block-fig"><img class="fig on-dark" src="${ex.dark}" alt="${alt}" loading="lazy"><img class="fig on-light" src="${ex.light}" alt="${alt}" loading="lazy"></div></div>\n`;
         }
-        const language = languageOf(info);
-        if (language) return `<div class="block glass"><pre class="code">${language.highlight(token.text)}</pre></div>\n`;
+        const kind = kindOf(info);
+        if (kind) return `<div class="block glass"><pre class="code">${kind.highlight(token.text)}</pre></div>\n`;
         // On GitHub this block holds the address of the prompt. Here it is the prompt itself
-        if (/\bfile=llms\.txt\b/.test(info)) return `<div class="block glass prompt"><div class="block-bar"><span>llms.txt</span><span class="sp"></span><button type="button" class="mini-btn" data-copy>${ICON.copy}<span>Copy</span></button></div><pre class="code" role="region" tabindex="0" aria-label="The prompt">${esc(PROMPT)}</pre></div>\n`;
+        if (/\bfile=llms\.txt\b/.test(info)) return `<div class="block glass prompt"><div class="block-bar"><span>llms.txt</span><span class="sp"></span><button type="button" class="mini-btn" data-copy>${ICON.copy}<span>${t("Copy")}</span></button></div><pre class="code" role="region" tabindex="0" aria-label="${t("The prompt")}">${esc(PROMPT)}</pre></div>\n`;
         return `<div class="block glass"><pre class="code">${esc(token.text)}</pre></div>\n`;
       },
       heading(token) {
         const text = this.parser.parseInline(token.tokens);
         if (token.depth === 1) return "";
-        const id = slugify(token.text);
-        return `<h${token.depth} id="${id}">${text}<a class="anchor" href="#${id}" aria-hidden="true" tabindex="-1">#</a></h${token.depth}>\n`;
+        return `<h${token.depth} id="${token.id}">${text}<a class="anchor" href="#${token.id}" aria-hidden="true" tabindex="-1">#</a></h${token.depth}>\n`;
       },
       blockquote(token) {
         const body = this.parser.parse(token.tokens);
         const m = /^<p>\[!(NOTE|TIP|WARNING)\]\s*/.exec(body);
         if (!m) return `<blockquote>${body}</blockquote>\n`;
         const kind = m[1].toLowerCase();
-        const label = { note: "Note", tip: "Tip", warning: "Watch out" }[kind];
+        const label = t({ note: "Note", tip: "Tip", warning: "Watch out" }[kind]);
         return `<div class="callout ${kind}">${ICON[kind]}<div><b>${label}</b>${body.replace(m[0], "<p>")}</div></div>\n`;
       },
       link(token) {
@@ -284,7 +339,7 @@ async function renderPage(page, index) {
         const md = /^([a-z0-9-]+)\.md(#.*)?$/.exec(href);
         if (md) {
           if (!PAGES.some((p) => p.slug === md[1])) throw new Error(`${where}: link to a page that does not exist: ${href}`);
-          href = root + pathOf(md[1]) + (md[2] ?? "");
+          href = home + pathOf(md[1]) + (md[2] ?? "");
         }
         const external = /^https?:/.test(href);
         return `<a href="${esc(href)}"${external ? ' target="_blank" rel="noopener"' : ""}>${text}</a>`;
@@ -293,9 +348,7 @@ async function renderPage(page, index) {
   });
 
   // The title, the lead, then one section per h2: the example beside the text follows these sections
-  const h1 = tokens.find((t) => t.type === "heading" && t.depth === 1);
-  if (!h1 || h1.text !== page.title) throw new Error(`${where}: the page must start with "# ${page.title}"`);
-  const rest = tokens.slice(tokens.indexOf(h1) + 1);
+  const rest = tokens.slice(1);
   const leadAt = rest.findIndex((t) => t.type !== "space");
   const lead = rest[leadAt]?.type === "paragraph" ? rest.splice(leadAt, 1)[0] : null;
   const chunks = [{ heading: null, tokens: [] }];
@@ -317,53 +370,56 @@ async function renderPage(page, index) {
     .filter((c) => c.tokens.some((t) => t.type !== "space"))
     .map((c) => {
       current = exampleIn(c.tokens) ?? current;
-      const id = c.heading ? slugify(c.heading.text) : "overview";
+      const id = c.heading?.id ?? "overview";
       const list = Object.assign(c.tokens, { links: tokens.links });
       const html = marked.parser(list).replace(/<table>/g, '<div class="table-wrap"><table>').replace(/<\/table>/g, "</table></div>");
       return `<section id="${id}"${current ? ` data-example="${current}"` : ""}>\n${html}</section>`;
     });
 
-  const at = PAGES.indexOf(page);
-  const prev = PAGES[at - 1];
-  const next = PAGES[at + 1];
-  const pager = `<nav class="pager" aria-label="Pages">${prev ? `<a class="glass" href="${root}${pathOf(prev.slug)}"><small>Previous</small><b>${esc(prev.title)}</b></a>` : ""}${next ? `<a class="glass next" href="${root}${pathOf(next.slug)}"><small>Next</small><b>${esc(next.title)}</b></a>` : ""}</nav>`;
+  const at = pages.indexOf(page);
+  const prev = pages[at - 1];
+  const next = pages[at + 1];
+  const pager = `<nav class="pager" aria-label="${t("Pages")}">${prev ? `<a class="glass" href="${home}${pathOf(prev.slug)}"><small>${t("Previous")}</small><b>${esc(prev.title)}</b></a>` : ""}${next ? `<a class="glass next" href="${home}${pathOf(next.slug)}"><small>${t("Next")}</small><b>${esc(next.title)}</b></a>` : ""}</nav>`;
 
   const side = NAV.map(
-    ([group, pages]) =>
-      `<div class="side-group"><h4>${group}</h4><div class="side-links">${pages.map(([slug, title]) => `<a class="side-link" href="${root}${pathOf(slug)}"${slug === page.slug ? ' aria-current="page"' : ""}>${esc(title)}</a>`).join("")}</div></div>`,
+    ([group]) =>
+      `<div class="side-group"><h4>${t(group)}</h4><div class="side-links">${pages.filter((p) => p.group === group).map(({ slug, title }) => `<a class="side-link" href="${home}${pathOf(slug)}"${slug === page.slug ? ' aria-current="page"' : ""}>${esc(title)}</a>`).join("")}</div></div>`,
   ).join("");
 
   const first = firstExample ? examples[firstExample] : null;
   const panel = first
-    ? `<aside class="example glass" aria-label="Example" data-id="${firstExample}">
+    ? `<aside class="example glass" aria-label="${t("Example")}" data-id="${firstExample}">
 <div class="block-bar"><span class="ex-file">${esc(first.file)}</span><span class="sp"></span>
-<button type="button" class="mini-btn ex-copy" data-copy="${firstExample}" aria-label="Copy">${ICON.copy}<span>Copy</span></button><a class="mini-btn ex-open" href="${first.href}">${ICON.play}Open</a></div>
-<div class="example-body"><pre class="code ex-code">${first.html}</pre><div class="block-fig ex-diagram"><img class="fig on-dark" src="${first.dark}" alt="The diagram resin draws for this example"><img class="fig on-light" src="${first.light}" alt="The diagram resin draws for this example"></div><p class="example-cap">${esc(first.caption)}</p></div>
+<button type="button" class="mini-btn ex-copy" data-copy="${firstExample}" aria-label="${t("Copy")}">${ICON.copy}<span>${t("Copy")}</span></button><a class="mini-btn ex-open" href="${first.href}">${ICON.play}${t("Open")}</a></div>
+<div class="example-body"><pre class="code ex-code">${first.html}</pre><div class="block-fig ex-diagram"><img class="fig on-dark" src="${first.dark}" alt="${t("The diagram resin draws for this example")}"><img class="fig on-light" src="${first.light}" alt="${t("The diagram resin draws for this example")}"></div><p class="example-cap">${esc(first.caption)}</p></div>
 </aside>`
     : "";
 
   const leadHtml = lead ? marked.parser(Object.assign([lead], { links: tokens.links })).replace(/^<p>/, '<p class="page-lead">') : "";
-  const description = lead ? lead.text.replace(/[`*_[\]]/g, "").replace(/\([^)]*\)/g, "").replace(/^(?=.{161})(.{0,157})\s.*$/s, "$1...") : page.title;
-  const html = `${head(root, `${page.title} - resin docs`, description)}
+  const said = lead ? lead.text.replace(/[`*_[\]]/g, "").replace(/\([^)]*\)/g, "") : page.title;
+  // Cut between two words, if the language has a space between them
+  const description = said.length > 160 ? `${said.slice(0, 158).replace(/\s\S{0,30}$/, "")}...` : said;
+  const html = `${head(path, t("{title} - resin docs", { title: page.title }), description, "site.css", "dark light")}
+<script>try{var t=localStorage.getItem("resin.theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
 </head>
 <body>
 <div id="stage"></div>
 <div class="page docs">
-${siteHead(root, "docs", true)}
+${siteHead(path)}
 <div class="docs-grid">
-<nav class="docs-side" aria-label="Docs">
-<div class="search" role="search">${ICON.search}<input type="search" placeholder="Search the docs" aria-label="Search the docs" autocomplete="off"><kbd>/</kbd></div>
+<nav class="docs-side" aria-label="${t("Docs")}">
+<div class="search" role="search">${ICON.search}<input type="search" placeholder="${t("Search the docs")}" aria-label="${t("Search the docs")}" autocomplete="off"><kbd>/</kbd></div>
 <ul class="search-results glass" hidden></ul>
 ${side}
 </nav>
 <main class="docs-main${first ? "" : " no-examples"}">
 <article class="article">
-<p class="crumbs"><span>${esc(page.group)}</span><span>${esc(page.title)}</span></p>
+<p class="crumbs"><span>${t(page.group)}</span><span>${esc(page.title)}</span></p>
 <h1>${esc(page.title)}</h1>
 ${leadHtml}
 ${sections.join("\n")}
 ${pager}
-<div class="page-meta"><a href="${REPO}/edit/main/docs/guide/${page.slug}.md" target="_blank" rel="noopener">Edit this page on GitHub</a><span>${page.slug === "flowcharts" ? "Flowchart grammar v0.1" : "Grammar v0.2"}</span></div>
+<div class="page-meta"><a href="${REPO}/edit/main/${where}" target="_blank" rel="noopener">${t("Edit this page on GitHub")}</a><span>${t(page.slug === "flowcharts" ? "Flowchart grammar v0.1" : "Grammar v0.2")}</span></div>
 </article>
 ${panel}
 </main>
@@ -374,12 +430,18 @@ ${panel}
 </body>
 </html>
 `;
-  await mkdir(`site/${pathOf(page.slug)}`, { recursive: true });
-  await writeFile(`site/${pathOf(page.slug)}index.html`, html);
-  await writeFile(`site/docs/${page.slug}.md`, source);
+  await writePage(path, html);
+}
 
-  index.push({ title: page.title, heading: null, url: pathOf(page.slug) });
-  for (const c of chunks) if (c.heading) index.push({ title: page.title, heading: c.heading.text.replace(/`/g, ""), url: `${pathOf(page.slug)}#${slugify(c.heading.text)}` });
+/** The pages of the docs in the current language, and what its search looks through */
+async function renderDocs() {
+  const pages = PAGES.map(readPage);
+  for (const page of pages) await renderPage(page, pages);
+  const index = pages.flatMap(({ slug, title, tokens }) => [
+    { title, heading: null, url: pathOf(slug) },
+    ...tokens.filter((t) => t.type === "heading" && t.depth === 2).map((t) => ({ title, heading: t.text.replace(/`/g, ""), url: `${pathOf(slug)}#${t.id}` })),
+  ]);
+  await writeFile(`site/${homeOf(currentLanguage())}docs/search.json`, JSON.stringify(index));
 }
 
 // ---- the landing page ----
@@ -397,73 +459,79 @@ function previousLine(version) {
 }
 
 async function renderLanding() {
-  const code = await readFile("examples/order.erd", "utf8");
+  const [root, language] = [rootOf(""), currentLanguage()];
+  const example = (file) => readFile(`examples/${homeOf(language)}${file}`, "utf8");
+  const code = await example("order.erd");
   const { version } = JSON.parse(await readFile("package.json", "utf8"));
   const from = previousLine(version);
-  const lead = "Name your tables or your steps in a few readable lines. resin checks them and draws every key and every arrow to where it leads.";
-  const description =
-    "resin is a small language for entity-relationship diagrams and flowcharts. Keys, references and nullability are syntax, and so are steps, questions and what changes from as is to to be: resin checks them as you type and draws the diagram.";
+  const lead = t("Name your tables or your steps in a few readable lines. resin checks them and draws every key and every arrow to where it leads.");
+  const description = t(
+    "resin is a small language for entity-relationship diagrams and flowcharts. Keys, references and nullability are syntax, and so are steps, questions and what changes from as is to to be: resin checks them as you type and draws the diagram.",
+  );
+  // Each word of the headline rises in turn
+  let amber = "";
+  const headline = t("ERDs and flowcharts, <em>written as text</em>").replace(/<(\/?\w+)>|[^\s<]+/g, (word, tag) => {
+    if (!tag) return `<span class="w${amber}">${word}</span>`;
+    if (tag !== "wbr") amber = tag === "em" ? " amber" : "";
+    return "";
+  });
   const terminal = ["npx resin order.erd > order.svg", "npx resin refund.flow > refund.svg", "npx resin order.erd --to-sql postgres", "npx resin schema.sql --from-sql"];
-  const refund = await readFile("examples/refund.svg", "utf8");
+  const refund = await example("refund.flow");
+  const { svg } = await toFlowSvg(compileFlow(refund).model, elk, { standalone: true });
+  const picture = `assets/refund${language === "en" ? "" : `.${language}`}.svg`;
+  await writeFile(`site/${picture}`, svg + "\n");
   // Its size keeps its place on the page until it has loaded
-  const [, width, height] = /viewBox="0 0 (\d+) (\d+)"/.exec(refund);
-  // The lines of examples/refund.flow that the picture under them marks on the right
-  const change = highlightResin('- step  pay    "Transfer it by hand"\n+ step  pay    "Refund the card"\n\n- pay -> done  "in 5 days"\n+ pay -> done  "the same day"', true);
+  const [, width, height] = /viewBox="0 0 (\d+) (\d+)"/.exec(svg);
+  // The lines about the payment, which the picture under them marks on the right
+  const [was, is, late, soon] = refund.match(/^[-+] (?:step +pay|pay +->).*$/gm).map((line) => line.replace(/ +"/, '  "'));
+  const change = highlightResin(`${was}\n${is}\n\n${late}\n${soon}`, true);
   const card = (ico, title, text, more) =>
-    `<article class="card" tabindex="0" aria-expanded="false"><span class="chev" aria-hidden="true">&#8964;</span><div class="ico" aria-hidden="true">${ico}</div><h3>${title}</h3><p>${text}</p><div class="more"><pre class="code">${more}</pre></div></article>`;
-  const title = "resin: ERDs and flowcharts, written as text";
-  const html = `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>${title}</title>
-<meta name="description" content="${esc(description)}">
-${social(title, description)}
-<meta name="color-scheme" content="dark">
-<link rel="icon" type="image/svg+xml" href="assets/mark.svg">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="assets/landing.css">
-<script>if(location.hash.indexOf("#erd:")===0)location.replace("playground/"+location.hash)</script>
+    `<article class="card" tabindex="0" aria-expanded="false"><span class="chev" aria-hidden="true">&#8964;</span><div class="ico" aria-hidden="true">${ico}</div><h3>${t(title)}</h3><p>${t(text)}</p><div class="more"><pre class="code">${more}</pre></div></article>`;
+  const caps = {
+    try: t("Your turn: edit the schema, drag the cards, open a table."),
+    flow: t("Watch: write a flow, then change it and see as is and to be."),
+    import: t("Watch: paste CREATE TABLE and resin turns it into a schema."),
+    explore: t("Watch: focus on a table and follow what it references."),
+    compare: t("Watch: compare with an older version and see what changed."),
+  };
+  const tab = (label, demo) => `<button type="button" role="tab" aria-selected="${demo === "try"}" data-cap="${esc(caps[demo])}"${demo === "try" ? "" : ` data-demo="${demo}"`}>${t(label)}</button>`;
+  const html = `${head("", t("resin: ERDs and flowcharts, written as text"), description, "landing.css", "dark")}
 </head>
 <body>
-<nav class="nav"><a class="brand" href="./" aria-label="resin home">${MARK}resin</a><div class="links" id="links"><span class="hover-pill" id="hp"></span><a href="docs/">Docs</a><a href="playground/">Playground</a><a class="changelog" href="${REPO}/blob/main/CHANGELOG.md" target="_blank" rel="noopener">Changelog</a><a class="gh" href="${REPO}" target="_blank" rel="noopener">${ICON.github}GitHub</a></div></nav>
+<nav class="nav"><a class="brand" href="./" aria-label="${t("resin home")}">${MARK}resin</a><div class="links" id="links"><span class="hover-pill" id="hp"></span><a href="docs/">${ICON.book}${t("Docs")}</a><a href="${root}playground/">${ICON.play}${t("Playground")}</a><a class="changelog" href="${REPO}/blob/main/CHANGELOG.md" target="_blank" rel="noopener">${t("Changelog")}</a><a class="gh" href="${REPO}" target="_blank" rel="noopener">${ICON.github}GitHub</a></div>${languageMenu("")}</nav>
 <main>
 <section class="hero">
-<span class="pill"><b>v<span class="roll" id="ver"${from ? ` data-from="${esc(from)}"` : ""}>${esc(version)}</span></b> Now with flowcharts</span>
-<h1 id="h1"><span class="w">ERDs</span> <span class="w">and</span> <span class="w">flowcharts,</span> <span class="w amber">written</span> <span class="w amber">as</span> <span class="w amber">text</span></h1>
+<span class="pill"><b>v<span class="roll" id="ver"${from ? ` data-from="${esc(from)}"` : ""}>${esc(version)}</span></b> ${t("Now with flowcharts")}</span>
+<h1 id="h1">${headline}</h1>
 <p id="lede">${lead}</p>
-<div class="cta" id="cta"><a class="btn primary" href="playground/">Open the playground</a>
-<span class="install"><span aria-hidden="true">$</span><b>npm i @jhzlo/resin</b><button type="button" class="cbtn" id="copy" data-text="npm i @jhzlo/resin" aria-label="Copy the install command"><span class="ic"><svg id="ic-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg><svg id="ic-ok" viewBox="0 0 24 24" fill="none" stroke="var(--uk)" stroke-width="2.4" style="opacity:0" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg></span><span class="lbl"><span id="lbl-in">Copy<br>Copied</span></span></button></span></div>
+<div class="cta" id="cta"><a class="btn primary" href="${root}playground/">${t("Open the playground")}</a>
+<span class="install"><span aria-hidden="true">$</span><b>npm i @jhzlo/resin</b><button type="button" class="cbtn" id="copy" data-text="npm i @jhzlo/resin" aria-label="${t("Copy the install command")}"><span class="ic"><svg id="ic-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg><svg id="ic-ok" viewBox="0 0 24 24" fill="none" stroke="var(--uk)" stroke-width="2.4" style="opacity:0" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg></span><span class="lbl"><span id="lbl-in">${t("Copy")}<br>${t("Copied")}</span></span></button></span></div>
 </section>
-<div class="band"><div class="stage"><div class="frame" id="frame"><div class="loading">Loading the playground</div><iframe id="pg" data-src="playground/" title="resin playground"></iframe><div class="progress"><i id="prog"></i></div><div class="shield"></div><svg class="cursor" id="cur" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 2l16 9-7 2-3 7z" fill="#fff" stroke="#111" stroke-width="1.2" stroke-linejoin="round"/></svg><div class="chip"><span class="dot"></span><span id="chip-t">Demo</span><button type="button" id="replay">Replay</button><button type="button" id="mine">Try it yourself</button></div><div class="cover"><button type="button" class="try" id="try"><i></i>Click to try it live</button></div></div></div>
-<div class="seg" id="seg" role="tablist" aria-label="Demos"><span class="knob" id="knob"></span><button type="button" role="tab" aria-selected="true" data-cap="Your turn: edit the schema, drag the cards, open a table.">Try it</button><button type="button" role="tab" aria-selected="false" data-cap="Watch: write a flow, then change it and see as is and to be." data-demo="flow">Flowchart</button><button type="button" role="tab" aria-selected="false" data-cap="Watch: paste CREATE TABLE and resin turns it into a schema." data-demo="import">Import DDL</button><button type="button" role="tab" aria-selected="false" data-cap="Watch: focus on a table and follow what it references." data-demo="explore">Explore</button><button type="button" role="tab" aria-selected="false" data-cap="Watch: compare with an older version and see what changed." data-demo="compare">Compare</button></div>
-<div class="seg-cap" id="cap" aria-live="polite">Your turn: edit the schema, drag the cards, open a table.</div></div>
+<div class="band"><div class="stage"><div class="frame" id="frame"><div class="loading">${t("Loading the playground")}</div><iframe id="pg" data-src="${root}playground/" title="${t("resin playground")}"></iframe><div class="progress"><i id="prog"></i></div><div class="shield"></div><svg class="cursor" id="cur" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 2l16 9-7 2-3 7z" fill="#fff" stroke="#111" stroke-width="1.2" stroke-linejoin="round"/></svg><div class="chip"><span class="dot"></span><span id="chip-t">${t("Demo")}</span><button type="button" id="replay">${t("Replay")}</button><button type="button" id="mine">${t("Try it yourself")}</button></div><div class="cover"><button type="button" class="try" id="try"><i></i>${t("Click to try it live")}</button></div></div></div>
+<div class="seg" id="seg" role="tablist" aria-label="${t("Demos")}"><span class="knob" id="knob"></span>${tab("Try it", "try")}${tab("Flowchart", "flow")}${tab("Import DDL", "import")}${tab("Explore", "explore")}${tab("Compare", "compare")}</div>
+<div class="seg-cap" id="cap" aria-live="polite">${caps.try}</div></div>
 <section class="feat" id="feat">
 ${card("DDL", "Paste DDL, get a diagram", "Import CREATE TABLE from DataGrip or any tool.", '<span class="c">$</span> npx resin schema.sql --from-sql')}
 ${card("~&gt;", "Logical references", "Relations the database never declared, drawn apart from real keys.", 'user_id  <span class="t">bigint</span>  <span class="m">~&gt;</span> users')}
-${card("&#916;", "Compare versions", "Tables added, removed or changed between two schemas.", "Playground: Compare, paste the older version")}
+${card("&#916;", "Compare versions", "Tables added, removed or changed between two schemas.", t("Playground: Compare, paste the older version"))}
 </section>
-<section class="split"><div><h2>The flow around<br>the tables</h2><p>A <code>.flow</code> file names the steps and says which leads to which. Mark a line with <code>-</code> or <code>+</code> and one file holds the process as is and to be, with what changes marked in the drawing.</p><a class="btn" href="playground/flow/">Draw a flowchart</a></div>
+<section class="split"><div><h2>${t("The flow around<br>the tables")}</h2><p>${t("A <code>.flow</code> file names the steps and says which leads to which. Mark a line with <code>-</code> or <code>+</code> and one file holds the process as is and to be, with what changes marked in the drawing.")}</p><a class="btn" href="${root}playground/flow/">${t("Draw a flowchart")}</a></div>
 <pre class="code">${change}</pre>
-<div class="board"><img src="assets/refund.svg" width="${width}" height="${height}" alt="A refund as a flowchart, with what changes marked: copying the mail over and waiting for the manager are gone, and the card is refunded the same day" loading="lazy"></div></section>
+<div class="board"><img src="${root}${picture}" width="${width}" height="${height}" alt="${esc(t("A refund as a flowchart, with what changes marked: copying the mail over and waiting for the manager are gone, and the card is refunded the same day"))}" loading="lazy"></div></section>
 <section class="split" id="split">
-<div><h2>One file,<br>many outputs</h2><p>A <code>.erd</code> file becomes an SVG, SQL for five databases or a live viewer in your own page. A <code>.flow</code> file becomes an SVG of either version, or of what changes.</p><a class="btn" href="docs/">Read the docs</a></div>
+<div><h2>${t("One file,<br>many outputs")}</h2><p>${t("A <code>.erd</code> file becomes an SVG, SQL for five databases or a live viewer in your own page. A <code>.flow</code> file becomes an SVG of either version, or of what changes.")}</p><a class="btn" href="docs/">${t("Read the docs")}</a></div>
 <pre class="code term" id="term" data-lines="${esc(JSON.stringify(terminal))}" aria-label="${esc(terminal.join("; "))}"></pre>
 </section>
-<section class="big"><h2>Start with what you have</h2><a class="btn primary" href="playground/">Paste your DDL</a><a class="btn" href="playground/flow/">Draw a flowchart</a><button type="button" class="btn" id="prompt-copy">Copy a prompt for your AI</button></section>
+<section class="big"><h2>${t("Start with what you have")}</h2><a class="btn primary" href="${root}playground/">${t("Paste your DDL")}</a><a class="btn" href="${root}playground/flow/">${t("Draw a flowchart")}</a><button type="button" class="btn" id="prompt-copy" data-prompt="${root}llms.txt">${t("Copy a prompt for your AI")}</button></section>
 </main>
-<footer class="foot"><span>resin ${esc(version)}</span><span>MIT</span><a href="docs/">Docs</a><a href="${REPO}" target="_blank" rel="noopener">GitHub</a></footer>
+<footer class="foot"><span>resin ${esc(version)}</span><span>MIT</span><a href="docs/">${t("Docs")}</a><a href="${REPO}" target="_blank" rel="noopener">GitHub</a></footer>
 <script type="application/json" id="order-erd">${JSON.stringify(code).replace(/</g, "\\u003c")}</script>
 <script type="application/json" id="prompt">${JSON.stringify(PROMPT).replace(/</g, "\\u003c")}</script>
-<script src="assets/landing.js" defer></script>
+<script src="${root}assets/landing.js" defer></script>
 </body>
 </html>
 `;
-  await writeFile("site/index.html", html);
-  await writeFile("site/assets/refund.svg", refund);
+  await writePage("", html);
 }
 
 // ---- the playground: a self-contained page for schemas, and one for flowcharts ----
@@ -488,7 +556,7 @@ async function renderPlayground() {
     let html = await readFile(`playground/${folder}index.html`, "utf8");
     const [, title, description] = /<title>(.*?)<\/title>\s*<meta name="description" content="(.*?)">/.exec(html);
     // The page stays self-contained: its icon is the mark as a data URL
-    const parts = { "<!--SOCIAL-->": social(title, description), "<!--HEADER-->": header(folder ? "flow" : "erd"), "/*TOKENS*/": tokens, "/*HEADER-CSS*/": headerCss, "/*EDGE-CSS*/": edgeCss, "/*GALLERY-CSS*/": galleryCss, ...styles, "%MARK%": MARK, "%FAVICON%": "data:image/svg+xml," + encodeURIComponent(MARK_FILE), "<!--APP-->": `<script>${script}</script>` };
+    const parts = { "<!--SOCIAL-->": social(title, description), "<!--LANGUAGE-->": LANGUAGE_HEAD, "<!--HEADER-->": header(folder ? "flow" : "erd"), "<!--LANGUAGE-MENU-->": LANGUAGE_MENU, "/*TOKENS*/": tokens, "/*HEADER-CSS*/": headerCss, "/*EDGE-CSS*/": edgeCss, "/*GALLERY-CSS*/": galleryCss, ...styles, "%MARK%": MARK, "%FAVICON%": "data:image/svg+xml," + encodeURIComponent(MARK_FILE), "<!--APP-->": `<script>${script}</script>` };
     for (const [placeholder, text] of Object.entries(parts)) {
       if (!html.includes(placeholder)) throw new Error(`playground/${folder}index.html has no ${placeholder} placeholder`);
       html = html.replace(placeholder, () => text);
@@ -514,23 +582,41 @@ async function renderAssets() {
     legalComments: "none",
   });
   await writeFile("site/assets/site.js", result.outputFiles[0].text);
-  await writeFile("site/assets/site.css", await readFile("website/site.css", "utf8"));
+  const menu = await readFile("website/language.css", "utf8");
+  for (const sheet of ["site.css", "landing.css"]) await writeFile(`site/assets/${sheet}`, (await readFile(`website/${sheet}`, "utf8")) + menu);
   const landing = await build({ entryPoints: ["website/landing.ts"], bundle: true, format: "iife", minify: true, target: "es2022", write: false, legalComments: "none" });
   await writeFile("site/assets/landing.js", landing.outputFiles[0].text);
-  await writeFile("site/assets/landing.css", await readFile("website/landing.css", "utf8"));
   await writeFile("site/assets/mark.svg", MARK_FILE);
   await copyFile("website/brand/social.png", "site/assets/social.png");
 }
 
-await rm("site/docs", { recursive: true, force: true });
-await rm("site/assets", { recursive: true, force: true });
+/** Every link of the pages above leads to a page of the site, and to something on it. What stands after the
+ *  # of the playground's address is a document */
+async function checkLinks() {
+  for (const [address, html] of written) {
+    for (const [, href] of html.matchAll(/ href="([^"]*)"/g)) {
+      const { origin, pathname, hash } = new URL(href.replace(/&amp;/g, "&"), `https://site/${address}`);
+      if (origin !== "https://site") continue;
+      const there = written.get(pathname.slice(1));
+      const found = there ? !hash || there.includes(` id="${hash.slice(1)}"`) : await access(`site${pathname}${pathname.endsWith("/") ? "index.html" : ""}`).then(() => true, () => false);
+      if (!found) throw new Error(`site/${address}index.html: link to something that does not exist: ${href}`);
+    }
+  }
+}
+
+for (const folder of ["docs", "assets", ...Object.keys(LANGUAGES)]) await rm(`site/${folder}`, { recursive: true, force: true });
 await mkdir("site/docs/figures", { recursive: true });
 await mkdir("site/assets", { recursive: true });
-const index = [];
-for (const page of PAGES) await renderPage(page, index);
-await writeFile("site/docs/search.json", JSON.stringify(index));
 await writeFile("site/llms.txt", PROMPT);
-await renderLanding();
+for (const { slug } of PAGES) await copyFile(`docs/guide/${slug}.md`, `site/docs/${slug}.md`);
+// English comes first: it draws the examples for all of them
+for (const language of Object.keys(LANGUAGES)) {
+  setLanguage(language);
+  await renderDocs();
+  await renderLanding();
+}
+setLanguage("en");
 await renderAssets();
 const playground = await renderPlayground();
-console.log(`site/  landing, ${PAGES.length} docs pages, ${figures} figures, playground ${playground.map((size) => `${(size / 1024).toFixed(0)} KB`).join(" and ")}`);
+await checkLinks();
+console.log(`site/  landing and ${PAGES.length} docs pages in ${Object.keys(LANGUAGES).length} languages, ${figures.size * 2} figures, playground ${playground.map((size) => `${(size / 1024).toFixed(0)} KB`).join(" and ")}`);

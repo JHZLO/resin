@@ -1,5 +1,8 @@
 import type { LocalDocument, Workspace } from "./documents.ts";
+import { t } from "./words/common.ts";
 export const DATABASE_NAME = "resin.documents";
+/** Another tab wrote since this one read. What is here is not kept from then on */
+export class Conflict extends Error {}
 interface Metadata { revision: number; active: string; ids: string[] }
 export interface DocumentWrite { document: LocalDocument; history: boolean; imported: boolean }
 
@@ -65,7 +68,7 @@ export class DocumentStore {
         } catch { try { transaction.abort(); } catch { /* A failed request may already have aborted it. */ } }
       };
       transaction.oncomplete = () => { this.revision = expected + 1; resolve(); };
-      transaction.onabort = () => reject(new Error(conflict ? "Another tab changed the saved documents. Export this session, then reload to use the saved version." : "Changes could not be saved in this browser. Download the .erd file before closing."));
+      transaction.onabort = () => reject(conflict ? new Conflict(t("Another tab changed the saved documents. Export this session, then reload to use the saved version.")) : new Error(t("Changes could not be saved in this browser. Download the .erd file before closing.")));
       transaction.onerror = () => {};
     });
   }

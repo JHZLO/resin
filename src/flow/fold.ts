@@ -3,6 +3,7 @@
 
 import type { ChangeKind } from "../diff.ts";
 import { sansW, serviceCardId } from "../svg.ts";
+import { t } from "../words.ts";
 import { LABEL_WIDTH, answerOf } from "./geometry.ts";
 import type { FlowChange, FlowLink, FlowModel, FlowShape } from "./model.ts";
 
@@ -47,7 +48,7 @@ export function foldFlow(model: FlowModel, names: readonly string[]): FlowModel 
     const own = shapes.map(({ s, was, now }) => ({ was: was?.service === name, now: now?.service === name, change: s.change }));
     const within = links.map(({ c, was, now }) => ({ was: was?.from === id && was.to === id, now: now?.from === id && now.to === id, change: c.change }));
     const [had, has] = [own.filter((x) => x.was).length, own.filter((x) => x.now).length];
-    const details = [...differing("shape", own), ...differing("connection", within)];
+    const details = [...differing(["shape", "shapes"], own), ...differing(["connection", "connections"], within)];
     if (!details.length) return one(has);
     if (!had || !has) return { ...one(had || has), change: { kind: had ? "removed" : "added", details: [] } };
     return { ...one(has), change: { kind: "changed", details, was: one(had) } };
@@ -86,11 +87,11 @@ export function foldFlow(model: FlowModel, names: readonly string[]): FlowModel 
 }
 
 /** What came into a service, went out of it or is another in it, in words */
-function differing(what: string, items: readonly { was: boolean; now: boolean; change?: { kind: ChangeKind } }[]): string[] {
+function differing([one, many]: ["shape", "shapes"] | ["connection", "connections"], items: readonly { was: boolean; now: boolean; change?: { kind: ChangeKind } }[]): string[] {
   const kinds = items.map(({ was, now, change }) => (was && now ? change?.kind : was ? "removed" : now ? "added" : undefined));
   return (["added", "removed", "changed"] as const).flatMap((kind) => {
     const n = kinds.filter((k) => k === kind).length;
-    return n ? [`${n} ${what}${n === 1 ? "" : "s"} ${kind}`] : [];
+    return n ? [`${n} ${n === 1 ? one : many} ${kind}`] : [];
   });
 }
 
@@ -112,7 +113,7 @@ export function joinLinks(shapes: readonly FlowShape[], links: FlowLink[]): Flow
     const [first] = group;
     if (group.length === 1) return first;
     const [went, came] = ["removed", "added"].map((kind) => group.filter((l) => l.change?.kind === kind));
-    if (went.length && came.length) return { ...joined(came), change: { kind: "changed", details: differing("connection", [...came, ...went].map(({ change }) => ({ was: true, now: true, change }))), was: joined(went) } };
+    if (went.length && came.length) return { ...joined(came), change: { kind: "changed", details: differing(["connection", "connections"], [...came, ...went].map(({ change }) => ({ was: true, now: true, change }))), was: joined(went) } };
     const { change } = first;
     const was = change?.was && joined(group.map((l) => l.change!.was!));
     return { ...joined(group), ...(change && { change: { kind: change.kind, details: [...new Set(group.flatMap((l) => l.change!.details))], ...(was && { was }) } }) };
@@ -134,7 +135,7 @@ function words(labels: readonly (string | null)[]): string | null {
   for (let n = said.length; ; n--) {
     const shown = said.slice(0, n);
     const more = labels.filter((label) => !shown.includes(label!)).length;
-    const text = shown.join(" / ") + (more ? ` and ${more} more` : "");
+    const text = more ? t("{labels} and {n} more", { labels: shown.join(" / "), n: more }) : shown.join(" / ");
     if (n === 1 || sansW(text, 12) <= LABEL_WIDTH) return text;
   }
 }

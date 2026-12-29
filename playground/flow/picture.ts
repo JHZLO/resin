@@ -7,6 +7,7 @@ import { viewScene } from "../../src/flow/scene.ts";
 import { CHANGE_KINDS, bandPath, linePath, outline } from "../../src/flow/svg.ts";
 import type { Picture } from "../gallery.ts";
 import { RenderClient } from "../render-client.ts";
+import { t } from "../words/flow.ts";
 import type { FlowFile } from "./documents.ts";
 
 export type Drawn = Pick<FlowFile, "source" | "direction" | "view" | "lanes" | "fold">;
@@ -19,7 +20,7 @@ export const key = ({ source, direction, view, lanes, fold }: Drawn): string => 
 
 export async function picture({ source, direction, view, lanes, fold }: Drawn): Promise<Picture> {
   const { model: whole, doc } = compileFlow(source);
-  if (!whole) return { drawing: null, said: "has an error" };
+  if (!whole) return { drawing: null, said: t("has an error") };
   const model = foldFlow(whole, fold ?? []);
   const inside = lanes && hasLanes(model) ? layoutLanes(model, direction) : null;
   const at = inside ? inside.at : model.placed || !model.shapes.length ? placeFlow(model, direction) : await client.run((elk) => layoutFlow(model, elk, direction));
@@ -34,6 +35,6 @@ export async function picture({ source, direction, view, lanes, fold }: Drawn): 
       ...scene.lines.map((l) => `<path class="sk-line${is(l.hue, l.gone ? "gone" : null)}" d="${linePath(l.points)}"/>`),
       ...scene.shapes.map((s) => `<path class="sk-shape${is(s.kind, s.change, s.gone ? "gone" : null)}" transform="translate(${s.x} ${s.y})" d="${outline(s.kind, s.w, s.h)}"${s.color ? ` style="stroke:var(--shape-${s.color})"` : ""}/>`),
     ].join("") },
-    said: shapes === 0 ? "empty" : shapes === 1 ? "1 shape" : `${shapes} shapes`,
+    said: shapes === 0 ? t("empty") : t(shapes === 1 ? "{n} shape" : "{n} shapes", { n: shapes }),
   };
 }

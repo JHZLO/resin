@@ -4,7 +4,9 @@
 // Positions are of the middle of a shape, on a grid of STEP units. Widths are whole grid steps, so
 // the sides of two shapes with one middle line up as well.
 
+import { type Language, currentLanguage } from "../language.ts";
 import { type ElkLike, sansW } from "../svg.ts";
+import { t } from "../words.ts";
 import type { FlowDocument, Outcome } from "./ast.ts";
 import type { FlowCard, FlowLink, FlowModel, FlowPoint, FlowShape } from "./model.ts";
 
@@ -98,12 +100,12 @@ export const movedService = (s: ToPlace): boolean => !!s.change?.was && s.change
 
 function moveCaption(shape: ToPlace, both: boolean, limit: number): FlowBox["move"] {
   if (both) {
-    const full = shape.service ? `In ${shape.service}` : "No service";
+    const full = shape.service ? t("In {service}", { service: shape.service }) : t("No service");
     return { full, text: shorten(full, 12, limit) };
   }
   if (!movedService(shape)) return;
-  const from = shape.change?.was?.service ?? "No service";
-  const to = shape.service ?? "No service";
+  const from = shape.change?.was?.service ?? t("No service");
+  const to = shape.service ?? t("No service");
   const full = `${from} → ${to}`;
   const half = (limit - headingWidth(" → ", 12)) / 2;
   const text = headingWidth(full, 12) <= limit ? full : `${shorten(from, 12, half)} → ${shorten(to, 12, half)}`;
@@ -180,24 +182,42 @@ export function labelSize({ label, was }: Label): { w: number; h: number; rows?:
   return { w: rows.reduce((m, r) => Math.max(m, sansW(r.text, 12)), 0), h: 2 * LABEL_HALF + (rows.length - 1) * LINE, rows };
 }
 
-const PLAIN_ANSWERS: ReadonlyMap<string, Outcome> = new Map([["yes", "pass"], ["예", "pass"], ["네", "pass"], ["no", "fail"], ["아니오", "fail"], ["아니요", "fail"]]);
-/** What an answer means without a `pass` or `fail`: a plain yes or no, alone or in front of punctuation, so
- *  that "no, too late" is one and "no change" is not */
-const plainAnswer = (label: string | null): Outcome | null => PLAIN_ANSWERS.get(/^\p{L}+(?=\s*(?:$|[,.:;(]))/u.exec(label?.normalize() ?? "")?.[0].toLowerCase() ?? "") ?? null;
+/** The first of each language and outcome is the one to suggest */
+const PLAIN_ANSWERS: readonly { word: string; outcome: Outcome; language: Language }[] = [
+  { word: "yes", outcome: "pass", language: "en" },
+  { word: "no", outcome: "fail", language: "en" },
+  { word: "예", outcome: "pass", language: "ko" },
+  { word: "네", outcome: "pass", language: "ko" },
+  { word: "아니요", outcome: "fail", language: "ko" },
+  { word: "아니오", outcome: "fail", language: "ko" },
+  { word: "はい", outcome: "pass", language: "ja" },
+  { word: "いいえ", outcome: "fail", language: "ja" },
+];
+/** An answer that needs no `pass` or `fail`: a plain yes or no, alone or in front of punctuation, so that
+ *  "no, too late" is one and "no change" is not */
+function plainAnswer(label: string | null) {
+  const said = /^\p{L}+(?=\s*(?:$|[,.:;(，、．。：；（]))/u.exec(label?.normalize() ?? "")?.[0].toLowerCase();
+  return PLAIN_ANSWERS.find(({ word }) => word === said);
+}
 
-/** The first spelling of each answer is the one to suggest. The first word decides the language. */
+/** The language of what the shapes and arrows say. Chinese characters alone may be of any, and the names
+ *  the board makes up are of none: then it is the one that is set */
+function languageOf(doc: FlowDocument): Language {
+  const text = [...doc.nodes.map((n) => n.label?.text ?? n.name.text.replace(/^(?:start|step|choice|store|end)\d+$/, "")), ...doc.connections.map((c) => c.label?.text)].join(" ");
+  if (/\p{Script=Hangul}/u.test(text)) return "ko";
+  if (/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text)) return "ja";
+  return /\p{Script=Latin}/u.test(text) && !/\p{Script=Han}/u.test(text) ? "en" : currentLanguage();
+}
+
+/** What to say on the next arrow out of a choice: the opposite of the first one, or a yes when there is none */
 export function suggestedAnswer(doc: FlowDocument, first: string | null): string | null {
   const said = plainAnswer(first);
   if (first && !said) return null;
-  const korean = /\p{Script=Hangul}/u;
-  const useKorean = first ? korean.test(first[0]) : doc.nodes.some((n) => korean.test(n.label?.text ?? n.name.text)) || doc.connections.some((c) => korean.test(c.label?.text ?? ""));
-  for (const [word, answer] of PLAIN_ANSWERS) {
-    if (answer === (said === "pass" ? "fail" : "pass") && korean.test(word) === useKorean) return word;
-  }
-  return null;
+  const language = said?.language ?? languageOf(doc);
+  return PLAIN_ANSWERS.find((a) => a.language === language && a.outcome === (said?.outcome === "pass" ? "fail" : "pass"))!.word;
 }
 
-export const answerOf = (link: FlowLink): Outcome | null => link.outcome ?? plainAnswer(link.label);
+export const answerOf = (link: FlowLink): Outcome | null => link.outcome ?? plainAnswer(link.label)?.outcome ?? null;
 
 /** Spell out a reversal of the answer that the words alone cannot show. */
 export function withAnswers(link: FlowLink, both = false): FlowLink {
@@ -205,7 +225,7 @@ export function withAnswers(link: FlowLink, both = false): FlowLink {
   const was = link.change.was;
   const before = answerOf(was);
   const after = answerOf(link);
-  if (!before || !after || before === after || (plainAnswer(was.label) === before && plainAnswer(link.label) === after)) return link;
+  if (!before || !after || before === after || (plainAnswer(was.label)?.outcome === before && plainAnswer(link.label)?.outcome === after)) return link;
   const say = (outcome: Outcome, label: string | null) => label ? `${outcome} (${label})` : outcome;
   const old = { ...was, outcome: before, label: say(before, both || was.label !== link.label ? was.label : null) };
   return { ...link, outcome: after, label: say(after, link.label), change: { ...link.change, was: old } };

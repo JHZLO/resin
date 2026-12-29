@@ -4,6 +4,7 @@ import { StreamLanguage } from "@codemirror/language";
 import { type Extension, type Range, StateEffect, StateField, type Text } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView } from "@codemirror/view";
 import type { EditorLanguage } from "../editor.ts";
+import { t } from "../words/flow.ts";
 
 const KEYWORDS = /^(?:service|colors|layout|start|step|choice|store|end)(?=\s*[{`]|\s+[A-Za-z_])/;
 
@@ -92,9 +93,9 @@ function markVersions(doc: Text): DecorationSet {
 function hint(): HTMLElement {
   const el = document.createElement("span");
   el.style.whiteSpace = "pre";
-  el.textContent = 'Start with a shape:\n\nstart  cart  "Cart is ready"\nstep   pay   "Charge the card"\n\ncart -> pay\n\nOr draw on the board: the text writes itself.';
+  el.textContent = t('Start with a shape:\n\nstart  cart  "Cart is ready"\nstep   pay   "Charge the card"\n\ncart -> pay\n\nOr draw on the board: the text writes itself.');
   return el;
 }
 
 const language: Extension = [flow, marks, versions];
-export const FLOW: EditorLanguage = { language, label: "flowchart source", hint };
+export const FLOW: EditorLanguage = { language, label: t("flowchart source"), hint };

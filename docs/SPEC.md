@@ -259,13 +259,21 @@ runs from a foreign key row to the primary key row it points at; top to bottom, 
 - **Deterministic**: text is never measured. Widths follow fixed rules (monospace: 0.6em per
   cell; proportional: 0.57em per Latin letter, 1em per CJK character), so the same input yields the
   same SVG in a browser and on the command line.
+- **Words of resin's own**: the few words that are not in the document, such as `+N columns`,
+  `NEW` or what a tooltip says of a change, are in English. After `setLanguage("ko")` or
+  `setLanguage("ja")` they are in Korean or Japanese and are measured as such, here, in flowcharts and
+  in the Markdown of a diff; a Japanese drawing also names Japanese fonts. The labels that stand for
+  syntax or SQL (`PK`, `UK`, `FK`, `IX`, `NULL`, `ENUM`, `ENC`, `EXTERNAL`, `ENVERS`) and the text of
+  the document stay as they are, and so do the names in `data-` attributes. The command line does not
+  change the language.
 
 ## 6. Diagnostics
 
 Every error and warning has a `line:column` position, and most have a hint. The parser skips the
 line an error is on and keeps going, **so one run reports several errors**. When there are syntax
 errors, semantic checks do not run (they would report bogus follow-up errors). When there is any
-error, no model and no output are produced.
+error, no model and no output are produced. Messages, hints and notes are in English in every
+language; the playground translates them where it shows them.
 
 ## 7. Migrating from v0.1
 

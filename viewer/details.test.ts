@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { compile, diff } from "../src/index.ts";
+import { setLanguage } from "../src/language.ts";
 import type { Model, ModelColumn } from "../src/model.ts";
 import { columnDetails, serviceDetails, tableDetails } from "./details.ts";
+import { VIEWER } from "./words.ts";
 
 /** A DOM boundary for checking generated content and input callbacks without a browser dependency */
 class ElementStub extends EventTarget {
@@ -213,5 +216,49 @@ describe("service details", () => {
     click(descendants(panel).find((el) => el.tag === "button" && el.textContent === "accounts")!);
     expect(openService).toHaveBeenLastCalledWith("accounts", true);
     expect(serviceDetails(services(), "missing", vi.fn(), vi.fn(), vi.fn())).toBeNull();
+  });
+});
+
+describe("the language of the panels", () => {
+  afterEach(() => setLanguage("en"));
+
+  /** Every text and label of the panels of `children`, tab by tab */
+  function said(): string[] {
+    const m = model();
+    m.services = [{ name: "family", description: null }];
+    for (const t of m.tables) t.service = "family";
+    const table = element(tableDetails(m, "children", vi.fn(), vi.fn(), vi.fn(), { related: vi.fn() }));
+    const seen: string[] = [];
+    const read = (panel: ElementStub) => {
+      for (const el of descendants(panel)) seen.push(el.title, el.attributes["aria-label"] ?? "", ...el.children.filter((c) => typeof c === "string"));
+    };
+    for (const id of ["columns", "indexes", "relations", "ddl"]) {
+      tab(table, id);
+      read(table);
+    }
+    tab(table, "columns");
+    click(row(table, "status"));
+    read(table);
+    read(element(columnDetails(m, "children", "parent_id", vi.fn())));
+    read(element(serviceDetails(m, "family", vi.fn(), vi.fn(), vi.fn())));
+    return seen;
+  }
+
+  it.each([["ko", 0], ["ja", 1]] as const)("has no English left in %s, set after the panels have loaded", (language, at) => {
+    const english = said().filter((text) => Object.hasOwn(VIEWER, text));
+    expect(english.length).toBeGreaterThan(30);
+    setLanguage(language);
+    const texts = said();
+    expect(texts.filter((text) => Object.hasOwn(VIEWER, text) && text !== "NULL")).toEqual([]);
+    for (const text of english) expect(texts).toContain(VIEWER[text as keyof typeof VIEWER][at]);
+  });
+
+  it("says what changed in a column as the drawing does", () => {
+    const table = (type: string) => compile(`table t {\n  id bigint pk\n  name ${type}\n}\n`).model!;
+    setLanguage("ko");
+    const panel = element(tableDetails(diff(table("varchar(20)"), table("varchar(32)")).model, "t", vi.fn(), vi.fn(), vi.fn()));
+    tab(panel, "columns");
+    click(row(panel, "name"));
+    expect(panel.textContent).toContain("변경: 타입 varchar(20) → varchar(32)");
   });
 });

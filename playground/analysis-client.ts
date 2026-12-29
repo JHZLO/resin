@@ -1,4 +1,5 @@
 import type { Analysis } from "./analysis.ts";
+import { t } from "./words/common.ts";
 declare const __RESIN_ANALYSIS_WORKER__: string;
 
 export class AnalysisClient {
@@ -26,11 +27,11 @@ export class AnalysisClient {
         if (event.data.error) pending.reject(new Error(event.data.error));
         else pending.resolve(event.data.result);
       };
-      this.worker.onerror = event => { event.preventDefault(); this.fail("Source analysis stopped. Retry when ready."); };
+      this.worker.onerror = event => { event.preventDefault(); this.fail(t("Source analysis stopped. Retry when ready.")); };
     }
     const id = ++this.sequence;
     return new Promise<Analysis>((resolve, reject) => {
-      this.current = { id, resolve, reject, timer: setTimeout(() => this.fail("Source analysis took too long. Retry with a smaller document."), 30_000) };
+      this.current = { id, resolve, reject, timer: setTimeout(() => this.fail(t("Source analysis took too long. Retry with a smaller document.")), 30_000) };
       this.worker!.postMessage({ id, code, base });
     }).then(value => {
       // A restarted worker has an independent version counter.

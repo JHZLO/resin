@@ -510,8 +510,9 @@ function importStatements(parsed: { st: SqlStatement; at: At }[], lexicalNotes: 
         const pks = target.cols.filter((x) => x.pk);
         const to = ref.key !== null ? colOf(target, ref.key) : pks.length === 1 ? pks[0] : null;
         if (!to) {
-          const why = ref.column ? `${target.display} has no column ${ref.column}` : `the primary key of ${target.display} is not one column`;
-          loss(t, `Not converted: reference ${c.name} -> ${ref.column ? `${target.display}.${ref.column}` : target.display}, ${why}`, ref.at);
+          loss(t, ref.column
+            ? `Not converted: reference ${c.name} -> ${target.display}.${ref.column}, ${target.display} has no column ${ref.column}`
+            : `Not converted: reference ${c.name} -> ${target.display}, the primary key of ${target.display} is not one column`, ref.at);
           continue;
         }
         // Pointing at the primary key needs no column name

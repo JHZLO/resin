@@ -5,6 +5,7 @@ import { EditorView, keymap, tooltips } from "@codemirror/view";
 import { quoteName } from "../../src/ast.ts";
 import { type FlowDocument, NODE_KINDS, OUTCOMES, SHAPE_COLORS, parseFlow } from "../../src/flow/index.ts";
 import { lex } from "../../src/lexer.ts";
+import { t } from "../words/flow.ts";
 
 const words = (names: readonly string[]) => names.map((label) => ({ label }));
 const kinds = words(NODE_KINDS);
@@ -56,7 +57,7 @@ function suggest({ state, pos, explicit, view }: CompletionContext, compiled: Fl
   if (marked) tokens.shift();
   let options: Completion[];
   if (!tokens.length) {
-    if (block === "colors") options = [...shapes(), ...colors.filter(({ label }) => !doc.colors?.meanings.some((m) => m.color === label)).map((c) => ({ ...c, detail: "meaning", boost: -1 }))];
+    if (block === "colors") options = [...shapes(), ...colors.filter(({ label }) => !doc.colors?.meanings.some((m) => m.color === label)).map((c) => ({ ...c, detail: t("meaning"), boost: -1 }))];
     else if (block === "layout") options = shapes();
     else if (block === "service") options = kinds;
     else options = [...kinds, ...(marked ? [] : blocks), ...shapes()];

@@ -1,10 +1,16 @@
-// The top left corner of both playground pages, which the build puts into each: the way home, the two
-// kinds of diagram with the files of each (kinds.ts), the name of the open file, and the button that
-// brings the editor back.
+// What both playground pages have in their header, which the build puts into each: the menu for the
+// language, and the top left corner. That is the way home, the two kinds of diagram with the files of
+// each (kinds.ts), the name of the open file, and the button that brings the editor back.
 
-import { svg } from "./flow/icons.ts";
+import { LANGUAGES } from "../src/language.ts";
+import { ICONS, svg } from "./flow/icons.ts";
 
 type Kind = "erd" | "flow";
+
+/** The button next to the theme's, with the menu language.ts wires. A language has the same name in every language */
+export const LANGUAGE_MENU = `<span class="menu-wrap"><button type="button" class="btn ghost icon" id="language" aria-label="Language" title="Language" aria-haspopup="menu" aria-expanded="false" aria-controls="language-menu">${svg('<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.4 2.4 3.6 5.2 3.6 8.5s-1.2 6.1-3.6 8.5c-2.4-2.4-3.6-5.2-3.6-8.5s1.2-6.1 3.6-8.5Z"/>')}</button><div class="menu menu-right" id="language-menu" role="menu" aria-label="Language" hidden>
+  ${Object.entries(LANGUAGES).map(([language, name]) => `<button type="button" role="menuitemradio" lang="${language}" aria-checked="false"><span class="menu-title">${name}</span>${ICONS.check}</button>`).join("\n  ")}
+</div></span>`;
 
 const PLUS = svg('<path d="M12 5.5v13M5.5 12h13"/>');
 

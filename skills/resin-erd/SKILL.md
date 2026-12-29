@@ -66,7 +66,7 @@ table order_items {
 - `->` is a foreign key the database has. It points at the primary key; for another column, name it: `-> users.email`. `~>` is a reference only the application keeps: write it where the name, the code or a comment shows it.
 - `external table` is a table owned elsewhere: list its key and the columns that matter here. Put the tables of another service in `service name { ... }` and reference them with `~>`.
 - A key or an index on one column belongs to that column: `uk as uk_email`, `index as idx_status`. What spans several columns goes on a line of its own: `unique(a, b) as name`, `index(a, b) as name`, `foreign(a, b) -> other(x, y)`. For a composite primary key, write `pk` on each of its columns.
-- Facts are syntax, not text: use `index`, `uk`, `enum(...)` and `enc`, and keep the strings for what people should read.
+- Facts are syntax, not text: use `index`, `uk`, `enum(...)` and `enc`, and keep the strings for what people should read, in the language of the person who asks.
 
 The rest of the language is in the [docs](https://jhzlo.github.io/resin/docs/) and on one page in [Grammar](https://jhzlo.github.io/resin/docs/grammar/).
 

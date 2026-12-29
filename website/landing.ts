@@ -2,6 +2,11 @@
 // in the stage. The playground there runs on in-memory storage, so neither a demo nor a visitor's
 // edits ever touch the documents saved by the real playground.
 
+import { LANGUAGE_STORE, translator } from "../playground/language.ts";
+import { languageMenu } from "./language.ts";
+import { DEMOS as WORDS } from "./words.ts";
+
+const t = translator(WORDS);
 const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const byId = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
 
@@ -126,6 +131,8 @@ for (const [id, t] of [["lede", 520], ["cta", 640]] as const) {
   );
 }
 
+languageMenu();
+
 // ---- install: the icon spins out, a check pops in (420/18), the label rolls (260/20) ----
 
 {
@@ -165,10 +172,10 @@ for (const [id, t] of [["lede", 520], ["cta", 640]] as const) {
       await navigator.clipboard.writeText(prompt);
     } catch {
       // The clipboard is blocked here: show the prompt instead
-      location.href = "llms.txt";
+      location.href = button.dataset.prompt!;
       return;
     }
-    button.textContent = "Copied. Paste it into your chat";
+    button.textContent = t("Copied. Paste it into your chat");
     clearTimeout(restore);
     restore = window.setTimeout(() => (button.textContent = label), 2400);
   });
@@ -191,9 +198,10 @@ const pg = byId<HTMLIFrameElement>("pg");
 
 // ---- the playground in the stage, on in-memory storage ----
 
-/** Runs in the frame before the playground: storage lives in memory and the address never changes. A link from the
- *  one page of the playground to the other is handed to this page: following it would bring back the real storage */
-const SANDBOX = `<script>(function(){var m={};var s={getItem:function(k){return Object.prototype.hasOwnProperty.call(m,k)?m[k]:null},setItem:function(k,v){m[k]=String(v)},removeItem:function(k){delete m[k]},clear:function(){m={}},key:function(i){return Object.keys(m)[i]||null},get length(){return Object.keys(m).length}};
+/** Runs in the frame before the playground: storage lives in memory and holds the language of this page, and the
+ *  address never changes. A link from the one page of the playground to the other is handed to this page: following
+ *  it would bring back the real storage, and so would another language, so the frame has no button for that */
+const SANDBOX = `<style>#language{display:none!important}</style><script>(function(){var m={"${LANGUAGE_STORE}":"${document.documentElement.lang}"};var s={getItem:function(k){return Object.prototype.hasOwnProperty.call(m,k)?m[k]:null},setItem:function(k,v){m[k]=String(v)},removeItem:function(k){delete m[k]},clear:function(){m={}},key:function(i){return Object.keys(m)[i]||null},get length(){return Object.keys(m).length}};
 try{Object.defineProperty(window,"localStorage",{value:s,configurable:true})}catch(e){}
 try{Object.defineProperty(window,"indexedDB",{value:{open:function(){throw new Error("no storage in the demo")}},configurable:true})}catch(e){}
 history.replaceState=function(){};history.pushState=function(){};
@@ -349,8 +357,8 @@ const wait = (ms: number) =>
   });
 const doc = () => pg.contentDocument!;
 const q = <T extends HTMLElement = HTMLElement>(sel: string) => doc().querySelector<T>(sel);
-const byText = (text: string) =>
-  [...doc().querySelectorAll<HTMLElement>("button,[role=tab]")].find((b) => b.textContent?.trim() === text && b.offsetParent !== null) ?? null;
+/** A part of the open tab of the workspace: a field by its place, or the button for what the tab is there for */
+const part = <T extends HTMLElement = HTMLElement>(sel: string, nth = 0) => doc().querySelectorAll<T>(`#workspace-body ${sel}`)[nth];
 async function until<T>(fn: () => T | null | undefined, ms = 6000): Promise<T> {
   const t0 = performance.now();
   for (;;) {
@@ -405,8 +413,8 @@ async function choose(el: HTMLSelectElement, value: string) {
   el.dispatchEvent(new Event("input", { bubbles: true }));
   await wait(300);
 }
-function step(label: string, i: number, n: number) {
-  chip.textContent = label;
+function step(label: keyof typeof WORDS, i: number, n: number) {
+  chip.textContent = t(label);
   prog.style.width = `${(i / n) * 100}%`;
 }
 /** A fresh playground for each demo: its storage is in memory, so reloading it starts over */
@@ -426,14 +434,14 @@ CREATE TABLE invoices (
   total DECIMAL(12,2) NOT NULL
 );`;
 const FLOW = [
-  'start   cart    "Cart is ready"',
-  'choice  paid    "Payment accepted?"',
-  'end     thanks  "Show the receipt"',
-  'step    retry   "Ask for another card"',
+  `start   cart    "${t("Cart is ready")}"`,
+  `choice  paid    "${t("Payment accepted?")}"`,
+  `end     thanks  "${t("Show the receipt")}"`,
+  `step    retry   "${t("Ask for another card")}"`,
   "",
   "cart  -> paid",
-  'paid  -> thanks  "yes"',
-  'paid  -> retry   "no"',
+  `paid  -> thanks  "${t("yes")}"`,
+  `paid  -> retry   "${t("no")}"`,
   "retry -> paid",
 ];
 const DEMOS: Record<string, () => Promise<void>> = {
@@ -460,7 +468,7 @@ const DEMOS: Record<string, () => Promise<void>> = {
     step("Write on a shape", 4, n);
     await twice(await until(() => q('.fl-node[data-name="retry"] .fl-shape')));
     const field = await until(() => q<HTMLTextAreaElement>(".fl-write:not([hidden]) textarea"));
-    await type(field, "Offer a bank transfer", 1);
+    await type(field, t("Offer a bank transfer"), 1);
     await wait(300);
     field.blur();
     await wait(1100);
@@ -477,14 +485,14 @@ const DEMOS: Record<string, () => Promise<void>> = {
     const n = 5;
     step("Open the workspace", 1, n);
     await press(q("#explore-open"));
-    await press(await until(() => byText("Import")));
+    await press(await until(() => q("#workspace-tab-import")));
     step("Paste CREATE TABLE", 2, n);
-    await type(await until(() => q<HTMLTextAreaElement>('[aria-label="SQL source"]')), SQL, 4);
+    await type(await until(() => part<HTMLTextAreaElement>("textarea")), SQL, 4);
     step("Preview the import", 3, n);
-    await press(byText("Preview import"));
+    await press(part("button:not(.primary)"));
     await wait(700);
     step("Apply it", 4, n);
-    await press(await until(() => byText("Apply import")));
+    await press(await until(() => part("button.primary:enabled")));
     await wait(900);
     step("A diagram from your DDL", 5, n);
   },
@@ -494,13 +502,13 @@ const DEMOS: Record<string, () => Promise<void>> = {
     await press(q("#explore-open"));
     step("Focus on a table", 2, n);
     await press(await until(() => q(".ws-task")));
-    await choose(await until(() => q<HTMLSelectElement>('[aria-label="Table"]')), "orders");
+    await choose(await until(() => part<HTMLSelectElement>("select")), "orders");
     step("Follow what it references", 3, n);
-    await choose(await until(() => q<HTMLSelectElement>('[aria-label="Reference direction"]')), "outgoing");
+    await choose(await until(() => part<HTMLSelectElement>("select", 1)), "outgoing");
     step("Read the result, then show it", 4, n);
     await moveTo(await until(() => q(".ws-result")));
     await wait(600);
-    await press(byText("Show related"));
+    await press(part("button.primary"));
     await wait(900);
     step("orders and the tables it points at", 5, n);
   },
@@ -509,15 +517,15 @@ const DEMOS: Record<string, () => Promise<void>> = {
     const older = ORDER.replace(/table payments[\s\S]*?\n}\s*(audit[^\n]*)?\n?/, "");
     step("Open Compare", 1, n);
     await press(q("#explore-open"));
-    await press(await until(() => byText("Compare")));
+    await press(await until(() => q("#workspace-tab-compare")));
     step("Paste the older version", 2, n);
-    const ta = await until(() => q<HTMLTextAreaElement>('[aria-label="Older version"]'));
+    const ta = await until(() => part<HTMLTextAreaElement>("textarea"));
     await moveTo(ta);
     ta.value = older;
     ta.dispatchEvent(new Event("input", { bubbles: true }));
     await wait(500);
     step("Compare versions", 3, n);
-    await press(byText("Compare versions"));
+    await press(part("button.primary"));
     await wait(900);
     step("payments was added since then", 4, n);
   },
@@ -536,14 +544,14 @@ async function runDemo(name: string | null): Promise<void> {
   }
   frame.classList.add("demo");
   prog.style.width = "0";
-  chip.textContent = "Getting ready";
+  chip.textContent = t("Getting ready");
   try {
     await fresh();
     if (id !== run) return;
     await DEMOS[name]();
     prog.style.width = "100%";
   } catch (e) {
-    if (e !== "stop" && id === run) chip.textContent = "Demo stopped";
+    if (e !== "stop" && id === run) chip.textContent = t("Demo stopped");
   }
 }
 
@@ -554,7 +562,7 @@ byId("mine").addEventListener("click", () => {
   // What the demo drew so far is for the visitor to go on with
   run++;
   prog.style.width = "0";
-  byId("cap").textContent = "Your turn: drag a shape, connect it, edit the text.";
+  byId("cap").textContent = t("Your turn: drag a shape, connect it, edit the text.");
   frame.classList.remove("demo");
   frame.classList.add("live");
 });

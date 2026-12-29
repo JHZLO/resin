@@ -3,6 +3,7 @@
 // page is open.
 
 import { type Direction, FLOW_VIEWS, type FlowView } from "../../src/flow/index.ts";
+import { t } from "../words/flow.ts";
 
 export interface FlowFile {
   id: string;
@@ -66,7 +67,7 @@ export function readLink(value: unknown): LinkedFlow | null {
   const link = value as Record<string, unknown> | null;
   if (typeof link?.source !== "string") return null;
   return {
-    title: typeof link.title === "string" ? link.title.slice(0, 120) : "Shared flowchart",
+    title: typeof link.title === "string" ? link.title.slice(0, 120) : t("Shared flowchart"),
     source: link.source,
     ...shownAs(link),
     reading: isOn(link.reading),
@@ -76,11 +77,14 @@ export function readLink(value: unknown): LinkedFlow | null {
 
 export class FlowFiles {
   private readonly storage: Storage | null;
+  private readonly shown: (file: FlowFile) => FlowFile;
   /** The last state of the files that could not be stored */
   private readonly loose = new Map<string, { file: FlowFile; before: FlowFile }>();
   private readonly last = new Map<string, number>();
-  constructor(storage: Storage | null) {
+  /** `shown`: how a kept file comes out */
+  constructor(storage: Storage | null, shown = (file: FlowFile): FlowFile => file) {
     this.storage = storage;
+    this.shown = shown;
   }
 
   /** Every file, the one that changed last first */
@@ -98,7 +102,7 @@ export class FlowFiles {
   private read(key: string): FlowFile | null {
     try {
       const file: unknown = JSON.parse(this.storage!.getItem(key)!);
-      return isFile(file) ? { ...file, ...shownAs(file), reading: isOn(file.reading), fold: foldOf(file.fold) } : null;
+      return isFile(file) ? this.shown({ ...file, ...shownAs(file), reading: isOn(file.reading), fold: foldOf(file.fold) }) : null;
     } catch {
       return null;
     }
@@ -130,7 +134,7 @@ export class FlowFiles {
     const base = this.loose.get(file.id)?.before ?? before;
     if (other && !same(other, base)) {
       this.loose.delete(file.id);
-      file = { ...file, id: crypto.randomUUID(), title: this.free(`${file.title} copy`) };
+      file = { ...file, id: crypto.randomUUID(), title: this.free(t("{title} copy", { title: file.title })) };
     }
     this.save(file, base);
     return file;

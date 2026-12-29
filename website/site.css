@@ -375,8 +375,11 @@ body::before { content: ""; position: fixed; inset: 0; z-index: 100; pointer-eve
 .block-bar { height: 48px; padding: 0 10px 0 16px; }
 .block-fig, .example .ex-diagram { background: radial-gradient(circle, var(--dot) 1px, transparent 1.4px) 0 0 / 24px 24px; }
 .mini-btn { border-radius: 9px; }
-/* On a phone the words of the two buttons need the room of their icons */
-@media (max-width: 480px) { .block-bar .mini-btn svg { display: none; } }
+/* On a phone the words of the two buttons need the room of their icons, and the second one says less */
+.mini-btn .short { display: none; }
+@media (max-width: 480px) { .block-bar .mini-btn svg, .mini-btn .long { display: none; } .mini-btn .short { display: inline; } }
+/* The header of a phone holds every button, with a star count of three digits */
+@media (max-width: 420px) { .site-head { padding: 0 12px; } .logo small { display: none; } .nav-link:not(.star) { padding: 0 9px; } }
 .ex-open { color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
 .callout { border-radius: 14px; border-color: color-mix(in srgb, var(--c) 22%, transparent); background: color-mix(in srgb, var(--c) 5%, transparent); }
 .article table { border: 1px solid var(--rule); border-radius: 16px; border-collapse: separate; border-spacing: 0; overflow: hidden; background: var(--glass); font-size: 13.5px; }
@@ -392,3 +395,15 @@ body::before { content: ""; position: fixed; inset: 0; z-index: 100; pointer-eve
   .docs-main { padding: 16px 12px 72px; }
   .docs-side { background: var(--bg); }
 }
+
+/* ---------- languages: the menu in the header (language.css), and the type of Korean and Japanese ---------- */
+:root { --menu: linear-gradient(var(--glass), var(--glass)) var(--bg); --menu-rim: var(--glass-rim); }
+.nav-link[aria-expanded="true"] { background: var(--hover); color: var(--ink); }
+/* Korean keeps its words whole. Japanese has no spaces: a browser that knows its phrases ends a line between two */
+:root:lang(ko) { word-break: keep-all; overflow-wrap: break-word; }
+:root:lang(ja) { --font-body: "Inter", "IBM Plex Sans JP", "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif; line-break: strict; }
+:root:lang(ja) :is(h1, h2, h3, h4, th, td, .side-link, .pager) { word-break: auto-phrase; }
+:root:is(:lang(ko), :lang(ja)) .article :is(h1, h2, h3) { line-height: 1.3; letter-spacing: -0.02em; }
+:root:is(:lang(ko), :lang(ja)) .article h1 { font-size: 40px; }
+:root:is(:lang(ko), :lang(ja)) .article th { font-size: 12px; letter-spacing: 0; }
+@media (max-width: 860px) { :root:is(:lang(ko), :lang(ja)) .article h1 { font-size: 32px; } :root:lang(ja) .article h1 { font-size: clamp(26px, 8vw, 32px); } }

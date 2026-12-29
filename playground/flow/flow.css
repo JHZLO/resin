@@ -287,14 +287,15 @@ path.fl-size { fill: none; stroke: transparent; stroke-width: calc(12px * var(--
 .dock button:active:not(:disabled) { transform: scale(.94); }
 @media (hover: hover) and (pointer: fine) { .dock button:hover:not(:disabled) { color: var(--g-text); } .dock:not(.tools) button:hover:not(:disabled) { background: var(--g-hair); } }
 .tools button { flex-direction: column; gap: 2px; min-width: 52px; padding: 0 4px; touch-action: none; }
-.tools button > span { font-size: 10.5px; line-height: 13px; }
+.tools button > span { font-size: 10.5px; line-height: 13px; white-space: nowrap; }
 .tools button[aria-pressed="true"] { color: var(--g-text); }
 #zoom-level { min-width: 50px; font: 500 12px var(--font-mono); }
 #keys[aria-expanded="true"] { background: var(--g-hair); color: var(--g-text); }
 #shortcuts { top: auto; bottom: calc(100% + 8px); width: 304px; gap: 0; max-height: calc(100dvh - 202px); overflow: auto; padding: 12px 16px; outline: none; transform-origin: bottom right; font-size: 13px; }
 #shortcuts h3 { margin: 0 0 3px; font-size: 12px; font-weight: 600; color: var(--g-t2); }
 #shortcuts p + h3 { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--g-hair); }
-#shortcuts p { display: flex; align-items: baseline; justify-content: space-between; line-height: 21px; }
+#shortcuts p { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; line-height: 21px; }
+:root:lang(ja) #shortcuts { width: 320px; }
 #shortcuts kbd { color: var(--g-t2); font: 12px var(--font-mono); white-space: nowrap; }
 #shortcuts.is-instant, #keys:focus-visible + #shortcuts { transition: none; }
 #direction svg { transition: transform .45s var(--g-spring); }
@@ -382,11 +383,11 @@ path.fl-size { fill: none; stroke: transparent; stroke-width: calc(12px * var(--
 /* while a service is folded the tools say what to do instead */
 .is-resting:not(.is-locked) .tools button:not([data-tool=""]) { opacity: .5; }
 .is-resting :is(.fl-node, .fl-service, .fl-service .fl-area-name).is-selected { cursor: pointer; }
-.empty { position: absolute; left: 50%; top: 42%; translate: -50% -50%; z-index: 1; display: grid; justify-items: center; gap: 14px; width: max-content; max-width: calc(100% - 40px); text-align: center; color: var(--g-t2); pointer-events: none; animation: fade .2s ease; }
+.empty { position: absolute; left: 50%; top: 42%; translate: -50% -50%; z-index: 1; display: grid; justify-items: center; gap: 14px; width: max-content; max-width: calc(100% - 40px); text-align: center; text-wrap: balance; color: var(--g-t2); pointer-events: none; animation: fade .2s ease; }
 .empty b { font-size: 15px; font-weight: 600; color: var(--g-text); }
 .empty .btn { pointer-events: auto; height: 34px; padding: 0 14px; border: 1px solid var(--g-hair2); background: var(--panel); color: var(--g-text); }
 
-.toast { position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 66px); z-index: 12; transform: translate(-50%, 0); display: flex; align-items: center; gap: 4px; width: max-content; max-width: min(420px, calc(100vw - 20px)); min-height: 38px; padding: 5px 16px; border-radius: 14px; font-size: 13px; font-weight: 500; overflow-wrap: anywhere; transition: opacity .15s ease, transform .3s var(--ease-out); }
+.toast { position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 66px); z-index: 12; transform: translate(-50%, 0); display: flex; align-items: center; gap: 4px; width: max-content; max-width: min(420px, calc(100vw - 20px)); min-height: 38px; padding: 5px 16px; border-radius: 14px; font-size: 13px; font-weight: 500; text-wrap: balance; overflow-wrap: anywhere; transition: opacity .15s ease, transform .3s var(--ease-out); }
 .work:not(.is-folded) ~ .toast { left: calc(50% + (var(--pane) + 14px) / 2); }
 @starting-style { .toast { opacity: 0; transform: translate(-50%, -6px); } }
 .toast button { flex: none; height: 28px; margin: 0 -10px 0 8px; padding: 0 10px; border-radius: 9px; font-weight: 600; background: var(--g-hair); }
@@ -429,3 +430,12 @@ path.fl-size { fill: none; stroke: transparent; stroke-width: calc(12px * var(--
   .dock:not(.tools) button { height: 34px; }
   .work:not(.is-folded) ~ .toast { left: 50%; }
 }
+/* the narrowest phones: every row moves together */
+@container (max-width: 369px) {
+  .views-row button[data-view] { padding: 0 4px; gap: 3px; font-size: 12.5px; }
+  #change-steps button, #plan-more { padding: 0 4px; }
+  .ctx-row { padding: 0 4px; }
+  .ctx-row button { min-width: 27px; padding: 0 4px; }
+  .ctx-row .sep { margin: 0 2px; }
+}
+@container (max-width: 329px) { .tools button { min-width: 38px; padding: 0; } }

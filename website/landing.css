@@ -49,6 +49,12 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:100;o
 .progress{position:absolute;z-index:7;left:0;right:0;top:0;height:2px;background:transparent}
 .progress i{display:block;height:100%;width:0;background:linear-gradient(90deg,transparent,var(--amber));transition:width .3s linear}
 .frame.demo .cover{display:none}
+/* the button for the language, as round as the pill of the links next to it (its menu: language.css) */
+:root{--menu:var(--card);--menu-rim:var(--hair2)}
+.nav-link{display:grid;place-items:center;width:34px;height:34px;margin-left:-14px;padding:0;border:0;border-radius:999px;background:none;color:var(--t2);cursor:pointer;transition:background .2s,color .2s}
+.nav-link svg{width:17px;height:17px}
+.nav-link[aria-expanded=true]{background:rgba(255,255,255,.07);color:var(--text)}
+@media (hover:hover) and (pointer:fine){.nav-link:hover{background:rgba(255,255,255,.07);color:var(--text)}}
 /* nav: one pill follows the pointer between links (Tab pill, 620/40 + 170/19) */
 .links{position:relative}
 .links a{position:relative;z-index:1;padding:6px 12px;border-radius:999px}
@@ -56,7 +62,7 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:100;o
 .links:hover .hover-pill{opacity:1}
 
 .hero{padding:84px 32px 0;text-align:center}
-.hero h1{margin:20px auto 16px;max-width:960px;font-size:clamp(44px,6.4vw,80px);line-height:1;letter-spacing:-.05em;font-weight:660}
+.hero h1{margin:20px auto 16px;max-width:960px;font-size:clamp(44px,6.4vw,80px);line-height:1;letter-spacing:-.05em;font-weight:660;text-wrap:balance}
 .hero h1 .w{display:inline-block;opacity:0;translate:0 18px;filter:blur(6px);will-change:transform}
 .hero h1 .amber{color:var(--amber)}
 .hero p{margin:0 auto;max-width:560px;color:var(--t2);font-size:17px;opacity:0}
@@ -88,7 +94,7 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:100;o
 .seg button{all:unset;flex:none;position:relative;z-index:1;cursor:pointer;padding:7px 16px;border-radius:999px;font-size:13px;color:var(--t3);transition:color .2s}
 .seg button[aria-selected=true]{color:var(--text)}
 .seg .knob{position:absolute;top:4px;bottom:4px;border-radius:999px;background:rgba(255,255,255,.09);box-shadow:0 1px 2px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.06)}
-.seg-cap{text-align:center;color:var(--t3);font-size:13px;margin-top:12px;height:20px}
+.seg-cap{text-align:center;color:var(--t3);font-size:13px;margin-top:12px;min-height:20px}
 
 /* feature cards: rise in turn, a spotlight follows the pointer, press to expand (Expand card, 300/23) */
 .feat{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;width:min(1240px,calc(100% - 48px));margin:120px auto;align-items:start}
@@ -118,7 +124,7 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:100;o
 .frame .loading{position:absolute;inset:0;display:grid;place-items:center;color:var(--t3);font-size:13px}
 .foot{justify-content:center}
 .foot a:hover{color:var(--text)}
-@media (max-width:520px){#replay{display:none}.links a.changelog{display:none}.links a.gh{font-size:0;gap:0}.links a.gh svg{width:18px;height:18px}}
+@media (max-width:520px){.foot{padding:40px 16px;white-space:nowrap}#replay{display:none}.links a.changelog{display:none}.links a.gh{font-size:0;gap:0}.links a.gh svg{width:18px;height:18px}}
 @media (max-width:860px){
   .nav{padding:0 18px;gap:12px}.nav .links{gap:0}.links a{padding:6px 8px}
   .feat,.split{grid-template-columns:minmax(0,1fr)}
@@ -129,3 +135,17 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:100;o
   .frame{height:70vh}
   .hero{padding-top:56px}
 }
+
+/* Korean keeps its words whole. Japanese has no spaces: a browser that knows its phrases ends a line between two */
+:root:is(:lang(ko),:lang(ja)) :is(.hero h1,.split h2,.big h2){line-height:1.2;letter-spacing:-.035em}
+:root:lang(ko){word-break:keep-all}
+:root:lang(ko) .hero h1{font-size:clamp(36px,4.6vw + 21px,80px)}
+:root:lang(ja){--sans:"Inter","IBM Plex Sans JP","Hiragino Sans","Noto Sans JP",system-ui,sans-serif;line-break:strict}
+:root:lang(ja) :is(h1,h2,h3,p,.btn,.seg-cap){word-break:auto-phrase}
+:root:lang(ja) .split h2{font-size:clamp(30px,6vw,38px)}
+:root:lang(ja) .hero h1{font-size:clamp(29px,4vw + 16px,72px)}
+:root:lang(ja) .hero h1 .w{white-space:nowrap}
+.links a:not(.gh) svg{display:none}
+/* On a phone the words of Korean and Japanese give way to the icons that the docs have there */
+@media (max-width:480px){:root:is(:lang(ko),:lang(ja)) .links a:not(.changelog){display:inline-flex;font-size:0;gap:0}:root:is(:lang(ko),:lang(ja)) .links a svg{display:block;width:18px;height:18px}}
+@media (max-width:400px){.install b{white-space:nowrap}.cbtn .lbl{display:none}}

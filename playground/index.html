@@ -7,6 +7,7 @@
 <meta name="description" content="Write resin, a small language for entity-relationship diagrams, and watch the ERD as you type.">
 <!--SOCIAL-->
 <meta name="color-scheme" content="light dark">
+<!--LANGUAGE-->
 <link rel="icon" type="image/svg+xml" href="%FAVICON%">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -190,7 +191,7 @@ button { cursor: pointer; }
 .problem code { font-family: var(--font-mono); font-size: 11.5px; color: var(--ink); }
 /* lint findings: advice, in the warn color, with the rule's name after the message */
 .problem.is-lint .problem-where { color: var(--warn); }
-.problem-rule { margin-left: 8px; font-family: var(--font-mono); font-size: 11px; color: var(--faint); }
+.problem-rule { margin-left: 8px; white-space: nowrap; font-family: var(--font-mono); font-size: 11px; color: var(--faint); }
 .status-lint { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 6px; border: 0; border-radius: 5px; background: none; font-size: 12px; color: var(--warn); }
 .status-lint::before { content: ""; border-left: 4px solid transparent; border-right: 4px solid transparent; border-top: 5px solid currentColor; }
 .status-lint.is-open { background: var(--control-on); }
@@ -233,9 +234,9 @@ button { cursor: pointer; }
 .menu[hidden] { display: none; }
 /* a page in a frame may have less room than it needs */
 #download-menu { max-height: calc(100dvh - 68px); overflow: auto; }
-/* the find palette: the download menu's panel, at the top of the canvas, growing from the top.
+/* the find palette: the download menu's panel, at the top of the canvas under the header, growing from the top.
    Opened from the keyboard it lands at once */
-.palette { position: absolute; left: 50%; top: 12px; translate: -50% 0; z-index: 7; width: min(460px, calc(100% - 24px)); background: var(--panel); border: 1px solid var(--rule); border-radius: 8px; box-shadow: var(--shadow); overflow: hidden; transform-origin: top center; transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out); }
+.palette { position: absolute; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 64px); translate: -50% 0; z-index: 7; width: min(460px, calc(100% - 24px)); background: var(--panel); border: 1px solid var(--rule); border-radius: 8px; box-shadow: var(--shadow); overflow: hidden; transform-origin: top center; transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out); }
 @starting-style { .palette { opacity: 0; transform: scale(0.97) translateY(-4px); } }
 .palette.is-instant { transition: none; }
 .pal-input { display: flex; align-items: center; gap: 9px; height: 42px; padding: 0 10px 0 12px; border-bottom: 1px solid var(--rule); }
@@ -261,6 +262,7 @@ button { cursor: pointer; }
 .related-text svg { width: 15px; height: 15px; flex: none; }
 .related-text b { color: var(--ink); font-family: var(--font-mono); font-weight: 500; }
 .float.related button { white-space: nowrap; }
+:root:is(:lang(ko), :lang(ja)) .float.related button { gap: 0; }
 .float.related > :not(.related-text) { flex-shrink: 0; }
 /* where the floating controls drop their labels, the pill says "orders +6" */
 .float.related .label-short { display: none; }
@@ -417,6 +419,7 @@ button { cursor: pointer; }
 .sql-dialects button { height: 26px; }
 .sql-service { margin-left: 0; border: 1px solid var(--rule); }
 .sql-code { margin: 0; padding: 12px 14px; border: 1px solid var(--rule); border-radius: 8px; background: var(--code); overflow-x: auto; font-family: var(--font-mono); font-size: 12px; line-height: 1.6; tab-size: 2; }
+.sql-code code { font-family: var(--font-code); }
 .sql-kw { color: var(--syn-kw); font-weight: 500; }
 .sql-str { color: var(--syn-str); }
 .sql-cm { color: var(--faint); font-style: italic; }
@@ -621,7 +624,7 @@ body { display: block; overflow: hidden; }
 .pane-source .picker > svg:not(.chev) { display: none; }
 .pane-source .head-actions .btn { height: 30px; min-width: 30px; border: 0; background: none; color: var(--g-t2); border-radius: 8px; }
 @media (hover: hover) and (pointer: fine) { .pane-source .head-actions .btn:hover { background: var(--g-hair); color: var(--g-text); } }
-.pane-source .cm-scroller { font: 12.5px/1.8 ui-monospace, "SF Mono", monospace !important; }
+.pane-source .cm-scroller { font: 12.5px/1.8 var(--font-code) !important; }
 .pane-source .cm-content { padding: 14px 0 32px !important; }
 .pane-source .cm-line { padding: 0 16px 0 8px !important; }
 .pane-source .cm-gutters { color: var(--g-t3) !important; }
@@ -660,7 +663,7 @@ body { display: block; overflow: hidden; }
 /* overhaul-v3 motion: the problem island springs in, pings once and opens a hint on hover; cards lift
    under the pointer and the rest of the board steps back around a focus */
 @keyframes g-ping { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, currentColor 60%, transparent); } 100% { box-shadow: 0 0 0 10px transparent; } }
-.isle-problems::after { content: "Go to it \203A"; max-width: 0; overflow: hidden; white-space: nowrap; opacity: 0; color: var(--g-t2); }
+.isle-problems::after { content: attr(data-go) " \203A"; max-width: 0; overflow: hidden; white-space: nowrap; opacity: 0; color: var(--g-t2); }
 @media (prefers-reduced-motion: no-preference) {
   .isle-problems { transition: opacity .2s ease, scale .55s var(--g-spring), padding .55s var(--g-spring), border-radius .55s var(--g-spring); }
   .isle-problems[data-state="ok"] { scale: .86; }
@@ -695,7 +698,7 @@ body { display: block; overflow: hidden; }
 .float.view.view-pop { max-height: calc(100% - 150px); overflow: auto; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 0; width: 320px; max-width: calc(100% - 24px); padding: 6px; border-radius: 16px; }
 .view-pop .vp-h { margin: 0; padding: 10px 10px 6px; font-size: 10.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--g-t3); }
 .view-pop .seg { position: relative; display: flex; gap: 0; margin: 0 4px 4px; padding: 2px; border-radius: 9px; background: var(--g-hair); }
-.view-pop .seg button { position: relative; z-index: 1; flex: 1; height: 30px; padding: 0 8px; border: 0; border-radius: 7px; background: none !important; color: var(--g-t3) !important; font-size: 13px; justify-content: center; transition: color .2s ease; }
+.view-pop .seg button { position: relative; z-index: 1; flex: 1; height: 30px; padding: 0 6px; white-space: nowrap; border: 0; border-radius: 7px; background: none !important; color: var(--g-t3) !important; font-size: 13px; justify-content: center; transition: color .2s ease; }
 .view-pop .seg button[aria-pressed="true"] { color: var(--g-text) !important; }
 .view-pop .seg button svg { display: none; }
 .view-pop .seg .label-long { display: inline !important; }
@@ -729,7 +732,7 @@ body { display: block; overflow: hidden; }
 .workspace-body h3:first-child { margin-top: 12px; }
 .workspace-field { gap: 8px; margin: 14px 0; font-size: 12px; color: var(--g-t2); }
 .workspace :is(input[type="text"], select, textarea) { height: 38px; padding: 0 12px; border: 1px solid var(--g-hair2); border-radius: 10px; background: rgba(0,0,0,.18); color: var(--g-text); font-size: 13px; transition: border-color .15s ease, box-shadow .15s ease; }
-.workspace .workspace-body textarea { height: auto; min-height: 96px; padding: 12px 14px; font: 12.5px/1.7 ui-monospace, "SF Mono", monospace; }
+.workspace .workspace-body textarea { height: auto; min-height: 96px; padding: 12px 14px; font: 12.5px/1.7 var(--font-code); }
 .ws-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
 .ws-card { margin: 10px 0 0; padding: 4px 14px 12px; border: 1px solid var(--g-hair); border-radius: 14px; background: color-mix(in srgb, var(--g-hair) 55%, transparent); }
 .ws-pair .ws-card { margin: 0; display: flex; flex-direction: column; }
@@ -744,7 +747,7 @@ body { display: block; overflow: hidden; }
 .ws-diff { margin: 12px 0 4px; padding: 6px; border: 1px solid var(--g-hair2); border-radius: 12px; background: var(--g-hair); }
 .ws-diff-head { margin: 0; padding: 6px 8px 8px; font-size: 13px; font-weight: 600; color: var(--g-text); }
 .ws-diff-row { display: flex; align-items: center; gap: 10px; margin: 0; min-height: 32px; padding: 0 8px; border-radius: 8px; font-size: 12.5px; }
-.ws-diff-row code { font: 12.5px ui-monospace, "SF Mono", monospace; color: var(--g-text); }
+.ws-diff-row code { font: 12.5px var(--font-code); color: var(--g-text); }
 .ws-diff-row small { margin-left: auto; color: var(--g-t3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ws-diff-kind { flex: none; width: 64px; padding: 2px 0; border-radius: 6px; text-align: center; font-size: 11px; font-weight: 600; }
 .ws-diff-kind.is-added { color: var(--g-ok); background: color-mix(in srgb, var(--g-ok) 14%, transparent); }
@@ -787,7 +790,7 @@ body { display: block; overflow: hidden; }
 .ws-checks { display: flex; flex-wrap: wrap; gap: 0 16px; min-width: 0; margin-top: -6px; }
 .ws-result { margin: 12px 0 4px; padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, var(--g-amber) 12%, transparent); font-size: 12.5px; line-height: 1.5; color: var(--g-t2); overflow-wrap: anywhere; }
 .ws-result b { color: var(--g-text); font-weight: 600; }
-.ws-result-note { color: var(--g-t3); }
+.ws-result-note { color: var(--g-t3); white-space: nowrap; }
 .ws-saved .workspace-hint { margin: 0 0 4px; }
 .ws-view { border-top: 1px solid var(--g-hair); font-size: 12.5px; padding: 6px 0; }
 .ws-view-what { color: var(--g-t3); overflow-wrap: anywhere; }
@@ -865,7 +868,7 @@ body { display: block; overflow: hidden; }
 .inspector.is-sql .sql-service { height: 32px; border: 0; border-radius: 9px; background: var(--g-hair); }
 .inspector.is-sql .sql-box { position: relative; flex: 1; min-height: 0; display: flex; }
 .inspector.is-sql .sql-box #sql-copy { position: absolute; top: 8px; right: 8px; height: 28px; font-size: 12.5px; background: var(--g-glass); }
-.inspector.is-sql pre { flex: 1; min-height: 0; margin: 0; padding: 14px 16px; border: 0; border-radius: 12px; background: color-mix(in srgb, var(--g-hair) 60%, transparent); font: 12.5px/1.8 ui-monospace, "SF Mono", monospace; overflow: auto; }
+.inspector.is-sql pre { flex: 1; min-height: 0; margin: 0; padding: 14px 16px; border: 0; border-radius: 12px; background: color-mix(in srgb, var(--g-hair) 60%, transparent); font: 12.5px/1.8 var(--font-code); overflow: auto; }
 @media (prefers-reduced-motion: no-preference) { @starting-style { .inspector.is-sql { opacity: 0; transform: translateY(20px) scale(.97); } } }
 .panel.has-inspector:has(.inspector.is-sql)::after { background: rgba(0,0,0,.28); }
 </style>
@@ -881,6 +884,7 @@ body { display: block; overflow: hidden; }
       <svg class="i i-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></svg>
       <svg class="i i-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/></svg>
     </button>
+    <!--LANGUAGE-MENU-->
     <a class="btn ghost icon link-docs" href="../docs/" aria-label="Docs" title="Docs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h12v16H6a2 2 0 0 0-2 2Z"/><path d="M4 19V5M8 7h6"/></svg></a>
     <a class="btn link-source" href="https://github.com/JHZLO/resin" target="_blank" rel="noopener" aria-label="Star resin on GitHub" title="Star resin on GitHub">
       <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.46-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.61.07-.61 1 .07 1.53 1.03 1.53 1.03.89 1.53 2.34 1.09 2.91.83.09-.65.35-1.09.63-1.34-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.65 0 0 .84-.27 2.75 1.02a9.6 9.6 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.38.2 2.4.1 2.65.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.68-4.57 4.93.36.31.68.92.68 1.85v2.74c0 .27.18.58.69.48A10 10 0 0 0 12 2Z"/></svg>

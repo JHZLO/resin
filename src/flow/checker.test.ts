@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Diagnostic } from "../diagnostics.ts";
+import { setLanguage } from "../language.ts";
+import { suggestedAnswer } from "./geometry.ts";
 import { FLOW_LINT_RULES, checkFlow, compileFlow, formatDiagnostic, lintFlow } from "./index.ts";
 import { parseFlow } from "./parser.ts";
 
@@ -174,9 +176,27 @@ describe("lintFlow", () => {
       ["choice-label", "8:1+9", "a way out of `b` does not say which answer it is"],
     ]);
     expect(lintFlow(parseFlow(source).doc)[0].hint).toBe('add the answer: `b -> d "no"`');
-    expect(lintFlow(parseFlow(source.replace("yes", "네")).doc)[0].hint).toBe('add the answer: `b -> d "아니오"`');
+    expect(lintFlow(parseFlow(source.replace("yes", "네")).doc)[0].hint).toBe('add the answer: `b -> d "아니요"`');
     expect(lintFlow(parseFlow(source.replace("b ~> d", "b ~> d fail")).doc)[1].hint).toBe('add the answer: `b ~> d fail "no"`');
-    expect(lintFlow(parseFlow('choice 승인\nend c\n`승인` -> c "예"\n`승인` -> c'.replace("choice 승인", "choice `승인`")).doc).find((d) => d.rule === "choice-label")!.hint).toBe('add the answer: `승인` -> c "아니오"');
+    expect(lintFlow(parseFlow('choice 승인\nend c\n`승인` -> c "예"\n`승인` -> c'.replace("choice 승인", "choice `승인`")).doc).find((d) => d.rule === "choice-label")!.hint).toBe('add the answer: `승인` -> c "아니요"');
+  });
+
+  it("choice-label: suggests the opposite answer, or a yes in the language of the document", () => {
+    const suggested = (source: string, first: string | null = null) => suggestedAnswer(parseFlow(source).doc, first);
+    for (const [first, opposite] of [["Yes, today", "no"], ["no", "yes"], ["네", "아니요"], ["아니오", "예"], ["はい、今日中", "いいえ"], ["いいえ（当日）", "はい"]]) expect(suggested('step a "승인"', first), first).toBe(opposite);
+    expect(suggested("step a", "maybe")).toBeNull();
+    const documents = [["choice paid", "yes"], ['choice choice1 "승인?"', "예"], ['choice choice1 "支払い済み?"', "はい"], ['choice choice1 "キャンセル"', "はい"], ['step step1\nchoice choice1 "API"\nstep1 -> choice1 "보냄"', "예"]];
+    // Neither says which language it is
+    const open = ["choice choice1", 'choice choice1 ""', 'choice choice1 "在庫"', 'choice choice1 "注文 API"', 'choice choice1 "?"'];
+    try {
+      for (const [language, yes] of [["en", "yes"], ["ko", "예"], ["ja", "はい"]] as const) {
+        setLanguage(language);
+        for (const [source, answer] of documents) expect(suggested(source), source).toBe(answer);
+        for (const source of open) expect(suggested(source), source).toBe(yes);
+      }
+    } finally {
+      setLanguage("en");
+    }
   });
 
   it("no-way-in: a shape nothing leads to, other than a start", () => {

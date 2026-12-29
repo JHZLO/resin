@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { setLanguage } from "../src/language.ts";
 import { Documents, WORKSPACE_KEY } from "./documents.ts";
 import { readState } from "./share.ts";
 const initial = readState({ code: "table a { id int pk }" })!;
@@ -10,6 +11,7 @@ function setup() {
   return { values, storage, clock: () => ++time, id: () => String(++id) };
 }
 describe("local documents", () => {
+  afterEach(() => setLanguage("en"));
   it("migrates the old document and keeps it when an example opens", () => {
     const s = setup();
     s.values.set("resin.playground", JSON.stringify({ ...initial, code: "table saved { id int pk }" }));
@@ -112,5 +114,23 @@ describe("local documents", () => {
     docs.update({ ...initial, code: "updated" });
     expect(docs.active.views[0].state).not.toHaveProperty("code");
     expect(docs.active.state.code).toBe("updated");
+  });
+  it("puts an example nobody has changed into the language of the page, and leaves every other document alone", () => {
+    const s = setup();
+    const docs = new Documents(s.storage, initial, s.clock, s.id);
+    const [shop, korean] = ["table shop { id int pk }", 'table shop "쇼핑몰" { id int pk }'];
+    docs.create("Shop", { ...initial, code: `${shop} %% mine` });
+    docs.create("Shop", { ...initial, code: shop, base: initial.code });
+    const renamed = docs.create("My shop", { ...initial, code: shop });
+    const untouched = docs.create("Shop", { ...initial, code: shop });
+    const [before, saved] = [docs.list(), s.values.get(WORKSPACE_KEY)];
+    setLanguage("ko");
+    docs.translateExamples((source) => (source === shop ? korean : null));
+    expect(s.values.get(WORKSPACE_KEY)).toBe(saved);
+    expect(docs.list()).toEqual(before.map((d) => ({
+      ...d,
+      title: d.id === untouched.id ? "쇼핑몰" : d.title,
+      state: [untouched.id, renamed.id].includes(d.id) ? { ...d.state, code: korean } : d.state,
+    })));
   });
 });

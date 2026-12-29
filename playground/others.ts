@@ -1,12 +1,10 @@
 // The files of the other page of the playground, to look through and to go to. Each page shows one of these
 // next to a gallery of its own (gallery.ts). What a card asks of the other page is in the address it leads to.
 
-import checkout from "../examples/checkout.flow";
-import order from "../examples/order.erd";
-import refund from "../examples/refund.flow";
-import shop from "../examples/shop.erd";
 import { keptDocuments } from "./documents.ts";
+import { checkout, inThisLanguage, order, refund, shop } from "./examples.ts";
 import { type FlowFile, FlowFiles } from "./flow/documents.ts";
+import { exampleHere } from "./flow/example.ts";
 import * as flow from "./flow/picture.ts";
 import { Gallery, type Item } from "./gallery.ts";
 import * as erd from "./picture.ts";
@@ -16,14 +14,14 @@ const panel = (): HTMLElement => document.getElementById("other-files")!;
 
 export const flowcharts = () => new Gallery<flow.Drawn, FlowFile>(panel(), [{ source: checkout, direction: "right" }, { source: refund, direction: "right" }], {
   ...flow,
-  load: async () => new FlowFiles(localStorage).list(),
+  load: async () => new FlowFiles(localStorage, exampleHere).list(),
   href: (f) => `flow/#open:${f.id}`,
 });
 
 export const documents = () => new Gallery<{ state: SharedState }, Item & { state: SharedState }>(panel(), [order, shop].map((code) => ({ state: readState({ code })! })), {
   key: (of) => erd.key(of.state),
   picture: (of) => erd.picture(of.state),
-  load: async () => (await keptDocuments(localStorage, indexedDB)).map(({ id, title, updated, state }) => ({ id, title, at: updated, state })),
+  load: async () => (await keptDocuments(localStorage, indexedDB, inThisLanguage)).map(({ id, title, updated, state }) => ({ id, title, at: updated, state })),
   href: (f) => `../#open:${f.id}`,
 });
 

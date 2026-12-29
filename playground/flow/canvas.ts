@@ -10,7 +10,7 @@ import type { FlowPoint, FlowRect, NodeKind } from "../../src/flow/index.ts";
 import { AREA, type Direction, snap, snapEdge } from "../../src/flow/geometry.ts";
 import { AS_IS, type FlowScene, type LabelBox, type SceneArea, type SceneLine, type SceneShape, halfOf, headingRoom, labelBox, lineHasBadge, ownName, routeTo } from "../../src/flow/scene.ts";
 import { CHANGE_KINDS, DASH, type FlowInk, areaMarkup, arrival, badgeMarkup, bandMarkup, bandPath, headPath, isBanded, labelMarkup, legendMarkup, linePath, outline, painted, shapeMarkup, strokes, TITLE_SIZE, titleMarkup } from "../../src/flow/svg.ts";
-import { SANS } from "../../src/svg.ts";
+import { sansFont } from "../../src/svg.ts";
 import { PanZoom, placeGrid } from "../../viewer/view.ts";
 import { DRAW, LAYOUT_MS, LEAN, type Motion, POP, REROUTE_MS, SETTLE, Spring, chase, spring, still, tween } from "./motion.ts";
 import { along, bend, locate, match, pad, part, regular, turns } from "./polyline.ts";
@@ -280,7 +280,7 @@ export class Board {
   constructor(viewport: HTMLElement, content: HTMLElement, on: BoardEvents) {
     this.on = on;
     this.svg = document.createElementNS(SVG, "svg");
-    set(this.svg, { class: "fl", width: 1, height: 1, overflow: "visible", "font-family": SANS });
+    set(this.svg, { class: "fl", width: 1, height: 1, overflow: "visible", "font-family": sansFont() });
     content.append(this.svg);
     this.room = make("rect", "fl-room", this.svg);
     this.layers = { titles: make("g", "fl-titles", this.svg), legend: make("g", "fl-legend", this.svg), areas: make("g", "fl-areas", this.svg), diffs: make("g", "fl-diffs", this.svg), lines: make("g", "fl-lines", this.svg), shapes: make("g", "fl-shapes", this.svg), over: make("g", "fl-over", this.svg) };

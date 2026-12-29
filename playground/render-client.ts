@@ -1,5 +1,6 @@
 import { LayoutCache } from "../viewer/layout-cache.ts";
 import ELK from "elkjs/lib/elk-api.js";
+import { t } from "./words/common.ts";
 import { toSvg, type ElkLike, type Model, type SvgOptions, type SvgResult } from "../src/index.ts";
 declare const __RESIN_WORKER__: string;
 
@@ -64,12 +65,12 @@ export class RenderClient {
         if (id !== this.sequence) return;
         finish(); worker.terminate(); this.worker = null; this.elk = null; this.releaseURL(); reject(new Error(message));
       };
-      this.job = { reject, timer: setTimeout(() => fail("Layout took too long. Try a related view or fewer tables, then retry."), 30_000) };
-      worker.onerror = event => { console.error("resin layout worker:", event.message); event.preventDefault(); fail("The layout worker stopped. Retry to start a new worker."); };
+      this.job = { reject, timer: setTimeout(() => fail(t("Layout took too long. Try a related view or fewer tables, then retry.")), 30_000) };
+      worker.onerror = event => { console.error("resin layout worker:", event.message); event.preventDefault(); fail(t("The layout worker stopped. Retry to start a new worker.")); };
       draw(cached).then(result => {
         if (id !== this.sequence) return;
         finish(); resolve(result);
-      }, error => fail(error instanceof Error ? error.message : "Layout failed. Please retry."));
+      }, error => fail(error instanceof Error ? error.message : t("Layout failed. Please retry.")));
     });
   }
   private releaseURL(): void { if (this.workerURL) URL.revokeObjectURL(this.workerURL); this.workerURL = null; }

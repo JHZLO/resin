@@ -8,6 +8,9 @@ the grammar; the parser then points old syntax at its new form.
 
 ### Added
 
+- Korean and Japanese, for the [landing page](https://jhzlo.github.io/resin/), the docs and both pages of the playground, with its examples and the messages about what you write. They start in the language of your browser, and the globe in the header chooses another one. Your documents stay as they are, so a shared link opens in the language of whoever reads it. See [Language](https://jhzlo.github.io/resin/docs/playground/#language).
+- `setLanguage("ko")` and `setLanguage("ja")` in the library and the viewer: the panels, the words resin adds to a drawing and the Markdown of a change are then in Korean or Japanese. Without it everything stays in English. See [Language](https://jhzlo.github.io/resin/docs/embedding/#language).
+- `はい` and `いいえ` are answers in a flowchart, in green and red like yes and no. In every language an answer may go on after full-width punctuation, as in `はい、今日中`. The board suggests the first answer of a choice in the language of the flowchart. See [Good and bad answers](https://jhzlo.github.io/resin/docs/flowcharts/#good-and-bad-answers).
 - The agent skills go on with a diagram you changed by hand: give the agent the link you get from Share, and it takes the document out of it. They also know the `colors` and the `\n` of a flowchart. See [Agent skills](https://jhzlo.github.io/resin/docs/agent-skills/).
 - Hand a drawing to somebody, from the Export menu of both pages of the playground. Copy image puts it on the clipboard as a picture, to paste into a chat or a document. Copy reading link, until now only for ERDs, opens a flowchart without the editor and the tools to draw, also [in a frame of a page](https://jhzlo.github.io/resin/docs/embedding/#a-diagram-in-a-page). See [Keeping and sharing](https://jhzlo.github.io/resin/docs/playground/#keeping-and-sharing).
 - What a color means in a flowchart: `blue "A person does this"` in the `colors` block, or the field under the colors in the bar over a shape. The drawing lists it under the flowchart, in every view and in the SVG and the PNG. See [Colors](https://jhzlo.github.io/resin/docs/flowcharts/#colors).
@@ -41,7 +44,7 @@ the grammar; the parser then points old syntax at its new form.
 - The playground's recovery history is a tab of Explore, called History, and is also opened by Earlier versions under the documents. Copy reading link is in the Export menu.
 - The [landing page](https://jhzlo.github.io/resin/) shows flowcharts beside ERDs, with a demo that writes one and plans a change in it. The README is shorter and shows both.
 - Long text on an arrow of a flowchart wraps in the drawing. The document keeps it on one line.
-- A second arrow out of a choice is offered the opposite answer in the language of the first, such as `아니오` after `예`.
+- A second arrow out of a choice is offered the opposite answer in the language of the first, such as `아니요` after `예`.
 - The Export menu says how a plain SVG gets its colors: a transparent background, and light or dark with the system.
 
 ### Fixed

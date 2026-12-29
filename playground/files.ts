@@ -1,5 +1,7 @@
 // Reading a file, and saving what a page made to one
 
+import { t } from "./words/common.ts";
+
 export function saveFile(contents: BlobPart, name: string, type = "text/plain"): void {
   const url = URL.createObjectURL(new Blob([contents], { type }));
   const a = document.createElement("a"); a.href = url; a.download = name; a.click();
@@ -32,8 +34,8 @@ export function pickFiles(open: (files: File[]) => void, ...also: HTMLElement[])
 }
 /** The text of a file a person picked. What it throws is said to them */
 export async function readFile(file: File): Promise<string> {
-  if (file.size > 10 * 1024 * 1024) throw new Error("Choose a file smaller than 10 MB.");
-  try { return await file.text(); } catch { throw new Error("The file could not be read. Try opening it again."); }
+  if (file.size > 10 * 1024 * 1024) throw new Error(t("Choose a file smaller than 10 MB."));
+  try { return await file.text(); } catch { throw new Error(t("The file could not be read. Try opening it again.")); }
 }
 export const fileName = (title: string) => (title.replace(/[^\p{L}\p{M}\p{N}._-]+/gu, "-").replace(/^[-.]+/, "") || "schema").replace(/\.(?:erd|flow)$/, "");
 
@@ -56,10 +58,10 @@ export async function copyPng(svg: Promise<string | null>, toast: (message: stri
   const png = svg.then((drawn) => (drawn === null ? Promise.reject(new Error("Nothing is drawn")) : svgToPng(drawn)));
   try {
     await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
-    toast("Image copied");
+    toast(t("Image copied"));
   } catch {
     const made = await png.then(() => true, () => false);
-    if (made) toast("This browser did not allow copying the image. Use PNG image instead.");
-    else if ((await svg) !== null) toast("Could not create the PNG. Try SVG instead.");
+    if (made) toast(t("This browser did not allow copying the image. Use PNG image instead."));
+    else if ((await svg) !== null) toast(t("Could not create the PNG. Try SVG instead."));
   }
 }

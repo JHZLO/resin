@@ -207,9 +207,9 @@ describe("what an answer means", () => {
   it("reads a plain yes or no without a word for it, and the word first", async () => {
     const color = async (said: string) => colors((await draw(`choice ok\nstep to\nok -> to ${said}\n`, { look: "light" })).svg, "to")[0];
     const [pass, fail] = ["#1A7F37", "#B42318"];
-    for (const yes of ['"yes"', '"Yes"', '"예"', '"네"', '"yes, today"', '"예 (당일 포함)"', 'pass "no"']) expect(await color(yes), yes).toBe(pass);
-    for (const no of ['"no"', '"NO"', '"아니오"', '"아니요"', '"아니오"'.normalize("NFD"), '"no: too late"', 'fail "예"']) expect(await color(no), no).toBe(fail);
-    for (const other of ['"maybe"', '"no change"', '"nothing"', '"yesterday"', '"예약"', '"constructor"']) expect([pass, fail], other).not.toContain(await color(other));
+    for (const yes of ['"yes"', '"Yes"', '"예"', '"네"', '"yes, today"', '"예 (당일 포함)"', '"はい"', '"はい、今日中"', '"はい（当日を含む）"', '"예， 오늘"', '"yes：today"', 'pass "no"']) expect(await color(yes), yes).toBe(pass);
+    for (const no of ['"no"', '"NO"', '"아니오"', '"아니요"', '"아니오"'.normalize("NFD"), '"no: too late"', '"いいえ"', '"いいえ。"', '"아니요（당일 제외）"', 'fail "예"']) expect(await color(no), no).toBe(fail);
+    for (const other of ['"maybe"', '"no change"', '"nothing"', '"yesterday"', '"예약"', '"はいはい"', '"いいえと言う"', '"constructor"']) expect([pass, fail], other).not.toContain(await color(other));
   });
 
   it("spells out a changed answer when the words on the arrow do not say it", async () => {

@@ -11,8 +11,8 @@ import { type FlowArea, type FlowColor, type FlowColorMeaning, type FlowConnecti
 /** Thrown to abandon a line. The diagnostic has already been recorded */
 class LineError extends Error {}
 
-const KIND_LIST = "`start`, `step`, `choice`, `store` or `end`";
-const COLOR_LIST = `${SHAPE_COLORS.slice(0, -1).map((c) => `\`${c}\``).join(", ")} or \`${SHAPE_COLORS[SHAPE_COLORS.length - 1]}\``;
+const KINDS = "a shape is `start`, `step`, `choice`, `store` or `end`";
+const COLORS = `a color is ${SHAPE_COLORS.slice(0, -1).map((c) => `\`${c}\``).join(", ")} or \`${SHAPE_COLORS[SHAPE_COLORS.length - 1]}\``;
 const STATEMENTS = "a line is a shape, a connection, a `service`, the `colors` or the `layout`";
 
 export function parseFlow(source: string): { doc: FlowDocument; diagnostics: Diagnostic[] } {
@@ -234,7 +234,7 @@ class Parser {
     const t = this.peek();
     if (!this.atArrow()) {
       // `decision paid "..."`: a shape of a kind resin does not have, rather than a broken connection
-      if (t.kind === "ident" && !from.quoted) this.fail(`unknown kind of shape \`${from.text}\``, from.span, `a shape is ${KIND_LIST}`);
+      if (t.kind === "ident" && !from.quoted) this.fail(`unknown kind of shape \`${from.text}\``, from.span, KINDS);
       this.fail(`expected \`->\` or \`~>\` after \`${from.text}\`, found ${describe(t)}`, t.span, STATEMENTS);
     }
     const arrow = this.next();
@@ -260,8 +260,8 @@ class Parser {
         return this.skipLine();
       }
       if (t.kind === "ident" && this.atArrow(1)) this.fail("connections are written outside services", t.span, `move it below the closing \`}\` of \`${name.text}\``);
-      if (t.kind === "ident" && this.at("ident", 1)) this.fail(`unknown kind of shape \`${t.value}\``, t.span, `a shape is ${KIND_LIST}`);
-      this.fail(`expected a shape in service \`${name.text}\`, found ${describe(t)}`, t.span, `a shape is ${KIND_LIST}`);
+      if (t.kind === "ident" && this.at("ident", 1)) this.fail(`unknown kind of shape \`${t.value}\``, t.span, KINDS);
+      this.fail(`expected a shape in service \`${name.text}\`, found ${describe(t)}`, t.span, KINDS);
     }, name);
     const service: FlowService = { name, description, span: kw.span, close: close ?? name.span };
     this.doc.services.push(service);
@@ -272,7 +272,7 @@ class Parser {
     const kw = this.next();
     const entries: FlowColor[] = [];
     const meanings: FlowColorMeaning[] = [];
-    const colorOf = (t: Token) => SHAPE_COLORS.find((c) => c === t.value && !t.quoted) ?? this.fail(`unknown color \`${t.value}\``, t.span, `a color is ${COLOR_LIST}`);
+    const colorOf = (t: Token) => SHAPE_COLORS.find((c) => c === t.value && !t.quoted) ?? this.fail(`unknown color \`${t.value}\``, t.span, COLORS);
     const close = this.block(kw, () => {
       const first = this.peek();
       if (first.kind === "ident" && !first.quoted && this.at("string", 1)) {

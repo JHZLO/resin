@@ -12,3 +12,5 @@ export { columnDetails, serviceDetails, tableDetails } from "./details.ts";
 export type { OpenService, OpenTable, PickColumn } from "./details.ts";
 export { cardParts } from "./parts.ts";
 export { LayoutCache } from "./layout-cache.ts";
+export { LANGUAGES, setLanguage } from "../src/language.ts";
+export type { Language } from "../src/language.ts";

@@ -2,13 +2,19 @@
 // playground's), the header that turns to glass on scroll, and in the docs the example that follows
 // the reading, search, and the menu on small screens.
 
+import { translator } from "../playground/language.ts";
 import { showStars } from "../playground/stars.ts";
+import { COMMON } from "../playground/words/common.ts";
 import { demoTheme } from "./demo.ts";
+import { languageMenu } from "./language.ts";
+import { SCRIPT } from "./words.ts";
+
+const t = translator({ ...COMMON, ...SCRIPT });
 
 const $ = <T extends Element = HTMLElement>(s: string, root: ParentNode = document): T | null => root.querySelector<T>(s);
 const $$ = <T extends Element = HTMLElement>(s: string, root: ParentNode = document): T[] => [...root.querySelectorAll<T>(s)];
-/** The path from this page to the site's root, set by the build: "", "../" or "../../" */
-const ROOT = document.documentElement.dataset.root ?? "";
+/** The path from this page to where the pages of its language start, set by the build: "", "../" or "../../" */
+const HOME = document.documentElement.dataset.home ?? "";
 
 // ---- theme: auto, light, dark, stored where the playground stores it ----
 
@@ -32,8 +38,7 @@ function applyTheme(): void {
   const button = $("#theme");
   if (button) {
     button.dataset.mode = theme;
-    button.setAttribute("aria-label", `Theme: ${theme}`);
-    button.title = `Theme: ${theme}`;
+    button.ariaLabel = button.title = t(`Theme: ${theme}`);
   }
   syncDemo(isDark());
 }
@@ -60,6 +65,7 @@ addEventListener("scroll", onScroll, { passive: true });
 onScroll();
 
 applyTheme();
+languageMenu();
 void showStars();
 
 // ---- docs ----
@@ -81,8 +87,8 @@ async function copy(text: string, button: HTMLElement): Promise<void> {
     await navigator.clipboard.writeText(text);
     const label = $("span", button);
     if (label) {
-      label.textContent = "Copied";
-      setTimeout(() => (label.textContent = "Copy"), 1400);
+      label.textContent = t("Copied");
+      setTimeout(() => (label.textContent = t("Copy")), 1400);
     }
   } catch {
     /* the clipboard is blocked here */
@@ -149,24 +155,26 @@ if (input && results) {
   const load = async () => {
     if (index) return;
     try {
-      index = (await (await fetch(`${ROOT}docs/search.json`)).json()) as Entry[];
+      index = (await (await fetch(`${HOME}docs/search.json`)).json()) as Entry[];
     } catch {
       index = [];
     }
   };
+  /** Korean and Japanese are found with and without spaces: people put them in different places */
+  const plain = (text: string) => text.normalize("NFKC").toLowerCase().replace(/([^\x00-\x7f]) | (?=[^\x00-\x7f])/g, "$1");
   const draw = () => {
-    const q = input.value.trim().toLowerCase();
+    const q = input.value.trim();
     results.hidden = q.length === 0;
     if (!q) return;
-    const words = q.split(/\s+/);
-    hits = (index ?? []).filter((e) => words.every((w) => `${e.title} ${e.heading ?? ""}`.toLowerCase().includes(w))).slice(0, 8);
+    const words = q.split(/\s+/).map(plain);
+    hits = (index ?? []).filter((e) => words.every((w) => plain(`${e.title} ${e.heading ?? ""}`).includes(w))).slice(0, 8);
     at = Math.min(at, Math.max(0, hits.length - 1));
     results.replaceChildren(
       ...(hits.length
         ? hits.map((e, i) => {
             const li = document.createElement("li");
             const a = document.createElement("a");
-            a.href = ROOT + e.url;
+            a.href = HOME + e.url;
             a.textContent = e.heading ?? e.title;
             if (e.heading) {
               const small = document.createElement("small");
@@ -177,7 +185,7 @@ if (input && results) {
             li.append(a);
             return li;
           })
-        : [Object.assign(document.createElement("li"), { className: "none", textContent: "No matches" })]),
+        : [Object.assign(document.createElement("li"), { className: "none", textContent: t("No matches") })]),
     );
   };
   input.addEventListener("focus", () => void load().then(draw));
@@ -186,12 +194,14 @@ if (input && results) {
     void load().then(draw);
   });
   input.addEventListener("keydown", (e) => {
+    // The keys still belong to the word being composed
+    if (e.isComposing || e.keyCode === 229) return;
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
       at = (at + (e.key === "ArrowDown" ? 1 : hits.length - 1)) % Math.max(1, hits.length);
       draw();
     } else if (e.key === "Enter" && hits[at]) {
-      location.href = ROOT + hits[at].url;
+      location.href = HOME + hits[at].url;
     } else if (e.key === "Escape") {
       input.value = "";
       draw();

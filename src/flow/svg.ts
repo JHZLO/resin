@@ -3,7 +3,8 @@
 // product. The parts are exported for the canvas, which draws the same shapes and moves them.
 
 import type { ChangeKind } from "../diff.ts";
-import { CARD_RADIUS, type ElkLike, GRID_STEP, type Ink, SANS, STANDALONE_STYLE, type SvgLook, areaInk, diffInk, esc, fill, inkOf, stageOf, stageSvg, stroke } from "../svg.ts";
+import { CARD_RADIUS, type ElkLike, GRID_STEP, type Ink, STANDALONE_STYLE, type SvgLook, areaInk, diffInk, esc, fill, inkOf, sansFont, stageOf, stageSvg, stroke } from "../svg.ts";
+import { t } from "../words.ts";
 import type { NodeKind, ShapeColor } from "./ast.ts";
 import { foldFlow } from "./fold.ts";
 import { CARD, type Direction, FONT, type FlowBox, LABEL_GAP, LABEL_PAD, LINE, cardHead, diamond, headingWidth, labelSize, layoutFlow, shorten } from "./geometry.ts";
@@ -89,7 +90,8 @@ function cardMarkup(card: NonNullable<FlowBox["card"]>, { w, h, gone }: Pick<Sce
   const band = `M${left} ${top + head}V${top + r}A${r} ${r} 0 0 1 ${left + r} ${top}H${-left - r}A${r} ${r} 0 0 1 ${-left} ${top + r}V${top + head}Z`;
   const line = (y: number, text: string, more = "") => `<text x="${left + CARD.pad}" y="${f(top + y)}"${more}>${text}</text>`;
   const quiet = `font-size="12" font-weight="400" ${fill(ink.muted)}`;
-  const count = `${card.was === undefined ? "" : `${card.was} → `}${card.count} ${card.count === 1 ? "shape" : "shapes"}`;
+  const { was, count: n } = card;
+  const count = was === undefined ? t(n === 1 ? "{n} shape" : "{n} shapes", { n }) : t(n === 1 ? "{was} → {n} shape" : "{was} → {n} shapes", { was, n });
   return `${title}<path class="fl-card" d="${band}" ${fill(ink.wash)}/><path d="M${left} ${top + head}H${-left}" fill="none" ${stroke(ink.edge)}/><g class="fl-text" ${fill(ink.text)} font-size="${FONT}" font-weight="600">${line(23, esc(name), gone ? ` ${STRUCK} ${FADED}` : "")}${card.description ? line(42, esc(description), ` ${quiet}`) : ""}${line(head + 19.5, count, ` ${quiet}`)}</g>`;
 }
 
@@ -318,9 +320,11 @@ export function sceneSvg(scene: FlowScene, options: Omit<FlowSvgOptions, "direct
   const board = stage ? stageSvg(stage, (name) => `fl-${name}`, width, height) : null;
   const count = (card: boolean) => new Set(scene.shapes.filter((s) => !!s.card === card).map((s) => ownName(s.name))).size;
   const [shapes, cards] = [count(false), count(true)];
-  const label = `Flowchart: ${shapes} ${shapes === 1 ? "shape" : "shapes"}${cards ? `, ${cards} folded ${cards === 1 ? "service" : "services"}` : ""}`;
+  const parts = [t(shapes === 1 ? "{n} shape" : "{n} shapes", { n: shapes })];
+  if (cards) parts.push(t(cards === 1 ? "{n} folded service" : "{n} folded services", { n: cards }));
+  const label = t("Flowchart: {parts}", { parts: parts.join(", ") });
   const svg = [
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" class="rz rz-${look}" role="img" aria-label="${label}" font-family="${SANS}">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" class="rz rz-${look}" role="img" aria-label="${label}" font-family="${sansFont()}">`,
     standalone && !stage ? STANDALONE_STYLE : "",
     board ? `<defs>${board.defs}</defs>${board.under}` : "",
     `<g transform="translate(${-from.x} ${-from.y})">`,

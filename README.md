@@ -8,6 +8,9 @@ and resin checks what you wrote and draws it as an SVG.
 
 **[Playground](https://jhzlo.github.io/resin/playground/)** | [Docs](https://jhzlo.github.io/resin/docs/) | Language reference: [schemas](docs/SPEC.md), [flowcharts](docs/SPEC-FLOW.md) | [Changelog](CHANGELOG.md)
 
+The playground and the docs are in English, [Korean](https://jhzlo.github.io/resin/ko/) and
+[Japanese](https://jhzlo.github.io/resin/ja/).
+
 <p><a href="https://jhzlo.github.io/resin/playground/flow/"><picture>
   <source media="(prefers-color-scheme: dark)" srcset="website/media/demo.dark.webp">
   <img src="website/media/demo.light.webp" alt="The flowchart page of the playground: a step typed in the text appears in the drawing, and moving one shape and renaming another in the drawing changes the text" width="100%">

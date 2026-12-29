@@ -1,6 +1,8 @@
 // The theme button of both playground pages: auto, light, dark. A page applies a saved theme before
 // its first paint with a line of its own, as this script runs after it.
 
+import { t } from "./words/common.ts";
+
 const STORE = "resin.theme";
 const THEMES = ["auto", "light", "dark"] as const;
 type Theme = (typeof THEMES)[number];
@@ -15,8 +17,7 @@ export function themeButton(button: HTMLElement, onChange: () => void = () => {}
     if (theme === "auto") delete document.documentElement.dataset.theme;
     else document.documentElement.dataset.theme = theme;
     button.dataset.mode = theme;
-    button.setAttribute("aria-label", `Theme: ${theme}`);
-    button.title = `Theme: ${theme}`;
+    button.ariaLabel = button.title = t(`Theme: ${theme}`);
   };
   let theme: Theme = "auto";
   try {

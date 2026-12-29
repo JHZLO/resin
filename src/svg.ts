@@ -18,7 +18,9 @@
 // ELK is passed in, so the core does not depend on elkjs (zero runtime dependencies). Callers pass `new ELK()`.
 
 import type { ChangeKind } from "./diff.ts";
+import { currentLanguage } from "./language.ts";
 import type { Model, ModelColumn, ModelService, ModelTable, Relation } from "./model.ts";
+import { sayChange, t as say } from "./words.ts";
 
 export type SvgLook = "graphite" | "light" | "dark";
 /** A part of a column's row on a card. The column's name is not one: it always stays */
@@ -188,7 +190,9 @@ export interface ElkLike {
   layout(graph: ElkGraphIn): Promise<ElkGraphOut>;
 }
 
-export const SANS = "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Geist', 'Segoe UI', 'Apple SD Gothic Neo', 'Noto Sans KR', system-ui, sans-serif";
+const SANS = "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Geist', 'Segoe UI', 'Apple SD Gothic Neo', 'Noto Sans KR', system-ui, sans-serif";
+/** The font of a drawing. Japanese in a Korean font has some of its characters from another one, in another weight */
+export const sansFont = (): string => (currentLanguage() === "ja" ? SANS.replace("'Apple SD", "'Hiragino Sans', 'Noto Sans JP', 'Apple SD") : SANS);
 const MONO = "'SF Mono', 'Geist Mono', ui-monospace, Menlo, Consolas, monospace";
 
 // ---- text width ----
@@ -406,10 +410,10 @@ function rowTitle(c: ModelColumn, t: ModelTable, member: ModelTable | null): str
   const parts = [`${c.name} ${c.type}${t.origin === "audit" ? "" : c.nullable ? " NULL" : " NOT NULL"}`];
   if (c.description) parts.push(c.description);
   if (c.enumValues) parts.push(c.enumValues.join(" / "));
-  if (c.ukName) parts.push(`unique ${c.ukName}`);
-  if (c.index) parts.push(`index${c.index.name ? " " + c.index.name : ""}`);
+  if (c.ukName) parts.push(say("unique {0}", { 0: c.ukName }));
+  if (c.index) parts.push(c.index.name ? say("index {0}", { 0: c.index.name }) : say("index"));
   if (c.ref) parts.push(`${c.ref.kind === "physical" ? "->" : "~>"} ${c.ref.table}.${c.ref.column}`);
-  if (c.change) parts.push([c.change.kind, ...c.change.details].join(": "));
+  if (c.change) parts.push([say(c.change.kind), ...c.change.details.map(sayChange)].join(": "));
   return parts.join("\n");
 }
 
@@ -431,7 +435,7 @@ function measure(v: Omit<View, "w" | "h" | "nameW">): Pick<View, "w" | "h" | "na
     10 +
     (t.description ? sansW(t.description, 12) : 0) +
     (v.tag ? 14 + chipW(v.tag) : 0) +
-    (t.change ? 14 + chipW(DIFF_LABEL[t.change.kind]) : 0);
+    (t.change ? 14 + chipW(say(DIFF_LABEL[t.change.kind])) : 0);
   const footW = PAD * 2 + maxOf(v.foot.map((s) => monoW(s, 9.5)));
   // A header alone is as wide as its name needs: names only is for seeing many tables at once
   if (bare(v)) return { w: up8(Math.max(headW, 120)), h: HEAD, nameW };
@@ -501,7 +505,7 @@ function card(v: View, L: Look, id: (name: string) => string): string {
   );
   if (v.tag) s.push(chip(v.tag, w - PAD - chipW(v.tag), 15, I));
   if (t.change) {
-    const label = DIFF_LABEL[t.change.kind];
+    const label = say(DIFF_LABEL[t.change.kind]);
     s.push(diffChip(label, w - PAD - (v.tag ? chipW(v.tag) + 6 : 0) - chipW(label), 15, diffHue(L, t.change.kind)));
   }
   s.push("</g>");
@@ -806,13 +810,13 @@ function views(model: Model, opts: { columns: "all" | "keys" | "none"; audit: "c
     const external = members.every((t) => t.origin === "external");
     const shown: ModelColumn[] = members.map((t) => ({
       name: t.label ?? t.name,
-      type: `${t.columns.length} ${t.columns.length === 1 ? "column" : "columns"}`,
+      type: say(t.columns.length === 1 ? "{n} column" : "{n} columns", { n: t.columns.length }),
       nullable: false, pk: false, uk: false, ukName: null, enc: false, enumValues: null, index: null, description: null, ref: null,
       ...(t.change ? { change: t.change } : {}),
     }));
     const n = inside.get(name) ?? 0;
     const table: ModelTable = { name: serviceCardId(name), label: name, description: sv.description, origin: external ? "external" : "table", columns: shown, constraints: [], audit: null, service: null };
-    const base = { table, shown, hidden: 0, refCols: new Set<string>(), tag: external ? "EXTERNAL" : null, foot: n ? [`${n} ${n === 1 ? "reference" : "references"} inside`] : [], fold: { service: name, hue: at, members, external, expand }, hide: opts.hide };
+    const base = { table, shown, hidden: 0, refCols: new Set<string>(), tag: external ? "EXTERNAL" : null, foot: n ? [say(n === 1 ? "{n} reference inside" : "{n} references inside", { n })] : [], fold: { service: name, hue: at, members, external, expand }, hide: opts.hide };
     return { ...base, ...measure(base) };
   };
 
@@ -841,7 +845,7 @@ function views(model: Model, opts: { columns: "all" | "keys" | "none"; audit: "c
     const indexes = opts.columns !== "none" && !opts.hide.has("indexes");
     const foot = indexes ? table.constraints.map((k) => `${k.name ?? (k.kind === "unique" ? "unique" : "index")} (${k.columns.join(", ")})`) : [];
     if (indexes) for (const fk of table.foreignKeys ?? []) foot.push(`${fk.name ?? "foreign"} (${fk.columns.join(", ")})`);
-    if (hidden && opts.columns !== "none") foot.push(`+${hidden} ${hidden === 1 ? "column" : "columns"}`);
+    if (hidden && opts.columns !== "none") foot.push(say(hidden === 1 ? "+{n} column" : "+{n} columns", { n: hidden }));
     const base = { table, shown, hidden, refCols, tag, foot, hide: opts.hide };
     out.push({ ...base, ...measure(base) });
   }
@@ -895,7 +899,7 @@ const DIFF_HUES: Record<"dark" | "light" | "ink", Record<ChangeKind, string>> = 
   light: { added: "#1A7F37", removed: "#B42318", changed: "#9A6700" },
   ink: { added: "#2DA44E", removed: "#E5534B", changed: "#C69026" },
 };
-const DIFF_LABEL: Record<ChangeKind, string> = { added: "NEW", removed: "REMOVED", changed: "CHANGED" };
+const DIFF_LABEL = { added: "NEW", removed: "REMOVED", changed: "CHANGED" } as const;
 const diffHues = (L: Look): Record<ChangeKind, string> => DIFF_HUES[L.stage ? (L.stage.dark ? "dark" : "light") : "ink"];
 const diffHue = (L: Look, kind: ChangeKind): string => diffHues(L)[kind];
 /** The colors of a diff in a look, for the other kinds of document */
@@ -1084,7 +1088,7 @@ export async function toSvg(model: Model, elk: ElkLike, options: SvgOptions = {}
   const s: string[] = [];
   const label = `ERD: ${vs.map((v) => v.table.name).join(", ")}`;
   s.push(
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" class="rz rz-${look}" role="img" aria-label="${esc(label)}" font-family="${SANS}" font-size="12">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" class="rz rz-${look}" role="img" aria-label="${esc(label)}" font-family="${sansFont()}" font-size="12">`,
   );
   if (options.standalone && !L.stage) s.push(STANDALONE_STYLE);
   s.push(`<title>${esc(label)}</title>`);

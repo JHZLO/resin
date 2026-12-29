@@ -16,6 +16,8 @@ export { typeText } from "./ast.ts";
 export { formatDiagnostic, hasErrors } from "./diagnostics.ts";
 export { parse } from "./parser.ts";
 export { check } from "./checker.ts";
+export { LANGUAGES, setLanguage } from "./language.ts";
+export type { Language } from "./language.ts";
 export { lower, neighbors } from "./model.ts";
 export { CARD_PARTS, moveCard, serviceCardId, toSvg } from "./svg.ts";
 export type { CardPart, ElkLike, MovedCard, SvgArea, SvgBox, SvgLink, SvgLook, SvgOptions, SvgResult, SvgScene } from "./svg.ts";

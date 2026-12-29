@@ -58,7 +58,7 @@ export function checkFlow(doc: FlowDocument): Diagnostic[] {
 
 /** Why a connection is in neither version: two parts of it are in one each */
 function neverMeet(doc: FlowDocument, c: FlowConnection): string {
-  const only = (version: FlowVersion) => (version === "as-is" ? "only as is" : "only to be");
+  const said = (version: FlowVersion) => (version === "as-is" ? "as is" : "to be");
   const parts = [c.from, c.to].flatMap((end) => {
     const own = doc.nodes.filter((n) => n.name.text === end.text);
     const version = FLOW_VERSIONS.find((v) => own.every((n) => n.mark?.version === v));
@@ -67,7 +67,7 @@ function neverMeet(doc: FlowDocument, c: FlowConnection): string {
   if (c.mark) parts.push(["the connection", c.mark.version]);
   const [first] = parts;
   const other = parts.find((p) => p[1] !== first[1])!;
-  return `${first[0]} is ${only(first[1])}, and ${other[0]} ${only(other[1])}`;
+  return `${first[0]} is only ${said(first[1])}, and ${other[0]} only ${said(other[1])}`;
 }
 
 /** A name one slip away from `name`: another case, or one letter added, dropped or changed */
@@ -99,8 +99,8 @@ export function lintFlow(doc: FlowDocument): Diagnostic[] {
   const [asIs, toBe] = FLOW_VERSIONS.map((v) => lintOne(versionOf(doc, v)));
   const key = (d: Diagnostic) => `${d.span.line}:${d.span.col} ${d.message}`;
   const [inAsIs, inToBe] = [asIs, toBe].map((list) => new Set(list.map(key)));
-  const only = (list: Diagnostic[], other: ReadonlySet<string>, version: string) => list.filter((d) => !other.has(key(d))).map((d) => ({ ...d, message: `${version}, ${d.message}` }));
-  return sortDiagnostics([...asIs.filter((d) => inToBe.has(key(d))), ...only(asIs, inToBe, "as is"), ...only(toBe, inAsIs, "to be"), ...unused]);
+  const only = (list: Diagnostic[], other: ReadonlySet<string>, say: (message: string) => string) => list.filter((d) => !other.has(key(d))).map((d) => ({ ...d, message: say(d.message) }));
+  return sortDiagnostics([...asIs.filter((d) => inToBe.has(key(d))), ...only(asIs, inToBe, (m) => `as is, ${m}`), ...only(toBe, inAsIs, (m) => `to be, ${m}`), ...unused]);
 }
 
 /** The two versions share their colors, so this looks at the whole document */

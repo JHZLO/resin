@@ -92,7 +92,7 @@ export function toSql(model: Model, options: ToSqlOptions): SqlDdl {
   }
   const services = model.services.filter((s) => schemas && written.some((t) => t.service === s.name)).map((s) => s.name);
   if (services.length && dialect === "oracle")
-    notes.push(`services are written as schemas, which Oracle makes as users: CREATE SCHEMA is left out, so create the users ${words(services)} first`);
+    notes.push(`services are written as schemas, which Oracle makes as users: CREATE SCHEMA is left out, so create the users ${services.length > 1 ? `${services.slice(0, -1).join(", ")} and ${services.at(-1)}` : services[0]} first`);
 
   // ---- types: enum types, and the one type name SQL spells in two words ----
 
@@ -226,9 +226,6 @@ export function toSql(model: Model, options: ToSqlOptions): SqlDdl {
   if (foreignKeys.length) out.push(foreignKeys.join("\n"));
   return { sql: out.join("\n\n") + "\n", notes };
 }
-
-/** a, b and c */
-const words = (items: string[]): string => (items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`);
 
 /** A description on one line, as SQL comments and strings take it */
 const oneLine = (s: string): string => s.replace(/\s*\n\s*/g, " ");

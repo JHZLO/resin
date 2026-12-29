@@ -1,4 +1,15 @@
 /* The colors, type and curves of both playground pages. The build puts this sheet into each page. */
+/* A page that is still to be translated stays hidden, but never for good: its script may fail to load */
+:root.is-translating body { animation: untranslated 4s step-end; }
+@keyframes untranslated { from { visibility: hidden; } }
+/* A word of Korean is never broken, not in the editor either */
+:root:lang(ko), :root:lang(ko) .cm-lineWrapping { word-break: keep-all; }
+/* Japanese breaks between its phrases, where a browser knows them */
+:root:lang(ja) { word-break: auto-phrase; line-break: strict; }
+/* The one for the Latin letters comes first: its lines have their middle where the letters have it */
+:root:lang(ja) { --font-body: "IBM Plex Sans", "IBM Plex Sans JP", "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif; }
+/* A browser takes `monospace` for one of the typefaces of the language, whose Latin letters may differ in width */
+:root:is(:lang(ko), :lang(ja)) { --font-code: ui-monospace, "SF Mono", var(--font-mono); }
 :root {
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
@@ -33,6 +44,7 @@
   --scroll-hover: rgba(24, 28, 33, 0.3);
   --font-body: "IBM Plex Sans KR", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --font-code: ui-monospace, "SF Mono", monospace;
   /* the canvas and the details (viewer/viewer.css) in this page's colors */
   --rz-ink: var(--ink);
   --rz-muted: var(--muted);

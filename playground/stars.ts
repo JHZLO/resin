@@ -3,6 +3,8 @@
 // Without a token GitHub answers 60 requests an hour per address, so a count is kept for an hour. It
 // stays hidden while it is 0 or when GitHub does not answer.
 
+import { t } from "./words/common.ts";
+
 const API = "https://api.github.com/repos/JHZLO/resin";
 const STORE = "resin.stars";
 const HOUR = 60 * 60 * 1000;
@@ -43,6 +45,6 @@ export async function showStars(): Promise<void> {
     slot.textContent = short(n);
     slot.hidden = false;
     const link = slot.closest("a");
-    if (link) link.setAttribute("aria-label", `Star resin on GitHub, ${n} ${n === 1 ? "star" : "stars"}`);
+    if (link) link.setAttribute("aria-label", t(n === 1 ? "Star resin on GitHub, {n} star" : "Star resin on GitHub, {n} stars", { n }));
   }
 }

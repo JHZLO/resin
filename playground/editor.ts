@@ -18,8 +18,10 @@ import {
   lineNumbers,
   placeholder,
 } from "@codemirror/view";
-import { tags as t } from "@lezer/highlight";
+import { tags } from "@lezer/highlight";
 import type { Diagnostic } from "../src/index.ts";
+import { t } from "./words/common.ts";
+import { local } from "./words/messages.ts";
 
 const KEYWORDS = new Set(["service", "table", "external", "pk", "uk", "enc", "enum", "index", "unique", "foreign", "as", "audit"]);
 /** Keywords that open a line where no column type follows */
@@ -70,13 +72,13 @@ const resin = StreamLanguage.define<TokState>({
 });
 
 const highlight = HighlightStyle.define([
-  { tag: t.keyword, color: "var(--syn-kw)", fontWeight: "500" },
-  { tag: t.typeName, color: "var(--syn-type)" },
-  { tag: t.string, color: "var(--syn-str)" },
-  { tag: t.number, color: "var(--syn-num)" },
-  { tag: t.operator, color: "var(--accent)", fontWeight: "600" },
-  { tag: t.comment, color: "var(--muted)", fontStyle: "italic" },
-  { tag: t.punctuation, color: "var(--muted)" },
+  { tag: tags.keyword, color: "var(--syn-kw)", fontWeight: "500" },
+  { tag: tags.typeName, color: "var(--syn-type)" },
+  { tag: tags.string, color: "var(--syn-str)" },
+  { tag: tags.number, color: "var(--syn-num)" },
+  { tag: tags.operator, color: "var(--accent)", fontWeight: "600" },
+  { tag: tags.comment, color: "var(--muted)", fontStyle: "italic" },
+  { tag: tags.punctuation, color: "var(--muted)" },
 ]);
 
 const theme = EditorView.theme({
@@ -124,7 +126,7 @@ export interface Editor {
 function emptyHint(): HTMLElement {
   const el = document.createElement("span");
   el.style.whiteSpace = "pre";
-  el.textContent = 'Start with a table:\n\ntable users "People who sign in" {\n  id     bigint        pk\n  email  varchar(255)  uk\n}\n\nOr paste SQL (CREATE TABLE ...) to convert it.';
+  el.textContent = t('Start with a table:\n\ntable users "People who sign in" {\n  id     bigint        pk\n  email  varchar(255)  uk\n}\n\nOr paste SQL (CREATE TABLE ...) to convert it.');
   return el;
 }
 
@@ -146,7 +148,7 @@ export interface EditorLanguage {
   /** Shown while it is empty */
   hint: () => HTMLElement;
 }
-const RESIN: EditorLanguage = { language: resin, label: "resin source", hint: emptyHint };
+const RESIN: EditorLanguage = { language: resin, label: t("resin source"), hint: emptyHint };
 
 export function createEditor(
   parent: HTMLElement,
@@ -170,6 +172,8 @@ export function createEditor(
         theme,
         EditorView.lineWrapping,
         EditorState.tabSize.of(2),
+        // Said to a screen reader by CodeMirror itself
+        EditorState.phrases.of({ "Selection deleted": t("Selection deleted") }),
         keymap.of([indentWithTab, ...defaultKeymap, ...historyKeymap]),
         EditorView.contentAttributes.of({ "aria-label": label }),
         placeholder(hint()),
@@ -252,6 +256,6 @@ function toCm(doc: Text, d: Diagnostic): CmDiagnostic {
     from,
     to: Math.max(to, from),
     severity: d.rule ? "info" : d.severity,
-    message: [d.message, d.hint && `hint: ${d.hint}`, d.rule && `lint: ${d.rule}`].filter(Boolean).join("\n"),
+    message: [local(d.message), d.hint && t("hint: {hint}", { hint: local(d.hint) }), d.rule && t("lint: {rule}", { rule: d.rule })].filter(Boolean).join("\n"),
   };
 }
