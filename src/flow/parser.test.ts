@@ -96,6 +96,14 @@ describe("parseFlow", () => {
     expect(doc("colors {}").colors!.entries).toEqual([]);
   });
 
+  it("reads what a color means, and tells it from a shape of that name by what follows", () => {
+    const { colors } = doc('step blue\ncolors {\n  blue   "A person does this"\n  blue   red\n  red    "" %% nobody knows\n  `red`  pink\n}');
+    expect(colors!.meanings.map((m) => [m.color, m.label.text])).toEqual([["blue", "A person does this"], ["red", ""]]);
+    expect(colors!.meanings[0]).toMatchObject({ at: { line: 3, col: 3, len: 4 }, label: { span: { line: 3, col: 10, len: 20 } }, span: { line: 3, col: 3, len: 27 } });
+    expect(colors!.entries.map((e) => [e.name.text, e.color])).toEqual([["blue", "red"], ["red", "pink"]]);
+    expect(doc('colors { blue "Wait" }').colors!.meanings).toHaveLength(1);
+  });
+
   it("leaves the word colors to a shape of that name", () => {
     const { nodes, connections, colors } = doc("step colors\ncolors -> colors\ncolors {\n  colors red\n}");
     expect([nodes[0].name.text, connections[0].to.text, colors!.entries[0].name.text]).toEqual(["colors", "colors", "colors"]);
@@ -168,6 +176,11 @@ describe("a statement that is not finished, or goes on", () => {
     ["colors {\n  a `red`\n}", "2:5+5", "unknown color `red`", COLORS],
     ["colors {\n  a\n}", "2:4+1", "expected a color for `a`, found end of line", COLOR],
     ["colors {\n  a red blue\n}", "2:9+4", "unexpected `blue`", "one statement per line"],
+    ['colors {\n  rot "Wait"\n}', "2:3+3", "unknown color `rot`", COLORS],
+    ['colors {\n  a red "Wait"\n}', "2:9+6", "unexpected a string", 'what a color means is a line of its own: `red "..."`'],
+    ['colors {\n  `red` "Wait"\n}', "2:9+6", "expected a color for `red`, found a string", COLOR],
+    ["colors {\n  red\n}", "2:6+1", "expected a color for `red`, found end of line", 'write `red "what it means"`, or `name color` for a shape'],
+    ['colors {\n  red "Wait" blue\n}', "2:14+4", "unexpected `blue`", "one statement per line"],
   ])("%j", (source, at, message, hint) => {
     expect(wrong(source)).toEqual([[at, message, hint]]);
   });
@@ -233,6 +246,7 @@ describe("what does not go into a block", () => {
 describe("recovery", () => {
   it.each([
     ["colors {\n  a red\n}\n  b blue\n  c orange\n}", "3:1+1"],
+    ['colors {\n  a red\n}\n  red "Wait"\n  b red\n}', "3:1+1"],
     ["layout {\n  a 1,2\n}\n  b 3,4\n  c 5,6\n}", "3:1+1"],
     ["layout { }\n  service shop -60,0 300,120\n  a 1,2\n}", "1:10+1"],
   ])("keeps reading entries after an extra closing brace: %j", (source, at) => {

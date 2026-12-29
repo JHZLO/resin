@@ -56,7 +56,8 @@ function suggest({ state, pos, explicit, view }: CompletionContext, compiled: Fl
   if (marked) tokens.shift();
   let options: Completion[];
   if (!tokens.length) {
-    if (block === "colors" || block === "layout") options = shapes();
+    if (block === "colors") options = [...shapes(), ...colors.filter(({ label }) => !doc.colors?.meanings.some((m) => m.color === label)).map((c) => ({ ...c, detail: "meaning", boost: -1 }))];
+    else if (block === "layout") options = shapes();
     else if (block === "service") options = kinds;
     else options = [...kinds, ...(marked ? [] : blocks), ...shapes()];
   } else if (block === "colors" && tokens.length === 1 && tokens[0].kind === "ident") {

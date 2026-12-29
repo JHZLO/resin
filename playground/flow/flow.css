@@ -180,7 +180,7 @@ p { margin: 0; }
 .fl-line.is-gone :is(.fl-stroke, .fl-head) { opacity: .6; }
 .is-marked .fl-badge > * { animation: land .3s var(--g-spring); }
 @keyframes land { from { opacity: 0; transform: scale(.5); } }
-.fl-title { pointer-events: none; }
+.fl-title, .fl-legend { pointer-events: none; }
 .fl-titles { animation: fade .2s ease; }
 
 .fl-line { cursor: pointer; }
@@ -359,6 +359,12 @@ path.fl-size { fill: none; stroke: transparent; stroke-width: calc(12px * var(--
 .swatch.is-several { border-style: dashed; }
 .ctx-menu.is-colors { width: max-content; }
 .ctx-menu.is-colors button { position: relative; display: grid; grid-template-columns: auto; place-items: center; width: 30px; height: 30px; padding: 0; }
+/* what the chosen one means */
+.meaning { box-sizing: border-box; width: 100%; min-width: 0; height: 32px; margin-top: 4px; padding: 0 9px; border: 1px solid var(--g-hair2); border-radius: 9px; background: none; color: var(--g-text); font: inherit; font-size: 13px; }
+.meaning::placeholder { color: var(--g-t2); opacity: 1; }
+.meaning:focus-visible { outline: none; border-color: var(--accent); }
+.meaning:disabled { opacity: .55; }
+@media (pointer: coarse) { .meaning { height: 38px; font-size: 16px; } }
 .menu-check svg { display: block; width: 14px; height: 14px; margin-top: 2px; }
 
 .isle { position: absolute; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 64px); translate: -50% 0; z-index: 7; display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px; border-radius: 999px; font-size: 12.5px; color: var(--danger); white-space: nowrap; transition: opacity .2s ease, scale .45s var(--g-spring); }

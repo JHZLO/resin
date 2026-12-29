@@ -124,7 +124,7 @@ npx resin diff before.flow after.flow --view both > both.svg
 npx resin diff before.flow after.flow --markdown
 ```
 
-A flowchart can also hold both versions in one file, with a mark on every line that differs. See [As is and to be](flowcharts.md#as-is-and-to-be). Compared with another file, such a flowchart counts as what it is to be. The GitHub Action compares schemas only.
+A flowchart can also hold both versions in one file, with a mark on every line that differs. See [As is and to be](flowcharts.md#as-is-and-to-be). Compared with another file, such a flowchart counts as what it is to be. Under the drawing stands [what the colors mean](flowcharts.md#colors) in the newer file, and what only the older one says about a color. The GitHub Action compares schemas only.
 
 ## In code
 

@@ -31,6 +31,7 @@ export function checkFlow(doc: FlowDocument): Diagnostic[] {
   const shapes = new Set(doc.nodes.map((n) => n.name.text));
   const services = unique(doc.services.map((s) => s.name), "service");
   unique(doc.colors?.entries.map((e) => e.name) ?? [], "color for");
+  unique(doc.colors?.meanings.map((m) => ({ text: m.color, span: m.at })) ?? [], "meaning for");
   unique(doc.layout?.positions.map((p) => p.name) ?? [], "position for");
   unique(doc.layout?.areas.map((a) => a.name) ?? [], "size for");
 
@@ -83,22 +84,31 @@ function nearest(name: string, names: ReadonlySet<string>): string | undefined {
   return undefined;
 }
 
-export type FlowLintRule = "choice-exits" | "choice-label" | "no-way-in" | "no-way-out";
+export type FlowLintRule = "choice-exits" | "choice-label" | "no-way-in" | "no-way-out" | "unused-color";
 
 /** Every rule, in the order the docs list them */
-export const FLOW_LINT_RULES: readonly FlowLintRule[] = ["choice-exits", "choice-label", "no-way-in", "no-way-out"];
+export const FLOW_LINT_RULES: readonly FlowLintRule[] = ["choice-exits", "choice-label", "no-way-in", "no-way-out", "unused-color"];
 
 const finding = (rule: FlowLintRule, message: string, span: Span, hint: string): Diagnostic => ({ severity: "warning", message, span, hint, rule });
 
 /** Run only on a document without errors. Two versions are looked at one by one: what is found in both is
  *  told once, anything else says which one it is about */
 export function lintFlow(doc: FlowDocument): Diagnostic[] {
-  if (!hasMarks(doc)) return lintOne(doc);
+  const unused = unusedColors(doc);
+  if (!hasMarks(doc)) return sortDiagnostics([...lintOne(doc), ...unused]);
   const [asIs, toBe] = FLOW_VERSIONS.map((v) => lintOne(versionOf(doc, v)));
   const key = (d: Diagnostic) => `${d.span.line}:${d.span.col} ${d.message}`;
   const [inAsIs, inToBe] = [asIs, toBe].map((list) => new Set(list.map(key)));
   const only = (list: Diagnostic[], other: ReadonlySet<string>, version: string) => list.filter((d) => !other.has(key(d))).map((d) => ({ ...d, message: `${version}, ${d.message}` }));
-  return sortDiagnostics([...asIs.filter((d) => inToBe.has(key(d))), ...only(asIs, inToBe, "as is"), ...only(toBe, inAsIs, "to be")]);
+  return sortDiagnostics([...asIs.filter((d) => inToBe.has(key(d))), ...only(asIs, inToBe, "as is"), ...only(toBe, inAsIs, "to be"), ...unused]);
+}
+
+/** The two versions share their colors, so this looks at the whole document */
+function unusedColors(doc: FlowDocument): Diagnostic[] {
+  const shapes = new Set(doc.nodes.map((n) => n.name.text));
+  const used = new Set(doc.colors?.entries.filter((e) => shapes.has(e.name.text)).map((e) => e.color));
+  return (doc.colors?.meanings ?? []).filter((m) => m.label.text && !used.has(m.color))
+    .map((m) => finding("unused-color", `no shape has the color ${code(m.color)}`, m.at, "give it to a shape, or remove the line"));
 }
 
 function lintOne(doc: FlowDocument): Diagnostic[] {
@@ -125,5 +135,5 @@ function lintOne(doc: FlowDocument): Diagnostic[] {
     if (n.kind !== "start" && !entered) out.push(finding("no-way-in", `nothing leads to ${code(name)}`, n.name.span, "connect a shape to it, or make it a `start`"));
     if ((n.kind === "step" || n.kind === "start") && !leaves) out.push(finding("no-way-out", `${code(name)} leads nowhere`, n.name.span, "connect it to the next shape, or make it an `end`"));
   }
-  return sortDiagnostics(out);
+  return out;
 }

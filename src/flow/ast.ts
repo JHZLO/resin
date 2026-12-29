@@ -92,6 +92,7 @@ export interface FlowService {
 
 export interface FlowColors {
   entries: FlowColor[];
+  meanings: FlowColorMeaning[];
   /** The `colors` keyword */
   span: Span;
   /** The closing brace */
@@ -104,6 +105,16 @@ export interface FlowColor {
   color: ShapeColor;
   /** The color */
   at: Span;
+  /** The whole entry */
+  span: Span;
+}
+
+/** `blue "A person does this"`: what a color stands for */
+export interface FlowColorMeaning {
+  color: ShapeColor;
+  /** The color */
+  at: Span;
+  label: Label;
   /** The whole entry */
   span: Span;
 }

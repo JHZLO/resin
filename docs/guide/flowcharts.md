@@ -16,7 +16,7 @@ accepted -> charge  "no"
 
 A document says what is true about the flow, not how to draw it, so the flow can be checked as well as drawn. What you choose by hand, the [color](#colors) of a shape and [where it stands](#layout), is kept in blocks of its own at the end. Draw it on the [command line](cli.md#flowcharts), with the [library](library.md#flowcharts), or in the [playground](playground.md#flowcharts), where you can also draw by hand and let resin write the text.
 
-The npm package reads flowcharts from version 1.1.0 on, and `\n` in their text and `colors` from 1.2.0 on.
+The npm package reads flowcharts from version 1.1.0 on, `\n` in their text and `colors` from 1.2.0 on, and what a color means from 1.3.0 on.
 
 ## Shapes
 
@@ -152,7 +152,7 @@ npx resin checkout.flow --down > checkout.down.svg
 
 ## Colors
 
-To make some shapes stand out, add a `colors` block after the connections. Each line is a shape's name and the color of its edge: `red`, `orange`, `yellow`, `green`, `teal`, `blue`, `purple` or `pink`.
+To make some shapes stand out, add a `colors` block after the connections. Each line is a shape's name and the color of its edge: `red`, `orange`, `yellow`, `green`, `teal`, `blue`, `purple` or `pink`. A color with a string after it says what the color means, and the drawing lists that under the flowchart.
 
 ```flow example file=claim.flow direction=down "The steps a person does by hand are blue"
 start   claim   "Claim comes in"
@@ -170,15 +170,18 @@ visit  -> decide
 decide -> paid
 
 colors {
+  blue    "A person does this"
   visit   blue
   decide  blue
 }
 ```
 
-You rarely write this block yourself: in the [playground](playground.md#flowcharts) you pick the color in the bar over a shape.
+You rarely write this block yourself: in the [playground](playground.md#flowcharts) you pick the color in the bar over a shape, and write what it means under the colors.
 
 - Every look has its own tone of each color, one that can be told from its background.
-- What a color means is up to you. resin does not read it: the checks and the automatic layout are the same without it. Say what it stands for next to the drawing, because not everyone can tell the colors apart.
+- What a color means is up to you. resin does not read it: the checks of the flow and the automatic layout are the same without it. Not everyone can tell the colors apart, so what a shape says should do without its color.
+- A color has one meaning, and the drawing lists the meanings in the order of their lines. It leaves out a color that no shape in it has.
+- What follows the name decides. `blue "By hand"` is what blue means, and `blue red` colors a shape called `blue`. A name in backticks is always a shape.
 - Only shapes have a color of their own. Connectors have theirs from [what an answer means](#good-and-bad-answers).
 
 ## Layout
@@ -264,7 +267,7 @@ A flow that is going to change can hold both of its versions: the way it works t
 - **A shape that changes** is written twice, once with `-` and once with `+`, under one name. The two may differ in what they say, in their kind and in their service. A connection that changes is written the same way.
 - **What leads to a removed shape** is gone with it, so `asked -> approve` above needs no mark.
 - **A service** has no mark. It is drawn in the versions that have a shape in it, and in both when it has no shape at all.
-- **A color** and **a position** are for both versions, and so is the size of a service: what stays looks the same and does not move. A shape with a color keeps it where it changes, and its badge says how it does.
+- **A color** and **a position** are for both versions, and so is the size of a service: what stays looks the same and does not move. A shape with a color keeps it where it changes, and its badge says how it does. What a color means is listed once, also under the two halves of `both`.
 
 ### Four ways to draw it
 
@@ -346,7 +349,7 @@ checkout.flow:7:13: error: no shape is called `acepted`
 | `` `a -> b` is in neither version `` | One of its shapes is only as is and the other only to be. Connect it to a shape of its own version |
 | `a service has no mark`, `` `colors` has no mark ``, `` `layout` has no mark `` | Mark the shapes in it, or remove the mark |
 | ``a document has one `colors` ``, ``a document has one `layout` `` | Put the lines of both blocks into one |
-| ``duplicate color for `x` ``, ``duplicate position for `x` ``, ``duplicate size for `x` `` | Keep one line per shape, and one per service |
+| ``duplicate color for `x` ``, ``duplicate position for `x` ``, ``duplicate size for `x` ``, ``duplicate meaning for `x` `` | Keep one line per shape, one per service, and one that says what a color means |
 | ``unknown color `x` `` | A color is `red`, `orange`, `yellow`, `green`, `teal`, `blue`, `purple` or `pink` |
 | ``the area of `x` has no size`` | Give it a width and a height above 0, or remove the line |
 
@@ -362,6 +365,7 @@ Lint rules point at a flow that compiles but is likely unfinished. The command l
 | `choice-label` | A way out of a `choice` that does not say which answer it is |
 | `no-way-in` | A shape nothing leads to, other than a `start` |
 | `no-way-out` | A `step` or a `start` that leads nowhere: an `end` is missing, or a connection is |
+| `unused-color` | A line that says what a color means, when no shape has that color |
 
 ```flow
 start   cart      "Cart is ready"
@@ -399,6 +403,8 @@ Connectors run at right angles around the shapes. Arrows of different colors or 
 
 What an arrow says stands in a gap in its line. On a short arrow the words can stand beside it. Long text wraps in the drawing and stays on one line in the document. Any line that passes under the words leaves a gap. The same rules draw a flow laid out for you and one laid out by hand. The same document always gives the same SVG.
 
+What the [colors](#colors) mean stands under the flowchart, from its left edge: a small swatch for each, and the words next to it. The row wraps where the drawing ends. Nothing is there when no color has a meaning.
+
 The `changes` view marks what differs:
 
 | What differs | Looks like |
@@ -419,7 +425,7 @@ kind       = "start" | "step" | "choice" | "store" | "end"
 connection = [ mark ] name ( "->" | "~>" ) name [ outcome ] [ STRING ]
 outcome    = "pass" | "fail"
 mark       = "-" | "+"
-colors     = "colors" "{" { NEWLINE | name color } "}"
+colors     = "colors" "{" { NEWLINE | name color | color STRING } "}"
 color      = "red" | "orange" | "yellow" | "green" | "teal" | "blue" | "purple" | "pink"
 layout     = "layout" "{" { NEWLINE | position | area } "}"
 position   = name NUMBER "," NUMBER

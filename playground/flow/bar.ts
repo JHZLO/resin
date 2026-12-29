@@ -1,7 +1,7 @@
 // The bar over what is selected: another kind of shape, its text, its color, its service, or gone. It has only
 // what fits the selection, stands clear of the shape's dots, and keeps out of the way of the hand.
 
-import { NODE_KINDS, type NodeKind, type Outcome, SHAPE_COLORS, type ShapeColor } from "../../src/flow/index.ts";
+import { type FlowMeaning, NODE_KINDS, type NodeKind, type Outcome, SHAPE_COLORS, type ShapeColor } from "../../src/flow/index.ts";
 import { esc } from "../../src/svg.ts";
 import type { Board, Side } from "./canvas.ts";
 import { ICONS, KIND_ICONS } from "./icons.ts";
@@ -11,7 +11,7 @@ export const KIND_NAMES: Record<NodeKind, string> = { start: "Start", step: "Ste
 
 /** What the bar is about */
 export type Subject =
-  | { is: "shapes"; count: number; /** Of the one shape selected */ kind: NodeKind | null; /** undefined: not all in one */ service: string | null | undefined; /** undefined: not all in one */ color: ShapeColor | null | undefined; services: readonly { name: string; description: string | null }[]; note: string; advice?: string; pending: boolean; back: Back }
+  | { is: "shapes"; count: number; /** Of the one shape selected */ kind: NodeKind | null; /** undefined: not all in one */ service: string | null | undefined; /** undefined: not all in one */ color: ShapeColor | null | undefined; /** What the colors mean */ legend: readonly FlowMeaning[]; services: readonly { name: string; description: string | null }[]; note: string; advice?: string; pending: boolean; back: Back }
   | { is: "line"; async: boolean; outcome: Outcome | null; note: string; back: Back }
   | { is: "service"; /** The shapes in it */ count: number; /** Its area has a size of its own */ sized: boolean; back: Back };
 
@@ -26,6 +26,8 @@ export interface BarEvents {
   write(): void;
   /** null takes it off */
   color(color: ShapeColor | null): void;
+  /** What a color means. "" takes that away */
+  meaning(color: ShapeColor, text: string): void;
   /** null takes the shapes out of their service, "" makes a new one */
   service(name: string | null): void;
   /** Give the area of a service back to its shapes: close around them */
@@ -54,6 +56,7 @@ export const adviceMarkup = (text: string): string => esc(text).replace(/`([^`]+
 /** What a bar's button opens under it */
 type Menu = "service" | "color";
 
+const named = (color: string): string => color[0].toUpperCase() + color.slice(1);
 const swatch = (color: ShapeColor | null | undefined): string => `<i class="swatch${color ? "" : color === null ? " is-none" : " is-several"}"${color ? ` style="--c: var(--shape-${color})"` : ""}></i>`;
 
 export class Bar {
@@ -68,6 +71,9 @@ export class Bar {
   private opened: Menu | null = null;
   private fromBoard = false;
   private swatches: Pill | null = null;
+  /** Under the colors: what the one of the selection means. Its default value is what the text says */
+  private readonly field = document.createElement("input");
+  private means: ShapeColor | null = null;
   private drawn = "";
   private size = { w: 0, h: 0 };
   /** Where the bar stands, seen from the selection */
@@ -103,6 +109,23 @@ export class Bar {
       if (!item) return;
       this.openMenu(null);
       this.on.service(item.dataset.service === "none" ? null : item.dataset.service === "new" ? "" : item.dataset.service!.slice(1));
+    });
+    this.field.type = "text";
+    this.field.className = "meaning";
+    this.field.autocomplete = "off";
+    this.field.spellcheck = false;
+    this.field.enterKeyHint = "done";
+    this.field.addEventListener("keydown", (e) => {
+      // The Enter that ends a composition is for the input method
+      if (e.isComposing || e.keyCode === 229 || (e.key !== "Enter" && e.key !== "Escape")) return;
+      e.preventDefault();
+      // Left, the field keeps what was written
+      this.menu.querySelector<HTMLElement>('[aria-checked="true"]')!.focus({ preventScroll: true });
+    });
+    this.field.addEventListener("blur", () => this.keep());
+    // One stop for Tab among the colors, and the next one is the field
+    this.menu.addEventListener("focusin", (e) => {
+      if (this.opened === "color" && e.target !== this.field) for (const b of this.menu.querySelectorAll("button")) b.tabIndex = b === e.target ? 0 : -1;
     });
     document.addEventListener("pointerdown", (e) => {
       if (this.opened && !this.menu.contains(e.target as Node) && !(e.target as Element).closest(".ctx-row [aria-haspopup]")) this.openMenu(null);
@@ -141,15 +164,24 @@ export class Bar {
     return true;
   }
 
+  /** Keep what was written about a color, if it is new */
+  keep(): void {
+    const { field, means } = this;
+    if (!means || field.value === field.defaultValue) return;
+    field.defaultValue = field.value;
+    this.on.meaning(means, field.value);
+  }
+
   /** null closes the one that is open */
   private openMenu(menu: Menu | null, focus = false): void {
+    this.keep();
     const was = this.opened;
     this.opened = menu;
     const open = menu !== null;
     if (menu === "color") {
-      const names = [null, ...SHAPE_COLORS].map((c) => [c, c ? c[0].toUpperCase() + c.slice(1) : "No color"] as const);
-      this.menu.innerHTML = `<span class="pills">${names.map(([c, name]) => `<button type="button" role="menuitemradio" data-color="${c ?? ""}" aria-label="${name}" title="${name}">${swatch(c)}</button>`).join("")}</span>`;
+      this.menu.innerHTML = `<span class="pills" role="menu" aria-label="Color" aria-orientation="horizontal">${[null, ...SHAPE_COLORS].map((c) => `<button type="button" role="menuitemradio" data-color="${c ?? ""}">${swatch(c)}</button>`).join("")}</span>`;
       this.swatches = new Pill(this.menu.firstElementChild as HTMLElement);
+      this.menu.append(this.field);
     } else if (menu && this.subject?.is === "shapes") {
       const { services, service } = this.subject;
       const row = (value: string, title: string, sub: string | null, on?: boolean) => {
@@ -172,8 +204,9 @@ export class Bar {
     }
     this.menu.hidden = !open;
     this.menu.classList.toggle("is-colors", menu === "color");
-    this.menu.setAttribute("aria-label", menu === "color" ? "Color" : "Service");
-    this.menu.setAttribute("aria-orientation", menu === "color" ? "horizontal" : "vertical");
+    // A menu has no place for a text field: of the colors only their row is one
+    this.menu.role = menu === "color" ? null : "menu";
+    this.menu.ariaLabel = menu === "color" ? null : "Service";
     this.syncColor(false);
     this.box.classList.toggle("is-open", open);
     if (open) {
@@ -194,10 +227,10 @@ export class Bar {
     this.menu.style.right = `${Math.min(0, this.right - this.menu.offsetWidth - 10)}px`;
   }
 
-  /** The color of what is selected, on its button and among the ones to choose from */
+  /** The color of what is selected, on its button and among the ones to choose from, and what they mean */
   private syncColor(animate: boolean): void {
     if (this.subject?.is !== "shapes") return;
-    const { color } = this.subject;
+    const { color, legend } = this.subject;
     const button = this.inner.querySelector<HTMLElement>('[data-do="color"]');
     if (button) {
       button.innerHTML = swatch(color);
@@ -205,8 +238,21 @@ export class Bar {
       button.setAttribute("aria-label", button.title);
     }
     if (this.opened !== "color") return;
-    for (const b of this.menu.querySelectorAll<HTMLElement>("[data-color]")) b.setAttribute("aria-checked", String(color !== undefined && b.dataset.color === (color ?? "")));
+    const meaning = (c: string | null | undefined): string => legend.find((m) => m.color === c)?.text ?? "";
+    for (const b of this.menu.querySelectorAll<HTMLElement>("[data-color]")) {
+      const c = b.dataset.color!;
+      b.setAttribute("aria-checked", String(color !== undefined && c === (color ?? "")));
+      b.title = c ? named(c) + (meaning(c) && `: ${meaning(c)}`) : "No color";
+      b.setAttribute("aria-label", b.title);
+    }
     this.swatches!.to(this.menu.querySelector('[aria-checked="true"]'), animate);
+    const { field } = this;
+    if (document.activeElement === field && this.means === color) return;
+    this.means = color ?? null;
+    field.defaultValue = field.value = meaning(color);
+    field.disabled = !color;
+    field.placeholder = `What ${color ?? "a color"} means`;
+    field.setAttribute("aria-label", field.placeholder);
   }
 
   /** Show the bar for a selection, or put it away with null */

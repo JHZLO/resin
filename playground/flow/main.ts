@@ -9,11 +9,11 @@ import { EditorView } from "@codemirror/view";
 import checkout from "../../examples/checkout.flow";
 import refund from "../../examples/refund.flow";
 import type { Diagnostic } from "../../src/diagnostics.ts";
-import { addService, addShape, changesBetween, clearLayout, connect, copyFlow, freeServiceName, keepVersion, moveToService, nameFrom, pasteFlow, place, reconnect, remove, removeService, renameService, renameShape, restore, setAsync, setColor, setConnectionLabel, setKind, setLabel, setOutcome, splitConnection } from "../../src/flow/edit.ts";
+import { addService, addShape, changesBetween, clearLayout, connect, copyFlow, freeServiceName, keepVersion, moveToService, nameFrom, pasteFlow, place, reconnect, remove, removeService, renameService, renameShape, restore, setAsync, setColor, setConnectionLabel, setKind, setLabel, setMeaning, setOutcome, splitConnection } from "../../src/flow/edit.ts";
 import { oneLine } from "../../src/flow/diff.ts";
 import { LABEL_WIDTH, STEP, beside, layoutFlow, placeFlow, snap, snapEdge, suggestedAnswer, wrapWidth } from "../../src/flow/geometry.ts";
 import { type CompileFlowResult, type Direction, type FlowChange, type FlowLink, type FlowModel, type FlowNode, type FlowPoint, type FlowRect, type FlowShape, type FlowVersion, type FlowView, NODE_KINDS, type NodeKind, compileFlow, diffFlowMarkdown, flowVersion, lintFlow } from "../../src/flow/index.ts";
-import { AS_IS, type FlowScene, changeOrder, flowScene, halfOf, headingRoom, labelBox, lineKeys, ownName, shifted, standOf, viewScene } from "../../src/flow/scene.ts";
+import { AS_IS, type FlowScene, LEGEND, changeOrder, flowScene, halfOf, headingRoom, labelBox, lineKeys, ownName, shifted, standOf, viewScene } from "../../src/flow/scene.ts";
 import { sceneSvg } from "../../src/flow/svg.ts";
 import { hasMarks, isIn } from "../../src/flow/versions.ts";
 import type { SvgLook } from "../../src/svg.ts";
@@ -96,6 +96,7 @@ function showSaveStatus(fresh = false): void {
 }
 function flush(): void {
   writer.commit();
+  bar.keep();
   saveNow();
 }
 window.addEventListener("pagehide", flush);
@@ -740,6 +741,11 @@ const bar = new Bar(byId("ctx"), board, {
     apply(setColor(source(), [...board.selection.shapes].map(ownName), color));
     say(color ? `Color ${color}` : "No color");
   },
+  meaning(color, text) {
+    if (board.locked) return;
+    apply(setMeaning(source(), color, text));
+    say(text.trim() ? `Color ${color}: ${text.trim()}` : `Color ${color} has no meaning`);
+  },
   service(choice) {
     const names = [...board.selection.shapes].map(ownName);
     const name = choice === "" ? freeServiceName(compiled.doc) : choice;
@@ -842,6 +848,7 @@ function syncBar(animate = true): void {
     kind: picked.length === 1 ? picked[0].kind : null,
     service: services.size === 1 ? picked[0].service : undefined,
     color: picked.every((s) => s.color === picked[0].color) ? picked[0].color : undefined,
+    legend: compiled.model?.legend ?? [],
     services: compiled.model?.services ?? [],
     note,
     advice: advice?.hint,
@@ -1114,8 +1121,10 @@ function placeInMiddle(kind: Tool): void {
   if (kind === "service") {
     const { scene } = board;
     const { x, y, w, h } = scene.bounds;
+    // The legend makes way
+    const bottom = scene.legend.length ? scene.legend[0].y - LEGEND.top : y + h;
     // The two halves of `both` take up the same room: from the left end of the one to the lower end of the other
-    const [left, top] = w ? [x - standOf(scene, AS_IS).x, y + h - standOf(scene, "").y + 48] : [middle.x - PLOT.w / 2, middle.y - PLOT.h / 2];
+    const [left, top] = w ? [x - standOf(scene, AS_IS).x, bottom - standOf(scene, "").y + 48] : [middle.x - PLOT.w / 2, middle.y - PLOT.h / 2];
     return enclose({ x: snapEdge(left), y: snapEdge(top), ...PLOT }, [], "", false);
   }
   // One that is only as is takes nothing in: the shape goes where it would without it

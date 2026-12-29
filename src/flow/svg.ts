@@ -7,7 +7,7 @@ import { CARD_RADIUS, type ElkLike, GRID_STEP, type Ink, SANS, STANDALONE_STYLE,
 import type { NodeKind, ShapeColor } from "./ast.ts";
 import { type Direction, FONT, LABEL_GAP, LABEL_PAD, LINE, diamond, headingWidth, labelSize, layoutFlow, shorten } from "./geometry.ts";
 import type { FlowModel, FlowPoint } from "./model.ts";
-import { BADGE, type FlowScene, type FlowView, HEAD, type Hue, type LabelBox, type SceneArea, type SceneLine, type SceneShape, cut, headingRoom, labelBox, lineHasBadge, ownName, viewScene } from "./scene.ts";
+import { BADGE, type FlowScene, type FlowView, HEAD, type Hue, LEGEND, type LabelBox, type SceneArea, type SceneLine, type SceneShape, cut, headingRoom, labelBox, lineHasBadge, ownName, viewScene } from "./scene.ts";
 
 /** How the corners of a connector are rounded */
 const BENDS = 8;
@@ -223,6 +223,15 @@ export function areaMarkup(a: Pick<SceneArea, "name" | "description" | "w" | "h"
 export const TITLE_SIZE = 15;
 export const titleMarkup = (title: FlowScene["titles"][number], ink: FlowInk): string => `<text class="fl-title" x="${title.x}" y="${title.y}" font-size="${TITLE_SIZE}" font-weight="600" ${fill(ink.text)}>${esc(title.text)}</text>`;
 
+/** What the colors mean. A swatch is a small shape, so its edge looks as it does on the shapes */
+export function legendMarkup(legend: FlowScene["legend"], ink: FlowInk): string {
+  const halo = ink.board ? ` ${stroke(ink.board)} stroke-width="4" stroke-linejoin="round" paint-order="stroke"` : "";
+  return legend.map(({ color, lines, x, y }) => {
+    const words = lines.map((line, i) => `<tspan x="${f(x + LEGEND.words)}" y="${f(y + LINE / 2 + 4 + i * LINE)}">${esc(line)}</tspan>`).join("");
+    return `<rect class="fl-swatch" x="${f(x + 1)}" y="${f(y + 1)}" width="${LEGEND.swatch}" height="${LINE - 2}" rx="5" ${fill(ink.panel)} ${stroke([ink.colors[color], 1])} stroke-width="1.8"/><text class="fl-meaning" font-size="${LEGEND.font}" ${fill(ink.muted)}${halo}>${words}</text>`;
+  }).join("");
+}
+
 /** The connectors in the order they are painted: what is gone under what stays, and what differs over both */
 export function painted(lines: readonly SceneLine[]): SceneLine[] {
   const level = (l: SceneLine): number => (l.gone ? 0 : l.change ? 3 : l.hue ? 2 : 1);
@@ -239,6 +248,7 @@ export function sceneMarkup(scene: FlowScene, ink: FlowInk): string {
     ...bands.map(([kind, d]) => bandMarkup(kind, d, ink)),
     ...painted(scene.lines).map((l) => `<g class="fl-line" data-from="${esc(ownName(l.from))}" data-to="${esc(ownName(l.to))}">${lineMarkup(l, ink, labels)}</g>`),
     ...scene.shapes.map((s) => `<g class="fl-node" data-name="${esc(ownName(s.name))}" transform="translate(${s.x} ${s.y})">${shapeMarkup(s, ink)}</g>`),
+    ...(scene.legend.length ? [`<g class="fl-legend">${legendMarkup(scene.legend, ink)}</g>`] : []),
   ].join("\n");
 }
 

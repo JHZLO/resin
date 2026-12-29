@@ -13,7 +13,7 @@ export type { Change, ChangeKind } from "../diff.ts";
 export type { Diagnostic, Severity } from "../diagnostics.ts";
 export type { ElkLike, SvgLook } from "../svg.ts";
 export type { Direction } from "./geometry.ts";
-export type { FlowScene, FlowView, Hue, SceneArea, SceneLine, SceneShape } from "./scene.ts";
+export type { FlowScene, FlowView, Hue, SceneArea, SceneLine, SceneMeaning, SceneShape } from "./scene.ts";
 export type { FlowSvgOptions, FlowSvgResult } from "./svg.ts";
 export type { FlowLintRule } from "./checker.ts";
 export { formatDiagnostic, hasErrors } from "../diagnostics.ts";

@@ -9,7 +9,7 @@
 import type { FlowPoint, FlowRect, NodeKind } from "../../src/flow/index.ts";
 import { AREA, type Direction, snap, snapEdge } from "../../src/flow/geometry.ts";
 import { AS_IS, type FlowScene, type LabelBox, type SceneArea, type SceneLine, type SceneShape, halfOf, headingRoom, labelBox, lineHasBadge, ownName, routeTo } from "../../src/flow/scene.ts";
-import { CHANGE_KINDS, DASH, type FlowInk, areaMarkup, arrival, badgeMarkup, bandMarkup, bandPath, headPath, isBanded, labelMarkup, linePath, outline, painted, shapeMarkup, strokes, TITLE_SIZE, titleMarkup } from "../../src/flow/svg.ts";
+import { CHANGE_KINDS, DASH, type FlowInk, areaMarkup, arrival, badgeMarkup, bandMarkup, bandPath, headPath, isBanded, labelMarkup, legendMarkup, linePath, outline, painted, shapeMarkup, strokes, TITLE_SIZE, titleMarkup } from "../../src/flow/svg.ts";
 import { SANS } from "../../src/svg.ts";
 import { PanZoom, placeGrid } from "../../viewer/view.ts";
 import { DRAW, LAYOUT_MS, LEAN, type Motion, POP, REROUTE_MS, SETTLE, Spring, chase, spring, still, tween } from "./motion.ts";
@@ -219,7 +219,7 @@ const READABLE = 0.75;
 
 export class Board {
   readonly view: PanZoom;
-  scene: FlowScene = { shapes: [], lines: [], areas: [], titles: [], bounds: { x: 0, y: 0, w: 0, h: 0 } };
+  scene: FlowScene = { shapes: [], lines: [], areas: [], titles: [], legend: [], bounds: { x: 0, y: 0, w: 0, h: 0 } };
   selection: Selection = NOTHING;
   /** Editing is off while the text has errors, when the drawing shows an older version of it, and in a
    *  flowchart that is only for reading: what is on the board can still be selected, and a drag pans */
@@ -229,12 +229,14 @@ export class Board {
   private writing = false;
   private readonly on: BoardEvents;
   private readonly svg: SVGSVGElement;
-  private readonly layers: { titles: SVGGElement; areas: SVGGElement; diffs: SVGGElement; lines: SVGGElement; shapes: SVGGElement; over: SVGGElement };
+  private readonly layers: { titles: SVGGElement; legend: SVGGElement; areas: SVGGElement; diffs: SVGGElement; lines: SVGGElement; shapes: SVGGElement; over: SVGGElement };
   private readonly shapes = new Map<string, ShapeView>();
   private readonly lines = new Map<string, LineView>();
   private readonly areas = new Map<string, AreaView>();
   /** What is left of the last change of place of the titles over the halves of `both` */
   private titles: { rest: FlowPoint[]; motion: Motion | null } = { rest: [], motion: null };
+  /** The same for the legend, and where it was put: the hand does not move it along */
+  private legend: { at: FlowPoint | null; rest: FlowPoint; motion: Motion | null } = { at: null, rest: { x: 0, y: 0 }, motion: null };
   /** The view on its way to where all of it fits: what it showed before, as `frameOf` has it */
   private gliding: { from: number[]; motion: Motion } | null = null;
   private readonly dots: { g: SVGGElement; hit: SVGCircleElement; x: Spring; y: Spring; near: Spring }[];
@@ -274,7 +276,7 @@ export class Board {
     set(this.svg, { class: "fl", width: 1, height: 1, overflow: "visible", "font-family": SANS });
     content.append(this.svg);
     this.room = make("rect", "fl-room", this.svg);
-    this.layers = { titles: make("g", "fl-titles", this.svg), areas: make("g", "fl-areas", this.svg), diffs: make("g", "fl-diffs", this.svg), lines: make("g", "fl-lines", this.svg), shapes: make("g", "fl-shapes", this.svg), over: make("g", "fl-over", this.svg) };
+    this.layers = { titles: make("g", "fl-titles", this.svg), legend: make("g", "fl-legend", this.svg), areas: make("g", "fl-areas", this.svg), diffs: make("g", "fl-diffs", this.svg), lines: make("g", "fl-lines", this.svg), shapes: make("g", "fl-shapes", this.svg), over: make("g", "fl-over", this.svg) };
     this.layers.diffs.innerHTML = CHANGE_KINDS.map((kind) => bandMarkup(kind, "", INK)).join("");
     const over = this.layers.over;
     this.guides = make("path", "fl-guides", over);
@@ -393,6 +395,7 @@ export class Board {
     this.layers.titles.innerHTML = scene.titles.map((t) => titleMarkup(t, INK)).join("");
     const rest = scene.titles.map((t, i) => (stood[i] ? { x: stood[i].x - t.x, y: stood[i].y - t.y } : { x: 0, y: 0 }));
     this.titles = { rest, motion: animate && rest.some((p) => p.x || p.y) ? tween(now, LAYOUT_MS) : null };
+    this.settleLegend(now, animate);
 
     // Painted in the order of the document, except for what is under the hand
     for (const s of scene.shapes) if (!this.shapes.get(s.name)!.held) this.layers.shapes.append(this.shapes.get(s.name)!.g);
@@ -409,6 +412,17 @@ export class Board {
     if (kept.length !== this.selection.shapes.size || line !== this.selection.line || service !== (this.selection.service ?? null)) this.select({ shapes: new Set(kept), line, service });
     this.paint(now);
     this.wake();
+  }
+
+  /** Put the legend under the drawing. While the hand is at work it stays where it is, and says what it said */
+  private settleLegend(now: number, animate: boolean): void {
+    if (this.gesture) return;
+    const { at, rest, motion } = this.legend;
+    const left = motion?.left(now) ?? 0;
+    const next = this.scene.legend[0] ?? null;
+    const from = at && next ? { x: at.x + rest.x * left - next.x, y: at.y + rest.y * left - next.y } : { x: 0, y: 0 };
+    this.layers.legend.innerHTML = legendMarkup(this.scene.legend, INK);
+    this.legend = { at: next, rest: from, motion: animate && (from.x || from.y) ? tween(now, LAYOUT_MS) : null };
   }
 
   /** The connectors in the order they are painted. Where several run together the selected one is on
@@ -653,6 +667,11 @@ export class Board {
       const left = titles.motion?.left(now) ?? 0;
       el.setAttribute("transform", `translate(${r1(titles.rest[i].x * left)} ${r1(titles.rest[i].y * left)})`);
     });
+    const { legend } = this;
+    if (legend.motion?.over(now)) legend.motion = null;
+    if (legend.motion) busy = true;
+    const off = legend.motion?.left(now) ?? 0;
+    this.layers.legend.setAttribute("transform", `translate(${r1(legend.rest.x * off)} ${r1(legend.rest.y * off)})`);
     const labels: LabelBox[] = [];
     for (const v of this.lines.values()) {
       if (v.motion?.over(now)) v.motion = null;
@@ -1521,6 +1540,7 @@ export class Board {
     this.gesture = null;
     delete this.view.viewport.dataset.gesture;
     delete this.view.viewport.dataset.sides;
+    this.settleLegend(performance.now(), !still());
     this.guides.setAttribute("d", "");
     this.band.removeAttribute("width");
     for (const v of this.shapes.values()) v.g.classList.remove("is-target");

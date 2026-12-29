@@ -59,6 +59,10 @@ describe("checkFlow", () => {
     ]);
   });
 
+  it("rejects a second meaning for one color, and lets a shape share its name with the color", () => {
+    expect(run('step red\ncolors {\n  red "Late"\n  red blue\n  red "Lost"\n}')).toEqual([["error 5:3+3", "duplicate meaning for `red`", "the first one is on line 3"]]);
+  });
+
   it("rejects a second size for one area, and one without a width or a height", () => {
     const layout = (...lines: string[]) => run(`service s {\n}\nlayout {\n  ${lines.join("\n  ")}\n}`);
     expect(layout("service s 0,0 10,10", "service s 0,0 20,20")).toEqual([["error 5:11+1", "duplicate size for `s`", "the first one is on line 4"]]);
@@ -137,10 +141,16 @@ describe("compileFlow", () => {
       ],
       connections: [{ from: "a", to: "b", async: true, outcome: "fail", label: null, index: 0 }],
       services: [{ name: "s", description: "Does it", area: { x: -60, y: -90, w: 360, h: 240 } }],
+      legend: [],
       placed: true,
     });
     expect(compileFlow("step a").model!.placed).toBe(false);
     expect(compileFlow("step a\nlayout {\n}").model!.placed).toBe(true);
+  });
+
+  it("lists what the colors mean in the order of the document, on one line each, without the empty ones", () => {
+    const { model } = compileFlow('step a\ncolors {\n  teal "By\\n  hand"\n  a teal\n  pink ""\n  blue "By a job"\n}');
+    expect(model!.legend).toEqual([{ color: "teal", text: "By hand" }, { color: "blue", text: "By a job" }]);
   });
 });
 
@@ -186,6 +196,13 @@ describe("lintFlow", () => {
       ["no-way-in", "1:6+1", "nothing leads to `a`"],
       ["no-way-out", "1:6+1", "`a` leads nowhere"],
     ]);
+  });
+
+  it("unused-color: a meaning for a color that no shape of the document has", () => {
+    const colors = 'colors {\n  red "Late"\n  blue "By hand"\n  pink ""\n  b blue\n  gone red\n}';
+    expect(findings(`start a\nend b\na -> b\n${colors}`)).toEqual([["unused-color", "5:3+3", "no shape has the color `red`"]]);
+    // The versions share their colors, so one that only one of them has is not missing in the other
+    expect(findings(`start a\n- end b\n+ end c\na -> b\na -> c\n${colors}`)).toEqual([["unused-color", "7:3+3", "no shape has the color `red`"]]);
   });
 
   it("gives every finding a hint and its rule, which the readable form shows", () => {

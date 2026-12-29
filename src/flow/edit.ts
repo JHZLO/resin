@@ -11,7 +11,7 @@
 
 import type { Ident, Span } from "../ast.ts";
 import { lex } from "../lexer.ts";
-import type { FlowArea, FlowConnection, FlowDocument, FlowNode, FlowPosition, FlowService, FlowVersion, NodeKind, Outcome, ShapeColor } from "./ast.ts";
+import type { FlowArea, FlowColors, FlowConnection, FlowDocument, FlowNode, FlowPosition, FlowService, FlowVersion, NodeKind, Outcome, ShapeColor } from "./ast.ts";
 import { type Direction, placeFlow } from "./geometry.ts";
 import { compileFlow, flowVersion } from "./index.ts";
 import type { FlowLink, FlowModel, FlowPoint, FlowRect } from "./model.ts";
@@ -569,25 +569,61 @@ export function setColor(source: string, names: Iterable<string>, color: ShapeCo
   const entries = doc.colors?.entries ?? [];
   const has = entries.filter((e) => picked.has(e.name.text));
   if (!color) {
-    if (!has.length) return source;
-    if (has.length === entries.length && !text.lines.slice(doc.colors!.span.line - 1, doc.colors!.close.line).some((l) => l.includes("%%"))) text.removeLook(doc.colors!);
-    else for (const { span } of fromBelow(has)) text.remove(span);
+    if (has.length) removeColors(text, doc.colors!, has);
     return text.toString();
   }
   const ids = [...new Map(doc.nodes.map((n) => [n.name.text, n.name])).values()];
-  // In the columns of the entry it is written after, or with room for every name there is
-  const like = entries.filter((e) => e.span.line !== doc.colors!.span.line).pop();
+  // In the columns of the last entry, or with room for every name there is
+  const like = lowestColor(doc.colors);
   const start = like?.span.col ?? 3;
-  const column = like?.at.col ?? start + Math.max(0, ...ids.map((id) => spelled(id).length)) + 2;
+  const column = like?.after.col ?? start + Math.max(0, ...ids.map((id) => spelled(id).length)) + 2;
   const fresh = ids.filter((id) => picked.has(id.text) && !has.some((e) => e.name.text === id.text)).map((id) => " ".repeat(start - 1) + pad(spelled(id), column, start) + color);
-  if (fresh.length) {
-    const block = ["colors {", ...fresh, "}"];
-    if (doc.colors) text.insertBefore(doc.colors.close, ...fresh);
-    else if (doc.layout) text.insertAfter(doc.layout.span.line - 1, ...block, "");
-    else append(text, block);
-  }
+  if (fresh.length && doc.colors) text.insertBefore(doc.colors.close, ...fresh);
+  else if (fresh.length) newColors(text, doc, fresh);
   for (const { span } of fromBelow(has.map((e) => ({ span: e.at })))) text.replace(span, color);
   return text.toString();
+}
+
+/** Say what a color means. An empty text takes the meaning away */
+export function setMeaning(source: string, color: ShapeColor, meaning: string): string {
+  const { doc } = parseFlow(source);
+  const { colors } = doc;
+  const text = new Text(source);
+  const said = colors?.meanings.find((m) => m.color === color);
+  if (!meaning.trim()) {
+    if (said) removeColors(text, colors!, [said]);
+    return text.toString();
+  }
+  if (said) {
+    text.replace(said.label.span, quote(meaning));
+    return text.toString();
+  }
+  const like = lowestColor(colors);
+  const start = like?.span.col ?? 3;
+  const line = " ".repeat(start - 1) + pad(color, like?.after.col ?? start + color.length + 2, start) + quote(meaning);
+  // Under the meanings there are, and above the shapes
+  const above = (last(colors?.meanings ?? []) ?? colors)?.span.line ?? 0;
+  if (!colors) newColors(text, doc, [line]);
+  else if (above < colors.close.line) text.insertAfter(above, line);
+  else text.insertBefore(colors.close, line);
+  return text.toString();
+}
+
+/** The last line inside a block of colors, and what stands in it after the name: a new line goes by its columns */
+const lowestColor = (colors: FlowColors | null): { span: Span; after: Span } | undefined =>
+  fromBelow([...(colors?.entries ?? []).map((e) => ({ span: e.span, after: e.at })), ...(colors?.meanings ?? []).map((m) => ({ span: m.span, after: m.label.span }))]).find((l) => l.span.line !== colors!.span.line);
+
+/** A block of colors above the layout, or below everything there is */
+function newColors(text: Text, { layout }: FlowDocument, lines: readonly string[]): void {
+  const block = ["colors {", ...lines, "}"];
+  if (layout) text.insertAfter(layout.span.line - 1, ...block, "");
+  else append(text, block);
+}
+
+/** Take lines out of the colors, and the whole block with the last one, unless there is a comment in it */
+function removeColors(text: Text, colors: FlowColors, lines: readonly { span: Span }[]): void {
+  if (lines.length === colors.entries.length + colors.meanings.length && !text.lines.slice(colors.span.line - 1, colors.close.line).some((l) => l.includes("%%"))) text.removeLook(colors);
+  else for (const { span } of fromBelow(lines)) text.remove(span);
 }
 
 /** Move shapes into a service, or out of theirs with null. A name no service has makes one */
@@ -695,7 +731,11 @@ function insertFlow(source: string, original: FlowDocument, flow: FlowModel, tra
     }));
     out = text.toString();
   }
-  for (const color of new Set(flow.shapes.flatMap((s) => s.color ?? []))) out = setColor(out, flow.shapes.filter((s) => s.color === color).map((s) => names.get(s.name)!), color);
+  const colors = new Set(flow.shapes.flatMap((s) => s.color ?? []));
+  for (const color of colors) out = setColor(out, flow.shapes.filter((s) => s.color === color).map((s) => names.get(s.name)!), color);
+  // A color keeps the meaning it has where it comes to
+  for (const { color, text } of flow.legend)
+    if (colors.has(color) && !doc.colors?.meanings.some((m) => m.color === color && m.label.text)) out = setMeaning(out, color, text);
   return { source: out, names, services };
 }
 

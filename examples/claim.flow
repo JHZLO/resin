@@ -13,6 +13,7 @@ visit  -> decide
 decide -> paid
 
 colors {
+  blue    "A person does this"
   visit   blue
   decide  blue
 }

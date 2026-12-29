@@ -87,6 +87,20 @@ test("offers only shapes in a service, names in layout and all eight colors afte
   await page.keyboard.press("Enter");
   await page.keyboard.type("colors {");
   await page.keyboard.press("Enter");
+  // A line here is about a shape, or says what a color means
+  await page.keyboard.type("bl");
+  await expect(labels(page)).toHaveText(["blue"]);
+  await page.keyboard.press("Tab");
+  await page.keyboard.type(' "By hand"');
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("p");
+  await expect(labels(page)).toHaveText(["paid", "pay", "pink", "purple"]);
+  await page.keyboard.press("Backspace");
+  await page.keyboard.type("bl");
+  await page.waitForTimeout(300);
+  await expect(list(page)).toBeHidden();
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("Backspace");
   await page.keyboard.type("do");
   await expect(labels(page)).toHaveText(["done"]);
   await page.keyboard.press("Tab");

@@ -103,6 +103,11 @@ describe("diffFlow", () => {
     expect(areas(diffFlow(before, model("step b\nlayout {\n}")))).toEqual([area]);
   });
 
+  it("takes what a color means from the newer one, and from the older one where that says nothing", () => {
+    const m = diffFlow(model('step a\ncolors {\n  red "Slow"\n  blue "By hand"\n}'), model('step a\ncolors {\n  pink "New"\n  blue "By a person"\n}'));
+    expect(m.legend).toEqual([{ color: "pink", text: "New" }, { color: "blue", text: "By a person" }, { color: "red", text: "Slow" }]);
+  });
+
   it("pairs connections between the same shapes by what they say first", () => {
     const m = diffFlow(model('step a\nstep b\na -> b "x"\na -> b "y"'), model('step a\nstep b\na -> b "y"\na -> b "z"'));
     expect(m.connections.map((c) => [c.label, c.change?.kind ?? null, c.change?.was?.label ?? null])).toEqual([["y", null, null], ["z", "changed", "x"]]);

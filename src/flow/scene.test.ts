@@ -6,7 +6,7 @@ import { sansW } from "../svg.ts";
 import { type Direction, LINE, labelSize, layoutFlow } from "./geometry.ts";
 import { compileFlow } from "./index.ts";
 import type { FlowPoint } from "./model.ts";
-import { AS_IS, FLOW_VIEWS, type FlowScene, type FlowView, type SceneLine, changeOrder, flowScene, halfOf, lineKeys, ownName, routeTo, shifted, standOf, viewScene } from "./scene.ts";
+import { AS_IS, FLOW_VIEWS, type FlowScene, type FlowView, LEGEND, type SceneLine, changeOrder, flowScene, halfOf, lineKeys, ownName, routeTo, shifted, standOf, viewScene } from "./scene.ts";
 
 const elk = new ELK();
 const DIRECTIONS: readonly Direction[] = ["right", "down"];
@@ -104,7 +104,7 @@ describe("flowScene", () => {
 
       it("knows how much room all of it takes", async () => {
         const { shapes, lines, areas, bounds, ...rest } = await sceneOf(FLOWS[name], direction);
-        expect(rest).toEqual({ titles: [] });
+        expect(rest).toEqual({ titles: [], legend: [] });
         const parts: Rect[] = [...shapes, ...areas.map((a) => ({ x: a.x + a.w / 2, y: a.y + a.h / 2, w: a.w, h: a.h })), ...lines.flatMap((l) => stretches(l).map(thin)), ...lines.filter((l) => l.label).map(labelBox)];
         const edge = (side: (r: Rect) => number, pick: (...v: number[]) => number) => pick(...parts.map(side));
         expect([bounds.x, bounds.y, bounds.x + bounds.w, bounds.y + bounds.h]).toEqual([
@@ -126,7 +126,7 @@ describe("flowScene", () => {
 
   it("leaves out the area of a service without shapes, and has no size when there is nothing", async () => {
     expect((await sceneOf("service s {\n}\nstep a")).areas).toEqual([]);
-    expect(await sceneOf("")).toEqual({ shapes: [], lines: [], areas: [], titles: [], bounds: { x: 0, y: 0, w: 0, h: 0 } });
+    expect(await sceneOf("")).toEqual({ shapes: [], lines: [], areas: [], titles: [], legend: [], bounds: { x: 0, y: 0, w: 0, h: 0 } });
   });
 
   it("gives an area the size it was given, and never less than its shapes need", async () => {
@@ -379,6 +379,34 @@ describe("the views of a flow with two versions", () => {
       }
       for (const t of both.titles) expect(both.shapes.filter((s) => overlap(s, { x: t.x + 25, y: t.y - 6, w: 50, h: 16 }))).toEqual([]);
     }
+  });
+
+  it("lists what the colors mean once, under all that is drawn, and only those of shapes in the view", async () => {
+    const colors = '\ncolors {\n  teal "By a job"\n  red "Late"\n  blue "By hand"\n  b blue\n  c red\n  d teal\n}';
+    for (const direction of DIRECTIONS) {
+      const [plain, all] = [await views(SOURCE, direction), await views(SOURCE + colors, direction)];
+      expect(FLOW_VIEWS.map((v) => all[v].legend.map((m) => m.color))).toEqual([["red", "blue"], ["teal", "blue"], ["teal", "red", "blue"], ["teal", "red", "blue"]]);
+      for (const view of FLOW_VIEWS) {
+        const [{ bounds: before }, { bounds, legend, lines, shapes }] = [plain[view], all[view]];
+        // The flowchart is drawn as without it
+        expect([shapes.map((s) => [s.x, s.y]), lines]).toEqual([plain[view].shapes.map((s) => [s.x, s.y]), plain[view].lines]);
+        expect(legend.map((m) => m.y)).toEqual(legend.map(() => before.y + before.h + LEGEND.top));
+        expect([legend[0].x, bounds.x, bounds.y]).toEqual([before.x, before.x, before.y]);
+        expect(bounds.y + bounds.h).toBe(legend[0].y + LINE);
+      }
+    }
+  });
+
+  it("wraps the list where the drawing ends, and a long meaning in its own lines", async () => {
+    const long = "Somebody at the front desk looks at the parcel and decides what to do with it";
+    const { bounds, legend, shapes } = await sceneOf(`step a\nstep b\nstep c\ncolors {\n  red "${long}"\n  blue "By hand"\n  teal "By a job"\n  a red\n  b blue\n  c teal\n}`, "down");
+    expect(Math.max(...shapes.map((s) => s.x + s.w / 2))).toBeGreaterThan(bounds.x + bounds.w - 240);
+    expect(legend[0].lines.length).toBeGreaterThan(1);
+    expect(legend[0].lines.join(" ")).toBe(long);
+    expect(legend[1]).toMatchObject({ x: bounds.x, y: legend[0].y + legend[0].lines.length * LINE + LEGEND.row });
+    expect(legend[2]).toMatchObject({ y: legend[1].y });
+    expect(legend[2].x).toBeGreaterThan(legend[1].x + LEGEND.words + sansW("By hand", LEGEND.font));
+    for (const m of legend) for (const line of m.lines) expect(m.x + LEGEND.words + sansW(line, LEGEND.font)).toBeLessThanOrEqual(bounds.x + bounds.w);
   });
 
   it("draws the smaller of two areas over the larger one, in whatever order they are written", async () => {

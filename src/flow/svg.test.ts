@@ -40,6 +40,20 @@ describe("toFlowSvg", () => {
     expect(svg).not.toMatch(/<i>|<b>|&(?!amp;|lt;|gt;|quot;)/);
   });
 
+  it("lists what the colors mean with a swatch each, and nothing when they mean nothing", async () => {
+    const source = 'step a\nstep b\ncolors {\n  blue "Asks <who> & \\"why\\""\n  a blue\n  b red\n}';
+    const { svg, scene } = await draw(source, { look: "light" });
+    const legend = svg.split("\n").find((l) => l.startsWith('<g class="fl-legend">'))!;
+    expect(legend).toContain(">Asks &lt;who&gt; &amp; &quot;why&quot;</tspan>");
+    expect([...legend.matchAll(/<rect class="fl-swatch"[^>]* stroke="([^"]+)" stroke-width="1.8"/g)].map((m) => m[1])).toEqual(["#2563EB"]);
+    expect(svg).toContain('aria-label="Flowchart: 2 shapes"');
+    // Without it the rest is the same drawing, only less high
+    const plain = await draw(source.replace(/  blue ".*\n/, ""), { look: "light" });
+    expect(plain.svg).not.toContain("fl-legend");
+    expect(svg.split("\n").filter((l) => /class="fl-(node|line)"/.test(l))).toEqual(plain.svg.split("\n").filter((l) => /class="fl-(node|line)"/.test(l)));
+    expect(scene.bounds.h).toBeGreaterThan(plain.scene.bounds.h);
+  });
+
   it("starts a new line where a shape has a line break, and draws what is on a line on one", async () => {
     const { svg, scene } = await draw('service s "Our\\nshop" {\n  step a "Pay\\n\\nby card or in cash, whichever is there"\n}\na -> a "one\\ntwo"');
     expect(scene.shapes[0].lines).toEqual(["Pay", "", "by card or in cash,", "whichever is there"]);

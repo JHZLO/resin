@@ -6,8 +6,8 @@ import type { ChangeKind } from "../diff.ts";
 import { sansW } from "../svg.ts";
 import type { FlowVersion, NodeKind, Outcome, ShapeColor } from "./ast.ts";
 import { flowVersion } from "./diff.ts";
-import { AREA, type Direction, type FlowBox, LABEL_PAD, STEP, answerOf, diamond, labelSize, movedService, saidBefore, serviceWidth, sizeOf, withAnswers } from "./geometry.ts";
-import type { FlowLink, FlowModel, FlowPoint, FlowRect, FlowShape } from "./model.ts";
+import { AREA, type Direction, type FlowBox, LABEL_PAD, LINE, STEP, answerOf, diamond, labelSize, movedService, saidBefore, serviceWidth, sizeOf, withAnswers, wrap } from "./geometry.ts";
+import type { FlowLink, FlowMeaning, FlowModel, FlowPoint, FlowRect, FlowShape } from "./model.ts";
 import { HEAD, SPLIT, type RouteArea, type RouteBox, routeLinks, routeMore } from "./route.ts";
 
 /** What a drawing shows of a flow that holds two versions: one of them, the two next to each other, or
@@ -75,6 +75,13 @@ export interface SceneArea extends FlowRect {
   minWidth?: number;
 }
 
+/** What a color means, at the top left corner of its swatch and its words */
+export interface SceneMeaning extends FlowPoint {
+  color: ShapeColor;
+  /** The text, wrapped */
+  lines: string[];
+}
+
 /** How far each version in `both` stands from its positions in the document */
 export interface Halves {
   asIs: FlowPoint;
@@ -94,6 +101,8 @@ export interface FlowScene {
   areas: SceneArea[];
   /** What stands over each version in `both`, from the left end of its base line */
   titles: { text: string; x: number; y: number }[];
+  /** What the colors of the shapes mean, in rows under all of them */
+  legend: SceneMeaning[];
   /** Only in `both` */
   halves?: Halves;
   /** The rectangle around all of it */
@@ -146,7 +155,8 @@ function bothScene(model: FlowModel, at: ReadonlyMap<string, FlowPoint>, directi
   const was = hold?.halves;
   // Keep the two meanings before each half loses its link to the other version.
   const moved = new Set(model.shapes.filter(movedService).map((s) => s.name));
-  const comparison = { ...model, connections: model.connections.map((c) => withAnswers(c, true)) };
+  // One list is for the two of them
+  const comparison = { ...model, connections: model.connections.map((c) => withAnswers(c, true)), legend: [] };
   const [asIs, toBe] = (["as-is", "to-be"] as const).map((version) => {
     const [half, stood] = version === "as-is" ? [AS_IS, was?.asIs] : ["", was?.toBe];
     const own = kept && new Map([...kept].flatMap(([key, points]) => (halfOf(key) === half ? [[ownName(key), points.map((p) => shifted(p, stood ?? ZERO, -1))] as const] : [])));
@@ -177,14 +187,40 @@ function bothScene(model: FlowModel, at: ReadonlyMap<string, FlowPoint>, directi
   };
   const [one, two] = [half(asIs, AS_IS, halves.asIs), half(toBe, "", halves.toBe)];
   const title = (text: string, by: FlowPoint) => ({ text, x: all.l + by.x, y: all.t + by.y - TITLE / 2 });
-  return {
+  return withLegend({
     shapes: [...one.shapes, ...two.shapes],
     lines: [...one.lines, ...two.lines],
     areas: [...one.areas, ...two.areas],
     titles: [title("As is", halves.asIs), title("To be", halves.toBe)],
+    legend: [],
     halves,
     bounds: { x: all.l + first.x, y: all.t + first.y - TITLE, w: w + gap.x, h: h + gap.y + TITLE },
-  };
+  }, model.legend);
+}
+
+/** The legend. `top`: how far it is under the drawing. `row` and `gap`: between two rows, and two meanings.
+ *  `words`: where they start, next to the swatch. `width`: it does not wrap narrower than this */
+export const LEGEND = { top: 36, row: 6, gap: 24, swatch: 26, words: 36, width: 240, font: 12 };
+
+/** List what the colors in a drawing mean, from its left edge and as wide as it is */
+function withLegend(scene: FlowScene, meanings: readonly FlowMeaning[]): FlowScene {
+  const used = new Set(scene.shapes.map((s) => s.color));
+  const shown = meanings.filter((m) => used.has(m.color));
+  if (!shown.length) return scene;
+  const { x, y, w, h } = scene.bounds;
+  const room = Math.max(w, LEGEND.width);
+  let [left, top, right, bottom] = [x, y + h + LEGEND.top, x + w, y + h];
+  const legend = shown.map(({ color, text }): SceneMeaning => {
+    const lines = wrap(text, room - LEGEND.words, LEGEND.font);
+    const wide = LEGEND.words + Math.max(...lines.map((line) => sansW(line, LEGEND.font)));
+    if (left > x && left + wide > x + room) [left, top] = [x, bottom + LEGEND.row];
+    const at = { color, lines, x: left, y: top };
+    left += wide + LEGEND.gap;
+    right = Math.max(right, at.x + wide);
+    bottom = Math.max(bottom, top + lines.length * LINE);
+    return at;
+  });
+  return { ...scene, legend, bounds: { x, y, w: right - x, h: bottom - y } };
 }
 
 /** `kept` has the corners of connectors, by their key, that stay as they are */
@@ -239,7 +275,7 @@ export function flowScene(model: FlowModel, at: ReadonlyMap<string, FlowPoint>, 
   for (const a of areas) all.rect(a.x + a.w / 2, a.y + a.h / 2, a.w, a.h);
   for (const l of lines) for (const p of l.points) all.rect(p.x, p.y, 0, 0);
   for (const p of placed) all.rect(p.x, p.y, p.w, p.h);
-  return { shapes, lines, areas, titles: [], bounds: all.l < all.r ? { x: all.l, y: all.t, w: all.r - all.l, h: all.b - all.t } : { x: 0, y: 0, w: 0, h: 0 } };
+  return withLegend({ shapes, lines, areas, titles: [], legend: [], bounds: all.l < all.r ? { x: all.l, y: all.t, w: all.r - all.l, h: all.b - all.t } : { x: 0, y: 0, w: 0, h: 0 } }, model.legend);
 }
 
 const marked = ({ change }: { change?: { kind: ChangeKind } }): Marked => ({ change: change?.kind ?? null, gone: change?.kind === "removed" });

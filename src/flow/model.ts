@@ -10,8 +10,15 @@ export interface FlowModel {
   shapes: FlowShape[];
   connections: FlowLink[];
   services: FlowModelService[];
+  /** What the colors of the shapes stand for, in the order of the document. A color has at most one entry */
+  legend: FlowMeaning[];
   /** There is a `layout` block: the shapes stand where they were put */
   placed: boolean;
+}
+
+export interface FlowMeaning {
+  color: ShapeColor;
+  text: string;
 }
 
 export interface FlowModelService {
@@ -87,6 +94,7 @@ function lowerOne(doc: FlowDocument, index: ReadonlyMap<FlowDocument["connection
     })),
     connections: doc.connections.map((c) => ({ from: c.from.text, to: c.to.text, async: c.async, outcome: c.outcome?.value ?? null, label: (c.label && oneLine(c.label.text)) || null, index: index.get(c)! })),
     services: doc.services.map((s) => ({ name: s.name.text, description: s.description && oneLine(s.description), area: areas.get(s.name.text) ?? null })),
+    legend: (doc.colors?.meanings ?? []).flatMap((m) => (m.label.text ? [{ color: m.color, text: oneLine(m.label.text) }] : [])),
     placed: doc.layout !== null,
   };
 }

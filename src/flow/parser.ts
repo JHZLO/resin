@@ -6,7 +6,7 @@
 import type { Ident, Span } from "../ast.ts";
 import { type Diagnostic, error } from "../diagnostics.ts";
 import { type Token, type TokenKind, lex } from "../lexer.ts";
-import { type FlowArea, type FlowColor, type FlowConnection, type FlowDocument, type FlowLayout, type FlowMark, type FlowNode, type FlowPosition, type FlowService, type Label, NODE_KINDS, type NodeKind, OUTCOMES, SHAPE_COLORS } from "./ast.ts";
+import { type FlowArea, type FlowColor, type FlowColorMeaning, type FlowConnection, type FlowDocument, type FlowLayout, type FlowMark, type FlowNode, type FlowPosition, type FlowService, type Label, NODE_KINDS, type NodeKind, OUTCOMES, SHAPE_COLORS } from "./ast.ts";
 
 /** Thrown to abandon a line. The diagnostic has already been recorded */
 class LineError extends Error {}
@@ -137,7 +137,7 @@ class Parser {
     while (this.at("newline", i)) i++;
     if (!this.at("ident", i)) return false;
     const area = this.atWord("service", i) && this.at("ident", i + 1);
-    const entry = block === "colors" ? this.isColor(i + 1) : this.at("number", i + (area ? 2 : 1));
+    const entry = block === "colors" ? this.isColor(i + 1) || (this.isColor(i) && this.at("string", i + 1)) : this.at("number", i + (area ? 2 : 1));
     return entry && this.closingAhead(i);
   }
   private block(kw: Token, statement: () => void, service?: Ident): Span | null {
@@ -271,16 +271,26 @@ class Parser {
   private colors(): void {
     const kw = this.next();
     const entries: FlowColor[] = [];
+    const meanings: FlowColorMeaning[] = [];
+    const colorOf = (t: Token) => SHAPE_COLORS.find((c) => c === t.value && !t.quoted) ?? this.fail(`unknown color \`${t.value}\``, t.span, `a color is ${COLOR_LIST}`);
     const close = this.block(kw, () => {
-      const hint = "write `name color`, a shape and the color of its edge";
+      const first = this.peek();
+      if (first.kind === "ident" && !first.quoted && this.at("string", 1)) {
+        const color = colorOf(this.next());
+        const label = this.label()!;
+        this.endOfStatement();
+        meanings.push({ color, at: first.span, label, span: join(first.span, label.span) });
+        return;
+      }
+      const hint = this.isColor(0) ? `write \`${first.value} "what it means"\`, or \`name color\` for a shape` : "write `name color`, a shape and the color of its edge";
       const name = this.name("the name of a shape", hint);
       const t = this.expect("ident", `a color for \`${name.text}\``, hint);
-      const color = SHAPE_COLORS.find((c) => c === t.value && !t.quoted) ?? this.fail(`unknown color \`${t.value}\``, t.span, `a color is ${COLOR_LIST}`);
-      this.endOfStatement();
+      const color = colorOf(t);
+      this.endOfStatement(this.at("string") ? `what a color means is a line of its own: \`${color} "..."\`` : undefined);
       entries.push({ name, color, at: t.span, span: join(name.span, t.span) });
     });
     if (this.doc.colors) this.diagnostics.push(error("a document has one `colors`", kw.span, `the first one is on line ${this.doc.colors.span.line}`));
-    else this.doc.colors = { entries, span: kw.span, close: close ?? kw.span };
+    else this.doc.colors = { entries, meanings, span: kw.span, close: close ?? kw.span };
     if (close) this.endOfStatement();
   }
 

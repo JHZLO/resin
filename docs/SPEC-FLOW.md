@@ -6,8 +6,9 @@ own statements: shapes, connections, services, colors and a layout.
 
 The rule behind the language is the one behind resin: **state what is true, not how it looks**. A shape
 is named by what it means (`choice`, not "diamond"), so a flow can be checked as well as drawn. What a
-document says about looks is what a person chose by hand: the color of a shape, where it was put and
-how large an area was made. That is kept apart from the flow, in two blocks at the end.
+document says about looks is what a person chose by hand: the color of a shape and what that color
+stands for, where it was put and how large an area was made. That is kept apart from the flow, in two
+blocks at the end.
 
 ## 1. Goals
 
@@ -29,8 +30,9 @@ anywhere else it reads as a space.
 Numbers appear in `layout` only. There they may be negative: `-` directly followed by a digit.
 
 Keywords are contextual: `service`, `colors`, `layout`, `start`, `step`, `choice`, `store`, `end`, after
-the second shape of a connection `pass` and `fail`, and after a name in `colors` the names of the
-colors. A shape may be called `start` (`step start`), and `start -> pay` is a connection.
+the second shape of a connection `pass` and `fail`, and in `colors` the names of the colors, after a
+name or in front of a string. A shape may be called `start` (`step start`), and `start -> pay` is a
+connection.
 
 ## 3. Grammar
 
@@ -42,7 +44,7 @@ kind       = "start" | "step" | "choice" | "store" | "end"
 connection = [ mark ] name ( "->" | "~>" ) name [ outcome ] [ STRING ]
 outcome    = "pass" | "fail"
 mark       = "-" | "+"
-colors     = "colors" "{" { NEWLINE | name color } "}"
+colors     = "colors" "{" { NEWLINE | name color | color STRING } "}"
 color      = "red" | "orange" | "yellow" | "green" | "teal" | "blue" | "purple" | "pink"
 layout     = "layout" "{" { NEWLINE | position | area } "}"
 position   = name NUMBER "," NUMBER
@@ -124,8 +126,22 @@ color is one of eight names, and each look has its own tone for it, so it can be
 background in every one of them. A shape without an entry looks like every other of its kind. There is
 at most one block, by convention after the connections and before the `layout`.
 
-A color says nothing about the flow. The checks, the lint rules and a comparison do not look at it, and
-the automatic layout is the same with it and without it. What a color is for is up to the writer.
+What a color is for is up to the writer, and a color in front of a string says it:
+
+```
+colors {
+  blue   "A person does this"
+  close  blue
+  adjust blue
+}
+```
+
+What follows decides: `blue "..."` is the meaning of blue, and `blue red` colors a shape called `blue`. A
+name in backticks is always a shape. Each color has at most one meaning, and an empty string is none. The
+drawing lists the meanings under the flowchart, in the order they are written (§7).
+
+A color and its meaning say nothing about the flow. The rules for a flow do not look at them, a
+comparison does not report them, and the automatic layout is the same with them and without them.
 
 ### 4.6 As is and to be
 
@@ -146,17 +162,18 @@ what leads to a removed shape is gone with it, marked or not. Between the same t
 connection and a `+` connection are one connection that changes. If the two say the same thing,
 there is no change to report. Each marked line still belongs to its own version.
 
-Services, the `colors` and the `layout` have no mark. A service is drawn in the versions that have a
-shape in it, and in both when it has no shape at all. A shape has one color and one position and an area
-one size, so what stays looks the same and does not move from one version to the other. A position
-chosen by the layout leaves room for the widest and tallest drawing of that shape across all views.
-Positions set by hand stay as written.
+Services, the `colors` and the `layout` have no mark. A color means the same in both versions. A
+service is drawn in the versions that have a shape in it, and in both when it has no shape at all. A
+shape has one color and one position and an area one size, so what stays looks the same and does not
+move from one version to the other. A position chosen by the layout leaves room for the widest and
+tallest drawing of that shape across all views. Positions set by hand stay as written.
 
 A document can be drawn in four ways: `as-is` and `to-be` show one version as a flow of its own,
 `both` shows them next to each other, and `changes`, the default, draws them over each other with what
 differs marked. Without a mark in the document all but `both` are the same drawing.
 
-Two documents compare by what each is to be: the older one is then as is, the newer one to be.
+Two documents compare by what each is to be: the older one is then as is, the newer one to be. A color
+means what the newer one says it does, and where that says nothing, what the older one says.
 
 ## 5. Diagnostics
 
@@ -172,8 +189,8 @@ service still has its own error.
 - two shapes, or two services, with one name; two shapes only when they share a version
 - a connection to a name that is not a shape
 - a connection written inside a service, a service inside a service
-- a second `colors` or `layout` block, a second color or position for one shape, or a second size for one
-  area
+- a second `colors` or `layout` block, a second color or position for one shape, a second meaning for one
+  color, or a second size for one area
 - a color that is not one of the eight
 - an area without a width or a height
 - a mark on anything but a shape or a connection
@@ -195,6 +212,7 @@ Checked on request, on a document without errors, like the rules of SPEC.md §9.
 | `choice-label` | a way out of a `choice` that does not say which answer it is |
 | `no-way-in` | a shape nothing leads to, other than a `start` |
 | `no-way-out` | a `step` or a `start` that leads nowhere: an `end` is missing, or a connection is |
+| `unused-color` | a meaning for a color that no shape of the document has |
 
 In a document with marks the rules look at each version as a flow of its own. What they find in only
 one of them says which: `to be, nothing leads to ...`.
@@ -232,3 +250,9 @@ the old and new services with an arrow between them. A move into or out of a ser
 
 A shape with a color of its own has it on its edge, a `store` also on its lid. It keeps that color where
 it differs between two versions, faded where it is removed: its badge says how it differs.
+
+What the colors mean stands under the flowchart, from its left edge: for each meaning a small swatch with
+an edge in that color, and the words. The row wraps where the drawing ends, and so does a long meaning.
+Only the colors of shapes in the drawing are listed, so a version leaves out a color that only the other
+one has, and `both` has one list for its two halves. The list is part of the drawing and of its size, but
+it is not a shape: no connector goes around it and nothing makes room for it.

@@ -20,7 +20,8 @@ export async function picture({ source, direction, view }: Drawn): Promise<Pictu
   const { model, doc } = compileFlow(source);
   if (!model) return { drawing: null, said: "has an error" };
   const at = model.placed || !model.shapes.length ? placeFlow(model, direction) : await client.run((elk) => layoutFlow(model, elk, direction));
-  const scene = viewScene(model, at, direction, view ?? "changes");
+  // Too small to read what the colors mean
+  const scene = viewScene({ ...model, legend: [] }, at, direction, view ?? "changes");
   const is = (...names: (string | null)[]) => names.filter(Boolean).map((n) => ` is-${n}`).join("");
   const shapes = new Set(doc.nodes.map((n) => n.name.text)).size;
   return {

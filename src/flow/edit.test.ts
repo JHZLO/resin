@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type TextChange, addShape, changesBetween, clearLayout, connect, copyFlow, keepVersion, moveToService, nameFrom, pasteFlow, place, reconnect, remove, removeService, renameService, renameShape, restore, setAsync, setColor, setConnectionLabel, setKind, setLabel, setOutcome, splitConnection } from "./edit.ts";
+import { type TextChange, addShape, changesBetween, clearLayout, connect, copyFlow, keepVersion, moveToService, nameFrom, pasteFlow, place, reconnect, remove, removeService, renameService, renameShape, restore, setAsync, setColor, setConnectionLabel, setKind, setLabel, setMeaning, setOutcome, splitConnection } from "./edit.ts";
 import { type FlowModel, NODE_KINDS, OUTCOMES, SHAPE_COLORS, compileFlow, flowVersion } from "./index.ts";
 
 const flow = `%% A small shop
@@ -178,6 +178,15 @@ describe("copy and paste", () => {
     const removed = copyFlow(plan, { shapes: ["gone"], positions: new Map([["gone", { x: -24, y: 12 }]]) });
     expect(compileFlow(removed).model!.shapes).toMatchObject([{ name: "gone", at: { x: -24, y: 12 } }]);
     expect(pasteFlow(plan, removed, { tracked: true })!.source).toContain('+ step gone2  "gone"');
+  });
+
+  it("brings what the colors of its shapes mean, and leaves the meanings that are there", () => {
+    const from = 'step a\nstep b\nstep c\ncolors {\n  blue   "By \\"hand\\""\n  red    "Late"\n  green  "Done"\n  a      blue\n  b      red\n  c      green\n}\n';
+    const copy = copyFlow(from, { shapes: ["a", "b"] });
+    const legend = (source: string) => compileFlow(source).model!.legend;
+    expect(legend(copy)).toEqual([{ color: "blue", text: 'By "hand"' }, { color: "red", text: "Late" }]);
+    expect(legend(pasteFlow('step x\ncolors {\n  red   "Lost"\n  blue  ""\n  x     red\n}\n', copy)!.source)).toEqual([{ color: "red", text: "Lost" }, { color: "blue", text: 'By "hand"' }]);
+    expect(legend(pasteFlow(from, copy)!.source)).toEqual(legend(from));
   });
 
   it("leaves out an arrow the plan has taken away, unless a shape goes with it", () => {
@@ -412,6 +421,7 @@ describe("colors", () => {
     expect(setColor(noted, ["cart"], "green")).toBe(noted.replace("blue", "green"));
     expect(setColor(noted, ["cart", "pay"], "pink")).toBe(noted.replace("blue", "pink").replace("red\n", "red\n  pay   pink\n"));
     expect(setColor(block, ["cart"], "blue")).toBe(block);
+    expect(setColor(`${flow}colors { cart blue }\n`, ["cart"], "red")).toBe(`${flow}colors { cart red }\n`);
   });
 
   it("adds to a block of any form", () => {
@@ -444,6 +454,40 @@ describe("colors", () => {
     expect(connect(start, { from: "a", to: "a" })).toBe(`${above}a -> a\n\n${below}`);
     expect(addShape(start.replace("step a", "service s {\n  step a\n}"), "end").source).toContain("}\n\nend    end1\n\ncolors {");
     expect(moveToService(start, ["a"], "s")).toContain("service s {\n  step   a\n}\n\ncolors {");
+  });
+
+  it("say what one means above the shapes, in their columns, and take it back", () => {
+    const said = setMeaning(block, "blue", " Someone  says \"go\" ");
+    expect(said).toBe(`${flow}\ncolors {\n  blue  "Someone says \\"go\\""\n  cart  blue\n  ship  red\n}\n`);
+    expect(setMeaning(said, "red", "Late")).toContain('go\\""\n  red   "Late"\n  cart  blue\n');
+    expect(setMeaning(said, "blue", "By hand")).toBe(said.replace(/"Someone.*"/, '"By hand"'));
+    expect(setMeaning(said, "blue", " ")).toBe(block);
+    expect(setMeaning(block, "blue", "")).toBe(block);
+    expect(compileFlow(said).model!.legend).toEqual([{ color: "blue", text: 'Someone says "go"' }]);
+  });
+
+  it("say what one means in a block of any form, and without one", () => {
+    const alone = setMeaning(flow, "purple", "Late");
+    expect(alone).toBe(`${flow}\ncolors {\n  purple  "Late"\n}\n`);
+    expect(setMeaning(alone, "purple", "")).toBe(flow);
+    expect(setMeaning(place(flow, new Map([["pay", { x: 0, y: 0 }]])), "red", "Late")).toBe(`${flow}\ncolors {\n  red  "Late"\n}\n\nlayout {\n  pay  0,0\n}\n`);
+    for (const colors of ["colors { cart blue }", "colors {}", 'colors { red "Late" }', 'colors {\n  red "Late" }', 'colors { red "Late"\n  cart blue\n}']) {
+      const model = compileFlow(setMeaning(`${flow}${colors}\n`, "blue", "By hand")).model!;
+      expect(model.legend, colors).toContainEqual({ color: "blue", text: "By hand" });
+      expect(model.legend, colors).toHaveLength(colors.includes("Late") ? 2 : 1);
+      expect(model.shapes[0].color, colors).toBe(colors.includes("cart") ? "blue" : null);
+    }
+  });
+
+  it("keep what one means when the last shape loses it, by any way", () => {
+    const said = `${flow}\ncolors {\n  blue  "By hand"\n  cart  blue\n}\n`;
+    const only = `${flow}\ncolors {\n  blue  "By hand"\n}\n`;
+    expect(setColor(said, ["cart"], null)).toBe(only);
+    expect(setColor(only, ["cart"], "blue")).toBe(said);
+    expect(remove(said, { shapes: ["cart"] })).toContain('colors {\n  blue  "By hand"\n}\n');
+    expect(keepVersion(said.replace("start  cart", "- start cart"), "to-be")).toContain('colors {\n  blue  "By hand"\n}\n');
+    // A shape that takes the name of the color is still a shape
+    expect(compileFlow(renameShape(said, "cart", "blue")).model).toMatchObject({ legend: [{ color: "blue", text: "By hand" }], shapes: [{ name: "blue", color: "blue" }, {}, {}] });
   });
 
   it("are for both versions, and only go with the shape that goes", () => {
@@ -736,6 +780,7 @@ describe("any edits in a row", () => {
           (s, i, t) => setAsync(s, i, waits, t),
           (s, i, t) => setOutcome(s, i, outcome, t),
           (s) => setColor(s, [name, other], color),
+          (s) => setMeaning(s, color ?? "red", said),
           (s, i, t) => reconnect(s, i, "to", other, t),
           (s, _, t) => connect(s, { from: name, to: other, label: said || null }, t),
           (s, _, t) => connect(addShape(s, kind, { name: `new${i}`, service: home, tracked: t }).source, { from: name, to: `new${i}` }, t),

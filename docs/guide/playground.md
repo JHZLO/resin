@@ -158,7 +158,7 @@ SQL DDL, at the end of the Export menu, shows the document as SQL in the side pa
 
 Start a word to see suggestions, or press Ctrl + Space to open the list before typing. At the start of a line the editor offers shape kinds, `service`, `colors`, `layout` and the names of your shapes. Inside a service it offers shape kinds.
 
-After `->` or `~>`, choose a shape by name. Type the name without backticks and the editor adds them when needed. After the target, type `p` for `pass` or `f` for `fail`. In `layout` and `colors` the list offers shape names, then the eight colors after a name in `colors`.
+After `->` or `~>`, choose a shape by name. Type the name without backticks and the editor adds them when needed. After the target, type `p` for `pass` or `f` for `fail`. In `layout` and `colors` the list offers shape names, then the eight colors after a name in `colors`. At the start of a line there it also offers the colors that do not say what they mean yet.
 
 Use Up or Down to choose, Tab or Enter to accept, and Esc to close the list. After a complete word such as the target in `cart -> pay`, Enter starts a new line. Suggestions stay out of quoted text and comments.
 
@@ -179,6 +179,8 @@ Use Up or Down to choose, Tab or Enter to accept, and Esc to close the list. Aft
 The bar over a selection changes what is selected: the kind of a shape, its color, the service it belongs to, or whether a connection is solid (`->`) or dashed (`~>`). The check and the cross make a connection a [good or a bad answer](flowcharts.md#good-and-bad-answers), in green or red. Press the same one again to take the color off. A connection that says yes or no has its color from the start. The check or the cross overrides it, and pressing that one again brings its own color back.
 
 The ring in the bar gives the edge of a shape one of eight colors, or takes its color off. Select several shapes to color them together. The menu stays open while you try one after the other, and the arrow keys walk through it; press Esc or click anywhere else to close it. The page writes the color into a [`colors` block](flowcharts.md#colors), so the layout stays as it is.
+
+Under the colors you write what the chosen one means. Press Enter, or click anywhere else, to keep it; empty the field to take it away. It then stands under the flowchart, also in the SVG and the PNG you export, and in the tooltip of that color, so you can pick the same color for the same thing. With the keyboard, Tab goes from the colors to the field and Esc goes back.
 
 ### Services on the board
 

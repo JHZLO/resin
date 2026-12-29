@@ -49,8 +49,8 @@ function pairs(before: readonly FlowLink[], after: readonly FlowLink[]): Map<Flo
   return out;
 }
 
-/** One model of two versions. It stands on the newer one's layout, if that has one. A model that holds
- *  two versions itself counts as what it is to be */
+/** One model of two versions. It stands on the newer one's layout, if that has one, and a color means what
+ *  the newer one says, if it says so. A model that holds two versions itself counts as what it is to be */
 export function diffFlow(older: FlowModel, newer: FlowModel): FlowModel {
   const [before, after] = [older, newer].map((model) => flowVersion(model, "to-be"));
   const gone: Change = { kind: "removed", details: [] };
@@ -76,7 +76,8 @@ export function diffFlow(older: FlowModel, newer: FlowModel): FlowModel {
 
   const back = before.services.filter((s) => !after.services.some((x) => x.name === s.name) && before.shapes.some((x) => x.service === s.name));
   const services = [...after.services, ...back.map((s) => ({ ...s, area: after.placed ? s.area : null }))];
-  return { shapes, connections, services, placed: after.placed };
+  const legend = [...after.legend, ...before.legend.filter((m) => !after.legend.some((x) => x.color === m.color))];
+  return { shapes, connections, services, legend, placed: after.placed };
 }
 
 /** One version out of a model that holds both. The changes are left out, or stay as marks on what differs */
