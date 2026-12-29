@@ -75,7 +75,7 @@ The SVG is ready to embed with `<img>`: with the default look it picks its ink c
 
 An error leaves standard output empty, including with `--model` and `--ast`. `--help` prints the usage to standard output and exits successfully without a file. Use `--` before a file name that starts with `-`.
 
-Drawing needs elkjs. Without it, a drawing ends with `resin: drawing needs the elkjs package (npm install elkjs)` and status 1, while the modes that print no SVG still work. So does drawing a flowchart that has a `layout` block or `--lanes`, without `--services`.
+Drawing needs elkjs. Without it, a drawing ends with `resin: drawing needs the elkjs package (npm install elkjs)` and status 1, while the modes that print no SVG still work. So does drawing a flowchart without `--services` when it has a `layout` block, or services to stand in `--lanes`.
 
 Unknown options, extra files and conflicting output modes are errors. Choose one of `--model`, `--ast`, `--lint`, `--from-sql` or `--to-sql`, or omit them for SVG. Drawing options require SVG output; only one of `--keys`, `--names` and `--services` can be given. `--markdown` requires `diff`, `--check` requires `fmt`, `--service` requires `--to-sql`, and `--infer-refs` requires `--from-sql`.
 

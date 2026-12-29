@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { pack } from "../../playground/share.ts";
+import { pack, unpack } from "../../playground/share.ts";
 
 const flow = `start visit "Opens the shop"
 service orders "Order service" {
@@ -125,6 +125,21 @@ test("keeps what is folded with the file and in its link", async ({ page, contex
   await expect(cards(page)).toHaveCount(1);
 });
 
+test("shares only the folded services that the text has", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await open(page, flow, { fold: ["gone", "payments"] });
+  await page.locator("#share").click();
+  await expect(toast(page)).toContainText("Link copied");
+  const link = await page.evaluate(() => navigator.clipboard.readText());
+  expect(await unpack(link.split("#flow:")[1])).toMatchObject({ fold: ["payments"] });
+  // It opens the file it came from, which may still have the name
+  await page.evaluate(() => { for (const [k, v] of Object.entries(localStorage)) if (k.startsWith("resin.flow.file.")) localStorage.setItem(k, JSON.stringify({ ...JSON.parse(v), fold: ["gone", "payments"] })); });
+  await page.goto("about:blank");
+  await page.goto(link);
+  await expect(card(page, "payments")).toBeVisible();
+  expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("resin.flow.file.")).length)).toBe(1);
+});
+
 test("follows the text while a service is folded", async ({ page }) => {
   await open(page, flow, { fold: ["payments"] });
   await expect(card(page, "payments")).toContainText("2 shapes");
@@ -184,6 +199,23 @@ test("goes through the folded services that differ, and the ways between them", 
   await page.keyboard.press("Enter");
   await expect(page.locator('.fl-node[data-name="bill"]')).toHaveAttribute("data-change", "added");
   await expect(page.locator("#change-count")).toHaveText("4");
+});
+
+test("goes in Both to each change of an arrow that stands for several", async ({ page }) => {
+  const plan = "service shop {\n  start order\n  step paid\n}\nservice bank {\n  step charge\n  - step refund\n}\norder -> charge\n+ paid -> charge\n- paid -> refund\n";
+  await open(page, plan, { view: "both", fold: ["shop", "bank"] });
+  const count = page.locator("#change-count");
+  await expect(count).toHaveText("2");
+  await page.locator("#viewport").focus();
+  await page.keyboard.press("n");
+  await expect(count).toHaveText("1 of 2");
+  await expect(page.locator(".fl-line.is-selected")).toHaveCount(1);
+  await expect(page.locator("#ctx")).toContainText("1 connection added, 1 connection removed");
+  await page.keyboard.press("n");
+  await expect(count).toHaveText("2 of 2");
+  await expect(card(page, "bank").and(page.locator(".is-selected"))).toHaveCount(1);
+  await page.keyboard.press("n");
+  await expect(count).toHaveText("1 of 2");
 });
 
 test("has nothing to fold in a flow without services", async ({ page }) => {

@@ -1048,14 +1048,20 @@ export class Board {
     const { x, y, w, h } = this.scene.bounds;
     // Two versions next to each other are only of use when both are in view
     if (whole || this.scene.titles.length || view.scaleFor(w, h) >= SMALL) return this.fitView(animate);
-    const s = this.scene.shapes.find((shape) => shape.kind === "start") ?? this.scene.shapes[0];
+    const { shapes, lanes } = this.scene;
+    const starts = shapes.filter((shape) => shape.kind === "start");
+    // In lanes one start can come long after another
+    if (lanes) starts.sort((a, b) => (direction === "down" ? a.y - b.y : a.x - b.x));
+    const s = starts[0] ?? shapes[0];
     if (!s) return this.fitView(animate);
     const { inset, viewport } = view;
+    // In lanes the names come before the start, unless it is far from them in a layout by hand
+    const begin = (lo: number, at: number, size: number, room: number) => (lanes && at + size / 2 - lo <= room ? lo : at - size / 2);
     // Along the way it is read the start comes first, across it in the middle; no empty ground on either side
-    const middle = (lo: number, size: number, at: number, first: number, room: number, ahead: boolean) =>
-      size <= room ? lo + size / 2 : Math.min(Math.max(ahead ? first + room / 2 : at, lo + room / 2), lo + size - room / 2);
-    const cx = middle(x, w, s.x, s.x - s.w / 2, (viewport.clientWidth - inset.left - inset.right) / READABLE, direction === "right");
-    const cy = middle(y, h, s.y, s.y - s.h / 2, (viewport.clientHeight - inset.top - inset.bottom) / READABLE, direction === "down");
+    const middle = (lo: number, size: number, at: number, own: number, room: number, ahead: boolean) =>
+      size <= room ? lo + size / 2 : Math.min(Math.max(ahead ? begin(lo, at, own, room) + room / 2 : at, lo + room / 2), lo + size - room / 2);
+    const cx = middle(x, w, s.x, s.w, (viewport.clientWidth - inset.left - inset.right) / READABLE, direction === "right");
+    const cy = middle(y, h, s.y, s.h, (viewport.clientHeight - inset.top - inset.bottom) / READABLE, direction === "down");
     view.scale = READABLE;
     view.centerOn(cx - (inset.left - inset.right) / 2 / READABLE, cy - (inset.top - inset.bottom) / 2 / READABLE, 0, animate);
   }

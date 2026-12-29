@@ -42,15 +42,18 @@ describe("services folded to one card each", () => {
     const m = folded(SHOP);
     expect(shapes(m)).toEqual(["visit", "[orders 2]", "[payments 2]", "done"]);
     expect(m.shapes[1].card).toEqual({ service: "orders", description: "Order service", count: 2 });
-    expect(m.services).toEqual([]);
     expect(lines(m)).toEqual(["visit -> orders", "orders -> payments pass", "orders -> done fail: Sold out", "payments -> done"]);
   });
 
   it("folds only the services named, and leaves the others as they are", () => {
     const m = folded(SHOP, ["payments", "gone"]);
     expect(shapes(m)).toEqual(["visit", "cart", "stock", "[payments 2]", "done"]);
-    expect(m.services.map((s) => s.name)).toEqual(["orders"]);
     expect(lines(m)).toEqual(["visit -> cart", "cart -> stock", "stock -> payments pass", "stock -> done fail: Sold out", "payments -> done"]);
+  });
+
+  it("gives each half of an arrow that a moved shape takes apart the line of its own version", () => {
+    const m = folded("service shop {\n  start order\n  - step pack\n}\nservice depot {\n  + step pack\n}\nend done\norder -> pack\n- pack -> done\n+ pack -> done\n");
+    expect(m.connections.filter((c) => c.to === "done").map((c) => [c.change?.kind, c.index, c.asIsIndex])).toEqual([["removed", 1, undefined], ["added", 2, undefined]]);
   });
 
   it("gives back the same model when there is nothing to fold", () => {

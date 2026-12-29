@@ -122,6 +122,18 @@ describe("a flow in lanes", () => {
     expect(at.get("mail")!.x - at.get("mail")!.w / 2).toBeGreaterThan(last.x + last.w);
   });
 
+  it.each(BOTH)("keeps the card of a folded service in its place between the lanes, read %s", async (direction) => {
+    const { scene } = await toFlowSvg(compile(MONTH), elk, { lanes: true, direction, fold: ["settlement", "bank"] });
+    const across = (box: { x: number; y: number }) => (direction === "down" ? box.x : box.y);
+    const [partner, finance] = ["partner", "finance"].map((name) => scene.areas.find((a) => a.name === name)!);
+    const [settlement, bank] = ["settlement", "bank"].map((name) => scene.shapes.find((s) => s.card?.service === name)!);
+    expect(scene.areas.map((a) => a.name)).toEqual(["partner", "finance"]);
+    expect([partner, settlement, finance, bank].map(across)).toEqual([partner, settlement, finance, bank].map(across).sort((a, b) => a - b));
+    // Without an open service there are no lanes
+    const cards = async (lanes: boolean) => (await toFlowSvg(compile(MONTH), elk, { lanes, direction, fold: ["partner", "settlement", "finance", "bank"] })).svg;
+    expect(await cards(true)).toBe(await cards(false));
+  });
+
   it("is drawn as before without the option, and without a service", async () => {
     const plain = compile("start a\nend b\na -> b");
     expect(hasLanes(plain)).toBe(false);

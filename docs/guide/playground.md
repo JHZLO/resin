@@ -200,7 +200,7 @@ Click an area, anywhere between its shapes, to select it.
 
 ### Folded services
 
-**Fold every service to one box**, in the dock next to the direction, shows a long flow by its services: [each is one card](flowcharts.md#folded-services), with only the arrows that lead from one to another. Press a card, or select it and press Enter, to see that service in full while the others stay folded. **Fold to one box**, in the bar of a selected service, folds it again. That button also folds a single service when none is folded. Press the button in the dock once more to open them all.
+**Fold every service to one box**, in the dock after the lanes, shows a long flow by its services: [each is one card](flowcharts.md#folded-services), with only the arrows that lead from one to another. Press a card, or select it and press Enter, to see that service in full while the others stay folded. **Fold to one box**, in the bar of a selected service, folds it again. That button also folds a single service when none is folded. Press the button in the dock once more to open them all.
 
 While a service is folded the board is for looking: the tools rest, and when you try to draw, a message offers to open every service. The text can still be edited, and the drawing follows it. Folding never changes the text, so there is nothing to undo, and a flow you laid out by hand is back as it was when every service is open.
 

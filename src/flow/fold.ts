@@ -60,7 +60,8 @@ export function foldFlow(model: FlowModel, names: readonly string[]): FlowModel 
   const only = <T extends object>(item: T, kind: ChangeKind, details: string[] = []) => ({ ...item, change: { kind, details } });
   const out: FlowModel = {
     placed: false,
-    services: model.services.filter((s) => !folded.has(s.name)).map((s) => ({ ...s, area: null })),
+    // Also the folded ones: their cards stand in that order between the lanes
+    services: model.services.map((s) => ({ ...s, area: null })),
     legend: model.legend,
     shapes: [
       ...shapes.flatMap(({ s, was, now }): FlowShape[] => {
@@ -76,7 +77,9 @@ export function foldFlow(model: FlowModel, names: readonly string[]): FlowModel 
       const seen = (link: FlowLink | undefined) => (link && link.from === link.to && link.from !== c.from ? undefined : link);
       const [a, b] = [seen(was), seen(now)];
       if (a && b && a.from === b.from && a.to === b.to) return [{ ...b, ...(c.change && { change: { ...c.change, was: a } }) }];
-      return [...(a ? [only(a, "removed")] : []), ...(b ? [only(b, "added")] : [])];
+      // A line of its own for each version is now the line of one connection each
+      const apart = ({ asIsIndex: _, ...link }: FlowLink, index = link.index): FlowLink => ({ ...link, index });
+      return [...(a ? [only(apart(a, a.asIsIndex), "removed")] : []), ...(b ? [only(apart(b), "added")] : [])];
     }),
   };
   return { ...out, connections: joinLinks(out.shapes, out.connections) };

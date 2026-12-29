@@ -111,8 +111,9 @@ The drawing can be asked for in lanes: one area for each service that has shapes
 order the services are written, all equally long, with the flow running through them. A shape stands
 farther along than what leads to it, whatever lane that is in, unless the connection closes a loop.
 Shapes outside every service stand before the first lane or after the last one, where the flow meets
-them, without an area. Like the direction, lanes are not part of the document, and a `layout` block
-keeps its places with them and without them. A flow without services is laid out as usual.
+them, without an area, and the card of a folded service (§7) stands where its lane would be. Like the
+direction, lanes are not part of the document, and a `layout` block keeps its places with them and
+without them. A flow without services, or with every one folded, is laid out as usual.
 
 With a `layout` block, each entry is where the **middle** of a shape is, in drawing units, x to the
 right and y down. A shape without an entry is put next to the shape that leads to it, on free ground.

@@ -70,6 +70,19 @@ test("gives every service a lane, takes it back with undo, and keeps it in the f
   await expect.poll(() => lengths(page)).toBe(1);
 });
 
+for (const direction of ["down", "right"]) {
+  test(`begins at the names of the lanes on a phone, read ${direction}`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 780 });
+    await open(page, flow, { lanes: true, direction });
+    const head = (await page.locator(".bar").boundingBox())!;
+    for (const name of direction === "down" ? ["shop"] : ["shop", "bank", "mail"]) {
+      const box = (await page.locator(`.fl-service[data-service="${name}"] .fl-area-name`).boundingBox())!;
+      expect(box.x).toBeGreaterThan(0);
+      expect(box.y).toBeGreaterThan(head.y + head.height);
+    }
+  });
+}
+
 test("has no lanes to give without a service, and says so", async ({ page }) => {
   await open(page, 'start cart\nend done\ncart -> done\n', { lanes: "yes" });
   await expect(lanes(page)).toBeDisabled();

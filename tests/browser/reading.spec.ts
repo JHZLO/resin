@@ -87,6 +87,46 @@ test("steps through the changes of a flowchart for reading, and changes nothing"
   expect(await stored(page)).toEqual(before);
 });
 
+test("folds and opens the services of a flowchart for reading, and keeps nothing of it", async ({ page }) => {
+  await read(page, { lanes: true, source: "service shop {\n  start asked\n  step ship\n}\nservice bank {\n  step pay\n}\nasked -> pay\npay -> ship\n" });
+  const before = await stored(page);
+  const card = (service: string) => page.locator(`.fl-node.is-card:not(.is-leaving)[data-name="service \`${service}\`"]`);
+  await expect(page.locator("#lanes")).toBeHidden();
+  await page.locator("#fold").click();
+  await expect(card("shop")).toBeVisible();
+  await expect(card("bank")).toBeVisible();
+  // A press opens one, and the bar has only what folds it again
+  await card("shop").click();
+  await expect(shape(page, "ship")).toBeVisible();
+  await expect(page.locator("#ctx button:visible")).toHaveText("Fold");
+  await page.locator("#ctx button:visible").click();
+  await page.locator("#viewport").focus();
+  await page.keyboard.press("Enter");
+  await expect(shape(page, "ship")).toBeVisible();
+  await shape(page, "ship").dblclick();
+  await expect(page.locator(".writer:visible")).toHaveCount(0);
+  await expect(page.locator("#toast")).not.toContainText("to draw");
+  await page.locator("#fold").click();
+  await expect(card("bank")).toHaveCount(0);
+  await shape(page, "ship").click();
+  await expect(page.locator("#ctx")).toBeHidden();
+  await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+  expect(await stored(page)).toEqual(before);
+
+  // Neither when it gets another name
+  await page.locator("#fold").click();
+  await page.locator(".kinds a[aria-current]").click();
+  const mine = page.locator("#files-menu .card").filter({ has: page.getByRole("button", { name: "Refund", exact: true }) });
+  await mine.hover();
+  await mine.getByRole("button", { name: "Rename" }).click();
+  await page.getByRole("textbox", { name: "Name", exact: true }).fill("Money back");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => titles(page)).toEqual(["Money back"]);
+  await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+  const settings = (all: [string, string][]) => all.filter(([k]) => k.startsWith("resin.flow.file.")).map(([, v]) => ({ ...JSON.parse(v), title: "" }));
+  expect(settings(await stored(page))).toEqual(settings(before));
+});
+
 test("keeps a flowchart for reading apart from the files of one's own", async ({ page }) => {
   await page.goto(await link());
   await expect(page.locator("#document-name")).toHaveText("Refund");

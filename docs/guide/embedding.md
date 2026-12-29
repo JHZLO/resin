@@ -42,7 +42,7 @@ A page can also show an ERD or a flowchart without any code: a [reading link](pl
   allow="clipboard-write" style="width: 100%; height: 480px; border: 0"></iframe>
 ```
 
-The whole drawing is fitted into the frame. A reader can zoom, step through the changes of a flowchart and export the drawing, but not change what the page shows. `allow="clipboard-write"` lets them use Copy image and copy links from the frame. The drawing starts in the light or dark theme of the reader's system.
+The whole drawing is fitted into the frame. A reader can zoom, step through the changes of a flowchart, fold its services and export the drawing, but not change what the page shows. `allow="clipboard-write"` lets them use Copy image and copy links from the frame. The drawing starts in the light or dark theme of the reader's system.
 
 **Edit a copy** works in the frame too, but browsers keep what a frame stores apart from the playground's own page. To have the copy among their files, a reader opens the link in a tab of its own.
 

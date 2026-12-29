@@ -45,6 +45,13 @@ export function foldOf(fold: unknown): string[] | undefined {
 }
 export const sameFold = (a: Pick<FlowFile, "fold">, b: Pick<FlowFile, "fold">): boolean => JSON.stringify(a.fold) === JSON.stringify(b.fold);
 
+/** How a flowchart is shown, as it was stored or shared: only what is understood */
+const shownAs = (v: Partial<Record<"direction" | "view" | "lanes", unknown>>): Pick<Snapshot, "direction" | "view" | "lanes"> => ({
+  direction: v.direction === "down" ? "down" : "right",
+  view: viewOf(v.view),
+  lanes: isOn(v.lanes),
+});
+
 const isFile = (v: unknown): v is FlowFile => {
   const f = v as Partial<FlowFile> | null;
   return typeof f === "object" && f !== null && typeof f.id === "string" && typeof f.title === "string" && typeof f.source === "string" && typeof f.at === "number";
@@ -61,9 +68,7 @@ export function readLink(value: unknown): LinkedFlow | null {
   return {
     title: typeof link.title === "string" ? link.title.slice(0, 120) : "Shared flowchart",
     source: link.source,
-    direction: link.direction === "down" ? "down" : "right",
-    view: viewOf(link.view),
-    lanes: isOn(link.lanes),
+    ...shownAs(link),
     reading: isOn(link.reading),
     fold: foldOf(link.fold),
   };
@@ -93,7 +98,7 @@ export class FlowFiles {
   private read(key: string): FlowFile | null {
     try {
       const file: unknown = JSON.parse(this.storage!.getItem(key)!);
-      return isFile(file) ? { ...file, direction: file.direction === "down" ? "down" : "right", view: viewOf(file.view), lanes: isOn(file.lanes), reading: isOn(file.reading), fold: foldOf(file.fold) } : null;
+      return isFile(file) ? { ...file, ...shownAs(file), reading: isOn(file.reading), fold: foldOf(file.fold) } : null;
     } catch {
       return null;
     }
@@ -142,7 +147,7 @@ export class FlowFiles {
       const raw = JSON.parse(value);
       if (!Array.isArray(raw)) return [];
       return raw.flatMap((v): Snapshot[] => typeof v?.source === "string" && Number.isSafeInteger(v.at) && Number.isFinite(new Date(v.at).getTime())
-        ? [{ source: v.source, direction: v.direction === "down" ? "down" : "right", view: viewOf(v.view), lanes: isOn(v.lanes), at: v.at }] : [])
+        ? [{ source: v.source, ...shownAs(v), at: v.at }] : [])
         .sort((a, b) => b.at - a.at).slice(0, LIMIT);
     } catch {
       return [];

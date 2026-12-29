@@ -152,7 +152,7 @@ let flowOf: { model: FlowModel | null; fold?: string[] } = { model: null };
 /** While a service is folded the board is for looking: it does not show all that an edit would change */
 const resting = (): boolean => flow !== compiled.model;
 /** True while the hand cannot draw. When that is for a folded service it says so */
-function rests(): boolean {
+function refuses(): boolean {
   if (resting() && !file.reading) toast("Open the services to draw", { label: "Open all", run: () => foldServices([]) });
   return board.locked;
 }
@@ -461,8 +461,8 @@ const linkOf = (key: string): FlowLink | undefined => links().find((l) => l.key 
 const indexOf = (key: string): number => linkOf(key)?.index ?? -1;
 /** The same connection in the model of both versions */
 function wholeOf(key: string): FlowLink | undefined {
-  const link = linkOf(key);
-  return link && flow?.connections.find((c) => c.from === link.from && c.to === link.to && [c.index, c.asIsIndex, c.change?.was?.index].includes(link.index));
+  const index = indexOf(key);
+  return compiled.model?.connections.find((c) => c.index === index || c.asIsIndex === index || c.change?.was?.index === index);
 }
 /** The connections of the text that a connector stands for: several, between folded services */
 const indexesOf = (link: FlowLink | undefined): number[] => (link ? [link.index, ...(link.asIsIndex === undefined ? [] : [link.asIsIndex]), ...indexesOf(link.change?.was), ...(link.parts ?? []).flatMap(indexesOf)] : []);
@@ -570,7 +570,7 @@ const board = new Board(byId("viewport"), byId("content"), {
   enclose: (area, names, half) => enclose(inText(area, half), names, half),
   rename: (part) => write(part),
   open: (card) => openService(card),
-  refused: () => void rests(),
+  refused: () => void refuses(),
   frame: (animate) => {
     bar.place(animate);
     byId("zoom-level").textContent = `${Math.round(board.view.scale * 100)}%`;
@@ -707,7 +707,7 @@ function placeOf(part: Part): { at: FlowPoint; width: number } | null {
 }
 
 function write(part: Part, fresh = false): void {
-  if (rests()) return;
+  if (refuses()) return;
   const place = placeOf(part);
   writing = { ...part, fresh, at: place?.at };
   if (!place) return;
@@ -847,9 +847,7 @@ const bar = new Bar(byId("ctx"), board, {
   },
   remove: () => removeSelected(true),
 });
-// Who only reads has no use for its buttons, but for the one that opens a service and what it says of a change
-const note = byId("ctx").querySelector<HTMLElement>(".ctx-note")!;
-bar.quiet = () => board.busy || writer.open || tool !== null || !flow || (file.reading === true && !resting() && note.hidden === true);
+bar.quiet = () => board.busy || writer.open || tool !== null || !flow;
 
 function writeSelected(): void {
   const name = only();
@@ -863,7 +861,7 @@ const isThere = (name: string): boolean => shapeOf(name)?.change?.kind !== "remo
 const thereIn = (service: string): string[] => shapesIn(service).filter(isThere);
 
 function removeSelected(animate: boolean): void {
-  if (rests()) return;
+  if (refuses()) return;
   const { shapes, line, service } = board.selection;
   const half = hand();
   if (service) {
@@ -886,6 +884,8 @@ const many = (n: number, what: string): string => `${n} ${what}${n === 1 ? "" : 
 
 function syncBar(animate = true): void {
   const { shapes, line, service } = board.selection;
+  // The bar then has what folds and opens a service, and what it says of a change
+  const looking = resting() || file.reading === true;
   const index = changeIndex();
   if (!changeSteps.hidden) syncCount(index);
   const part = changes[index];
@@ -894,12 +894,13 @@ function syncBar(animate = true): void {
     const l = board.scene.lines.find((x) => x.key === line);
     const change = part?.change;
     const note = l && change ? change.details.join(", ") || `${change.kind} arrow from ${labelOf(l.from)} to ${labelOf(l.to)}` : "";
-    if (resting()) return bar.show(note ? { is: "note", note } : null, animate);
+    if (looking) return bar.show(note ? { is: "note", note } : null, animate);
     return bar.show(l ? { is: "line", async: l.async, outcome: l.outcome, note, back: backOf([l]) } : null, animate);
   }
   if (service) {
     const [all, there] = [shapesIn(service), thereIn(service)];
-    return bar.show({ is: "service", count: there.length, sized: Boolean(areaOf(service)), rests: resting(), back: all.length && !there.length ? "gone" : null });
+    if (looking && !all.length) return bar.show(null);
+    return bar.show({ is: "service", count: there.length, sized: Boolean(areaOf(service)), rests: looking, back: all.length && !there.length ? "gone" : null });
   }
   if (!picked.length) return bar.show(null);
   const services = new Set(picked.map((s) => s.service));
@@ -915,7 +916,7 @@ function syncBar(animate = true): void {
       if (!note) note = hand() ? `Now ${oneLine(part.label)}` : `Was ${oneLine(was.label)}`;
     } else if (kind !== "removed" || view() === "both") note = kind;
   }
-  if (resting()) return bar.show(name && picked[0].card?.count ? { is: "card", note } : note ? { is: "note", note } : null, animate);
+  if (looking) return bar.show(name && picked[0].card?.count ? { is: "card", note } : note ? { is: "note", note } : null, animate);
   bar.show({
     is: "shapes",
     count: picked.length,
@@ -1112,17 +1113,17 @@ byId("undo").addEventListener("click", () => step(true, true));
 byId("redo").addEventListener("click", () => step(false, true));
 
 /** Give the shapes back to the automatic layout, in one direction, with lanes or without */
-function tidy(how: { turn?: Direction; lanes?: boolean } = {}): void {
+function tidy(e: MouseEvent, how: { turn?: Direction; lanes?: boolean } = {}): void {
   if (typing) readTyped();
   const was = compiled.model?.placed;
   if (!flow || (was && resting())) return;
   if (was) files.checkpoint(file);
-  apply(clearLayout(source()), { ...how, fit: "always" });
+  apply(clearLayout(source()), { ...how, animate: e.detail > 0, fit: "always" });
   if (was) toast("Laid out again", undoEdit);
 }
-byId("tidy").addEventListener("click", () => tidy());
-byId("direction").addEventListener("click", () => tidy({ turn: file.direction === "down" ? "right" : "down" }));
-byId("lanes").addEventListener("click", () => tidy({ lanes: !file.lanes }));
+byId("tidy").addEventListener("click", (e) => tidy(e));
+byId("direction").addEventListener("click", (e) => tidy(e, { turn: file.direction === "down" ? "right" : "down" }));
+byId("lanes").addEventListener("click", (e) => tidy(e, { lanes: !file.lanes }));
 
 // ---- folded services ----
 
@@ -1180,7 +1181,7 @@ for (const [i, kind] of TOOLS.entries()) {
 }
 
 function setTool(kind: Tool | null, animate = true): void {
-  if (kind && rests()) return;
+  if (kind && refuses()) return;
   tool = kind;
   board.setTool(kind);
   if (kind && (kind === "service" || !board.selection.line)) board.select({ shapes: new Set(), line: null });
@@ -1250,7 +1251,7 @@ function enclose(area: FlowRect, names: string[], half: string, animate = true):
 /** Without a selected arrow, in `both` it is there to be */
 function placeInMiddle(kind: Tool): void {
   const model = compiled.model;
-  if (!model || rests()) return;
+  if (!model || refuses()) return;
   const middle = inText(board.center(), "");
   if (kind === "service") {
     const { scene } = board;
@@ -1292,7 +1293,7 @@ function boardHasKeys(): boolean {
   if (document.activeElement?.closest("input, textarea, select, .cm-editor, .menu") || document.querySelector(".files:not([hidden])")) return false;
   if (boardPane.inert || board.busy || writer.open || window.getSelection()?.toString()) return false;
   if (typing) readTyped();
-  return !rests();
+  return !refuses();
 }
 
 function selectionText() {
@@ -1396,7 +1397,7 @@ function arrow(dx: number, dy: number, e: KeyboardEvent): void {
     return say(labelOf(best));
   }
   // Held down after it has chosen a shape, the key does not go on to move it
-  if ((e.repeat && !nudging) || rests()) return;
+  if ((e.repeat && !nudging) || refuses()) return;
   nudging = true;
   const by = STEP * (e.shiftKey ? 4 : 1);
   const names = (service ? shapesIn(service) : [...board.selection.shapes]).map(ownName);
@@ -1428,7 +1429,7 @@ document.addEventListener("keydown", (e) => {
     }
     return;
   }
-  if (target === shortcuts || ((!file.reading || resting()) && bar.key(e))) return;
+  if (target === shortcuts || bar.key(e)) return;
   // The colors stay open after a choice, and Undo takes it back from there
   const undoes = command && /^[yz]$/i.test(e.key) && target.closest(".is-colors");
   if (target.closest(".menu") && !undoes) return;
@@ -1451,7 +1452,7 @@ document.addEventListener("keydown", (e) => {
   }
   if (!flow) return;
   // Who only reads goes from shape to shape and from change to change, and into a folded service
-  if (file.reading && !ARROWS[e.key] && e.key.toLowerCase() !== "n" && !(e.key === "Enter" && resting())) return;
+  if (file.reading && !ARROWS[e.key] && e.key.toLowerCase() !== "n" && e.key !== "Enter") return;
   if (command && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "d" && boardHasKeys()) {
     const part = selectionText();
     if (!part) return;
@@ -1499,13 +1500,17 @@ const viewPill = new Pill(byId("view-row"));
 const changeSteps = byId("change-steps");
 const changeCount = byId("change-count");
 let changes: (FlowShape | FlowLink)[] = [];
+/** The change that was gone to last. In Both a connector between folded services can stand for several */
+let visited = -1;
 
 function changeIndex(): number {
   if (changeSteps.hidden || !flow) return -1;
   const { line } = board.selection;
   if (line) {
-    const link = wholeOf(line);
-    return link ? changes.indexOf(link) : -1;
+    const link = linkOf(line);
+    const own = indexesOf(link);
+    const all = changes.flatMap((p, i) => ("name" in p || p.from !== link?.from || p.to !== link.to || !indexesOf(p).some((n) => own.includes(n)) ? [] : [i]));
+    return all.includes(visited) ? visited : (all[0] ?? -1);
   }
   const name = ownName(only() ?? "");
   return name ? changes.findIndex((p) => "name" in p && p.name === name) : -1;
@@ -1526,6 +1531,7 @@ function visitChange(by: number, animate: boolean): void {
   const part = changes[index];
   const kind = part.change!.kind;
   if (tool) setTool(null, animate);
+  visited = index;
   let what: string;
   if ("name" in part) {
     const name = part.name + (view() === "both" && kind === "removed" ? AS_IS : "");
@@ -1533,7 +1539,7 @@ function visitChange(by: number, animate: boolean): void {
     board.reveal(name, animate, true);
     what = labelOf(name);
   } else {
-    const key = links().find(({ link }) => link.index === part.index && link.from === part.from && link.to === part.to)!.key;
+    const key = links().find(({ link }) => link.from === part.from && link.to === part.to && indexesOf(link).includes(part.index))!.key;
     const line = board.scene.lines.find((l) => l.key === key)!;
     board.select({ shapes: new Set(), line: key }, animate);
     board.revealLabel(labelBox(line), animate, true);
@@ -1781,13 +1787,16 @@ const gallery = new Gallery<Drawn, FlowFile>(byId("files-menu"), [{ source: chec
     if (f.id !== file.id) open(latest(f));
   },
   rename(f, title) {
-    if (f.id !== file.id) {
+    const isOpen = f.id === file.id;
+    // How the open one is looked at is not kept when it is only for reading
+    if (!isOpen || file.reading) {
       const current = latest(f);
-      return void keep({ ...current, title }, current);
+      keep({ ...current, title }, current);
     }
+    if (!isOpen) return;
     file.title = title;
     syncTitle();
-    save();
+    if (!file.reading) save();
   },
   copy(f) {
     saveNow();
@@ -1826,7 +1835,7 @@ byId("open-history").addEventListener("click", () => {
     kinds.close({ focus: true });
     if (file.id !== id) return;
     const text = editor.view.state.toText(version.source).toString();
-    if (text === source() && file.direction === version.direction && file.view === version.view && file.lanes === version.lanes) return toast("This version is already open");
+    if (matches({ ...version, source: text }, { ...file, source: source() })) return toast("This version is already open");
     files.checkpoint(file);
     undecided = false;
     board.select({ shapes: new Set(), line: null });
@@ -1946,11 +1955,13 @@ byId("copy-source").addEventListener("click", () => void copy(source(), "Source 
 // ---- links ----
 
 const LINK = "#flow:";
+/** The folded services that the text has */
+const foldIn = (fold: string[] | undefined, { services }: CompileFlowResult["doc"]): string[] | undefined => foldOf(fold?.filter((name) => services.some((s) => s.name.text === name)));
 /** A link to the open file. It carries everything but which file of this browser it is,
  *  and the folded services that the text no longer has */
 async function linkTo(reading: FlowFile["reading"]): Promise<string> {
   const { id: _id, at: _at, ...carried } = file;
-  return `${location.origin}${location.pathname}${LINK}${await pack({ v: 1, ...carried, source: source(), reading, fold: resting() ? file.fold : undefined })}`;
+  return `${location.origin}${location.pathname}${LINK}${await pack({ v: 1, ...carried, source: source(), reading, fold: foldIn(file.fold, compiled.doc) })}`;
 }
 byId("share").addEventListener("click", async () => copy(await linkTo(file.reading), "Link copied"));
 async function copyReadingLink(): Promise<void> {
@@ -1974,7 +1985,9 @@ async function openLink(): Promise<boolean> {
     if (!shared) throw new Error("no source");
     // An unfinished edit may have changed the very file this link used to open.
     flush();
-    const same = files.list().filter((f) => matches(f, shared) && sameFold(f, shared) && f.reading === shared.reading);
+    const { doc } = compileFlow(shared.source);
+    shared.fold = foldIn(shared.fold, doc);
+    const same = files.list().filter((f) => matches(f, shared) && sameFold({ fold: foldIn(f.fold, doc) }, shared) && f.reading === shared.reading);
     const had = same.find((f) => f.title === shared.title) ?? same[0];
     open(had ?? { ...shared, ...newFile(shared.title, shared.source, shared.direction) });
     if (!had) save();
@@ -1995,7 +2008,7 @@ window.addEventListener("hashchange", () => void openLink());
 // The same file in another tab: the one that is not in use follows
 function followFile(): void {
   // The view that is chosen while reading is not kept, and nothing else changes
-  if (saveTimer || writer.open || board.busy || files.unsaved(file) || file.reading) return;
+  if (saveTimer || writer.open || document.activeElement?.closest(".meaning") || board.busy || files.unsaved(file) || file.reading) return;
   const other = files.changed(file);
   if (other) open(other);
 }

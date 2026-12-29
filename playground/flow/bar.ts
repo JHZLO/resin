@@ -13,8 +13,8 @@ export const KIND_NAMES: Record<NodeKind, string> = { start: "Start", step: "Ste
 export type Subject =
   | { is: "shapes"; count: number; /** Of the one shape selected */ kind: NodeKind | null; /** undefined: not all in one */ service: string | null | undefined; /** undefined: not all in one */ color: ShapeColor | null | undefined; /** What the colors mean */ legend: readonly FlowMeaning[]; services: readonly { name: string; description: string | null }[]; note: string; advice?: string; pending: boolean; back: Back }
   | { is: "line"; async: boolean; outcome: Outcome | null; note: string; back: Back }
-  | { is: "service"; /** The shapes in it */ count: number; /** Its area has a size of its own */ sized: boolean; /** Others are folded, and nothing can be edited */ rests: boolean; back: Back }
-  /** A folded service, and anything else while there is one: only to be read */
+  | { is: "service"; /** The shapes in it */ count: number; /** Its area has a size of its own */ sized: boolean; /** The board is only for looking */ rests: boolean; back: Back }
+  /** While the board is only for looking: a folded service, and what is said of a change */
   | { is: "card" | "note"; note: string };
 
 /** What can be taken back to how it is: some of it ("changed"), or all of it because it is gone ("gone") */
@@ -284,7 +284,7 @@ export class Bar {
       const end = restore + button('data-do="remove"', "Delete (Backspace)", ICONS.remove);
       const area = button('data-do="write"', "Name (Enter)", ICONS.text) + button('data-do="fit"', "Fit to its shapes", ICONS.fit) + button('data-do="fold"', "Fold to one box", ICONS.fold) + button('data-do="dissolve"', "Remove the area, keep its shapes", ICONS.dissolve) + button('data-do="remove"', "", ICONS.remove);
       const folds = shape === "card" ? button('data-do="open"', "Open (Enter)", ICONS.open, "Open") : shape === "opened" ? button('data-do="fold"', "Fold to one box", ICONS.fold, "Fold") : "";
-      this.box.classList.toggle("is-read", rests);
+      this.box.classList.toggle("is-bare", rests);
       this.inner.hidden = shape === "note";
       if (rests) this.inner.innerHTML = folds;
       else if (gone) this.inner.innerHTML = `<span class="ctx-count"></span>${restore}`;

@@ -62,7 +62,8 @@ export function layoutLanes(model: FlowModel, direction: Direction): { at: Map<s
   }
   const middle = [0];
   for (let r = 1; r < rows; r++) middle[r] = middle[r - 1] + up(long[r - 1] / 2 + gap[r - 1] + long[r] / 2);
-  const heading = new Map(model.services.map((s) => [s.name, serviceWidth(s.name, s.description)]));
+  const own = used(model);
+  const heading = new Map(own.map((i) => model.services[i]).map((s) => [s.name, serviceWidth(s.name, s.description)]));
   const start = -up(long[0] / 2 + (down ? AREA.top + 18 : SIDE)) - STEP / 2;
   const length = Math.max(middle[rows - 1] + up(long[rows - 1] / 2 + SIDE) + STEP / 2 - start, down ? 0 : up(Math.max(...heading.values())));
 
@@ -70,10 +71,10 @@ export function layoutLanes(model: FlowModel, direction: Direction): { at: Map<s
   const at = new Map<string, FlowPoint>();
   const areas = new Map<string, FlowRect>();
   let edge = STEP / 2;
-  for (const k of [...new Set([...used(model), ...lane.values()])].sort((a, b) => a - b)) {
+  for (const k of [...new Set([...own, ...lane.values()])].sort((a, b) => a - b)) {
     const { place, lo, hi } = acrossOf(names.filter((n) => lane.get(n) === k), ahead, links, row, lane, size);
-    const service = model.services[k]?.name;
-    const width = laneWidth(Math.max(hi - lo + 2 * SIDE, down ? (heading.get(service) ?? 0) : 0));
+    const service = own.includes(k) ? model.services[k].name : undefined;
+    const width = laneWidth(Math.max(hi - lo + 2 * SIDE, down ? (heading.get(service!) ?? 0) : 0));
     // On the grid, and rather farther from the heading than closer to it
     const line = edge + width / 2 + up(-(lo + hi) / 2);
     for (const [name, off] of place) at.set(name, down ? { x: line + off, y: middle[row.get(name)!] } : { x: middle[row.get(name)!], y: line + off });
@@ -83,18 +84,20 @@ export function layoutLanes(model: FlowModel, direction: Direction): { at: Map<s
   return { at, areas };
 }
 
-/** The lane of every shape: the place of its service among the services. Shapes outside every service go to
- *  the side of the flow where they meet it, before the first lane or after the last one, and those that are
- *  connected stay together */
+/** The lane of every shape: the place of its service among the services, also of one that is folded.
+ *  Shapes outside every service go to the side of the flow where they meet it, before the first lane or
+ *  after the last one, and those that are connected stay together */
 function lanesOf(model: FlowModel, links: readonly FlowLink[]): Map<string, number> {
   const index = new Map(model.services.map((s, i) => [s.name, i]));
-  const service = new Map(model.shapes.map((s) => [s.name, s.service]));
   const lane = new Map<string, number>();
-  for (const s of model.shapes) if (s.service !== null) lane.set(s.name, index.get(s.service)!);
-  const lanes = used(model);
-  const outside = model.shapes.filter((s) => s.service === null).map((s) => s.name);
+  for (const s of model.shapes) {
+    const service = s.service ?? s.card?.service;
+    if (service !== undefined) lane.set(s.name, index.get(service)!);
+  }
+  const lanes = [...new Set([...used(model), ...lane.values()])].sort((a, b) => a - b);
+  const outside = model.shapes.filter((s) => !lane.has(s.name)).map((s) => s.name);
   for (const part of parts(outside, links)) {
-    const meets = links.flatMap((c) => (part.has(c.from) === part.has(c.to) ? [] : [lanes.indexOf(index.get(service.get(part.has(c.from) ? c.to : c.from)!)!)]));
+    const meets = links.flatMap((c) => (part.has(c.from) === part.has(c.to) ? [] : [lanes.indexOf(lane.get(part.has(c.from) ? c.to : c.from)!)]));
     const after = meets.reduce((sum, k) => sum + k, 0) > (meets.length * (lanes.length - 1)) / 2;
     for (const n of part) lane.set(n, after ? model.services.length : -1);
   }

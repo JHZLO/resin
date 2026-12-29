@@ -16,7 +16,7 @@ accepted -> charge  "no"
 
 A document says what is true about the flow, not how to draw it, so the flow can be checked as well as drawn. What you choose by hand, the [color](#colors) of a shape and [where it stands](#layout), is kept in blocks of its own at the end. Draw it on the [command line](cli.md#flowcharts), with the [library](library.md#flowcharts), or in the [playground](playground.md#flowcharts), where you can also draw by hand and let resin write the text.
 
-The npm package reads flowcharts from version 1.1.0 on, `\n` in their text and `colors` from 1.2.0 on, and what a color means from 1.3.0 on.
+The npm package reads flowcharts from version 1.1.0 on, `\n` in their text and `colors` from 1.2.0 on, and what a color means from 1.3.0 on. Lanes and folded services are drawn from 1.3.0 on too.
 
 ## Shapes
 
@@ -198,6 +198,7 @@ npx resin repair.flow --down --lanes > repair.svg
 - The lanes stand in the order you write the services, and are all equally long.
 - An arrow leads forward unless it closes a loop.
 - A shape outside every service stands beside the lanes, on the side where the flow meets it.
+- The card of a [folded service](#folded-services) stands where its lane would be. With every service folded there are no lanes.
 - In a flow [as is and to be](#as-is-and-to-be) a shape that moves between services stands in its new lane, also as it is today. There it says which service it is in.
 - With a [layout](#layout) the shapes and the services stay where that puts them.
 
