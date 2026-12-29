@@ -16,6 +16,7 @@ the grammar; the parser then points old syntax at its new form.
 - What a color means in a flowchart: `blue "A person does this"` in the `colors` block, or the field under the colors in the bar over a shape. The drawing lists it under the flowchart, in every view and in the SVG and the PNG. See [Colors](https://jhzlo.github.io/resin/docs/flowcharts/#colors).
 - Fold the services of a flowchart: each one becomes a single card, with only the arrows between them. On the board press the new button in the dock, and then a card to open that service alone. The command line has `--services` and the library `fold`. See [Folded services](https://jhzlo.github.io/resin/docs/flowcharts/#folded-services).
 - Lanes for a flowchart with several services: each service is one lane beside the others, and the flow runs through them in the order of time. A button in the dock of the flowchart page, `--lanes` on the command line, `lanes` in the library. See [Lanes](https://jhzlo.github.io/resin/docs/flowcharts/#lanes).
+- The site counts its visits, without cookies, and sends nothing from your documents. See [Documents and recovery](https://jhzlo.github.io/resin/docs/playground/#documents-and-recovery).
 
 ### Fixed
 

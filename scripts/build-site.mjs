@@ -135,11 +135,29 @@ const social = (title, description) => `<meta property="og:type" content="websit
 <meta property="og:image:alt" content="${esc(t("resin: ERDs and flowcharts, written as text. Two tables joined by a key, and a payment as a flowchart."))}">
 <meta name="twitter:card" content="summary_large_image">`;
 
+/**
+ * Counts visits with GoatCounter, without cookies, and only on the site itself, not in a copy of it. The counter leaves out
+ * what stands after the # of an address, which is a document. The title is from here: a flowchart puts its name in the page's
+ */
+const counter = (title) => `<script>
+  if (self === top && !window.leaving && location.href.indexOf("${SITE}") === 0) try {
+    goatcounter = { title: ${JSON.stringify(title)}, referrer: sessionStorage.getItem("resin.from") };
+    sessionStorage.removeItem("resin.from");
+    var script = document.createElement("script");
+    script.src = "https://gc.zgo.at/count.v5.js";
+    script.integrity = "sha384-atnOLvQb9t+jTSipvd75X2yginT4PjVbqDdlJAmxMm+wYElFmeR6EmLP5bYeoRVQ";
+    script.crossOrigin = "anonymous";
+    script.dataset.goatcounter = "https://jhzlo-resin.goatcounter.com/count";
+    document.head.append(script);
+  } catch (e) {}
+</script>`;
+
 /** On an English page: a visitor who chose another language, or whose browser prefers one, goes to the page
  *  in that language before anything loads. The other pages stay as they are, so nothing goes in circles.
  *  Where the browser keeps nothing, English could never be chosen, so the address alone decides.
- *  Links to the playground from the time when it was at the start of the site go on to it */
-const forward = (path) => `<script>(function(l){${path ? "" : 'if(location.hash.indexOf("#erd:")===0)location.replace("playground/"+location.hash);else '}if(l!=="en")try{localStorage.length;location.replace("${rootOf(path)}"+l+"/${path}"+location.search+location.hash)}catch(e){}})(${PICK_LANGUAGE})</script>`;
+ *  Links to the playground from the time when it was at the start of the site go on to it.
+ *  The next page would only know this one as where the visitor came from, so it is told */
+const forward = (path) => `<script>(function(l){function go(to){try{sessionStorage.setItem("resin.from",document.referrer)}catch(e){}window.leaving=true;location.replace(to)}${path ? "" : 'if(location.hash.indexOf("#erd:")===0)go("playground/"+location.hash);else '}if(l!=="en")try{localStorage.length;go("${rootOf(path)}"+l+"/${path}"+location.search+location.hash)}catch(e){}})(${PICK_LANGUAGE})</script>`;
 
 /** What the head of the landing page and of a page of the docs share */
 function head(path, title, description, sheet, scheme) {
@@ -161,7 +179,8 @@ ${social(title, description)}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+${type}:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="${root}assets/${sheet}">`;
+<link rel="stylesheet" href="${root}assets/${sheet}">
+${counter(title)}`;
 }
 
 function siteHead(path) {
@@ -567,7 +586,7 @@ async function renderPlayground() {
     let html = await readFile(`playground/${folder}index.html`, "utf8");
     const [, title, description] = /<title>(.*?)<\/title>\s*<meta name="description" content="(.*?)">/.exec(html);
     // The page stays self-contained: its icon is the mark as a data URL
-    const parts = { "<!--SOCIAL-->": social(title, description), "<!--LANGUAGE-->": LANGUAGE_HEAD, "<!--HEADER-->": header(folder ? "flow" : "erd"), "<!--LANGUAGE-MENU-->": LANGUAGE_MENU, "/*TOKENS*/": tokens, "/*HEADER-CSS*/": headerCss, "/*EDGE-CSS*/": edgeCss, "/*GALLERY-CSS*/": galleryCss, ...styles, "%MARK%": MARK, "%FAVICON%": "data:image/svg+xml," + encodeURIComponent(MARK_FILE), "<!--APP-->": `<script>${script}</script>` };
+    const parts = { "<!--SOCIAL-->": social(title, description), "<!--LANGUAGE-->": LANGUAGE_HEAD, "<!--HEADER-->": header(folder ? "flow" : "erd"), "<!--LANGUAGE-MENU-->": LANGUAGE_MENU, "/*TOKENS*/": tokens, "/*HEADER-CSS*/": headerCss, "/*EDGE-CSS*/": edgeCss, "/*GALLERY-CSS*/": galleryCss, ...styles, "%MARK%": MARK, "%FAVICON%": "data:image/svg+xml," + encodeURIComponent(MARK_FILE), "<!--APP-->": `${counter(title)}\n<script>${script}</script>` };
     for (const [placeholder, text] of Object.entries(parts)) {
       if (!html.includes(placeholder)) throw new Error(`playground/${folder}index.html has no ${placeholder} placeholder`);
       html = html.replace(placeholder, () => text);

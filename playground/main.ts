@@ -19,6 +19,7 @@ import { createWorkspace } from "./workspace.ts";
 import { drawing, relatedModel, relationPath, serviceModel, subset } from "./schema-tools.ts";
 import { columnDetails, serviceDetails, sqlDetails, tableDetails } from "../viewer/details.ts";
 import { filled } from "../viewer/words.ts";
+import { countUse } from "./count.ts";
 import { type PasteConverter, createEditor } from "./editor.ts";
 import { type SharedState, decode, encode } from "./share.ts";
 import { showStars } from "./stars.ts";
@@ -1243,6 +1244,7 @@ document.addEventListener("keydown", (e) => {
 });
 
 byId("share").addEventListener("click", async () => {
+  countUse("share");
   if (!(await writeHash())) return toast(t("Could not create a link. Please try again"));
   await copy(location.href, t("Link copied"));
 });
@@ -1302,7 +1304,10 @@ function setMenu(open: boolean, returnFocus = false): void {
 downloadButton.addEventListener("click", () => setMenu(Boolean(downloadMenu.hidden)));
 // Before the item does its work: that may take the focus elsewhere
 downloadMenu.addEventListener("click", (e) => {
-  if ((e.target as Element).closest('[role="menuitem"]')) setMenu(false, true);
+  const item = (e.target as Element).closest('[role="menuitem"]');
+  if (!item) return;
+  countUse(item.id === "share-reading" ? "share" : "export");
+  setMenu(false, true);
 }, true);
 for (const item of variantItems) item.addEventListener("click", () => download(lookOf(item.dataset.variant!)));
 byId("download-sql").addEventListener("click", () => {
@@ -1612,7 +1617,7 @@ function upgraded(shared: Partial<typeof state> | null): Partial<typeof state> |
 const workspace = createWorkspace({
   documents, state: () => state, model: () => lastModel,
   open: openDocument,
-  edit: source => { editor.setText(source); fitNext = true; },
+  edit: source => { countUse("edit"); editor.setText(source); fitNext = true; },
   // A view from Explore or Compare replaces one service's view unless it brings its own; a rename keeps it
   view: next => { Object.assign(state, "view" in next || "related" in next ? { service: null } : {}, next); fitNext = true; syncControls(); save(); scheduleHash(); void render(); },
   notify: toast,

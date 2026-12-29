@@ -9,6 +9,7 @@ test("opens the landing and the docs without errors and keeps the docs theme cho
   page.on("pageerror", error => errors.push(error.message));
   await page.goto("/");
   await expect(page.locator("iframe")).toHaveCount(1);
+  await expect(page.locator("script[data-goatcounter]")).toHaveCount(0);
   await page.goto("/docs/");
   await page.locator("#theme").click();
   const mode = await page.locator("#theme").getAttribute("data-mode");
@@ -86,4 +87,48 @@ test("keeps a demo on the landing when the page of the one before arrives late",
   release();
   await expect(page.locator("#chip-t")).toHaveText("A diagram from your DDL", { timeout: 20_000 });
   await expect(page.frameLocator("#pg").getByText("invoices").first()).toBeVisible();
+});
+
+test.describe("on its own address", () => {
+  const SITE = "https://jhzlo.github.io/resin";
+  const COUNTER = "https://gc.zgo.at/count.v5.js";
+  test.use({ locale: "ko-KR" });
+
+  test.beforeEach(async ({ page, request, baseURL }) => {
+    await page.route(`${SITE}/**`, async (route) => route.fulfill({ response: await request.get(route.request().url().replace(SITE, baseURL!)) }));
+    await page.route("https://gc.zgo.at/**", (route) => route.abort());
+  });
+
+  test("counts what is done with a flowchart and nothing of what it says, and goes on where that fails", async ({ page }) => {
+    const asked = page.waitForRequest(COUNTER);
+    await page.goto(`${SITE}/playground/flow/`);
+    await asked;
+    const title = await page.evaluate(() => {
+      const w = window as unknown as { goatcounter: { title: string; count(event: object): void }; sent: object[] };
+      w.sent = [];
+      w.goatcounter.count = (event) => {
+        w.sent.push(event);
+        throw new Error("no storage");
+      };
+      return w.goatcounter.title;
+    });
+    expect(title).toBe("resin flowchart: draw it by hand or write it as text");
+    await page.locator(".cm-content").click();
+    await page.keyboard.type("start secret");
+    await page.locator("#share").click();
+    await expect(page.locator("#toast")).toBeVisible();
+    await page.locator("#download").click();
+    await Promise.all([page.waitForEvent("download"), page.locator('[data-export="source"]').click()]);
+    expect(await page.evaluate(() => (window as unknown as { sent: object[] }).sent)).toEqual(["edit", "share", "export"].map((what) => ({ path: `flow-${what}`, event: true })));
+  });
+
+  test("counts a visitor who goes on to another language once, with the page that led here", async ({ page }) => {
+    let asked = 0;
+    page.on("request", (request) => void (request.url() === COUNTER && asked++));
+    await page.goto(`${SITE}/`, { referer: "https://zenn.dev/" });
+    await expect(page).toHaveURL(`${SITE}/ko/`);
+    await expect.poll(() => asked).toBe(1);
+    expect(await page.evaluate(() => (window as unknown as { goatcounter: { referrer: string } }).goatcounter.referrer)).toBe("https://zenn.dev/");
+    expect(await page.evaluate(() => sessionStorage.getItem("resin.from"))).toBeNull();
+  });
 });

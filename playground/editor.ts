@@ -20,6 +20,7 @@ import {
 } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 import type { Diagnostic } from "../src/index.ts";
+import { countUse } from "./count.ts";
 import { t } from "./words/common.ts";
 import { local } from "./words/messages.ts";
 
@@ -202,6 +203,8 @@ export function createEditor(
         }),
         EditorView.updateListener.of((u) => {
           if (u.docChanged) onChange(u.state.doc.toString());
+          // A document or an example that opens is not an edit
+          if (u.docChanged && u.transactions.some((tr) => tr.isUserEvent("input") || tr.isUserEvent("delete"))) countUse("edit");
           if (u.docChanged || u.selectionSet) {
             const head = u.state.selection.main.head;
             const line = u.state.doc.lineAt(head);

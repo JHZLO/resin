@@ -18,6 +18,7 @@ import { hasMarks, isIn } from "../../src/flow/versions.ts";
 import { currentLanguage } from "../../src/language.ts";
 import { type SvgLook, serviceCardId } from "../../src/svg.ts";
 import { sayChange } from "../../src/words.ts";
+import { countUse } from "../count.ts";
 import { editorEdge } from "../edge.ts";
 import { createEditor } from "../editor.ts";
 import { checkout, refund } from "../examples.ts";
@@ -1944,6 +1945,7 @@ async function copy(text: string, done: string): Promise<void> {
 byId("download-menu").addEventListener("click", async (e) => {
   const what = (e.target as Element).closest<HTMLElement>("[data-export]")?.dataset.export;
   if (!what) return;
+  countUse(what === "reading" ? "share" : "export");
   setExport(false);
   const name = fileName(file.title);
   if (what === "source") return saveFile(source(), `${name}.flow`);
@@ -1970,7 +1972,10 @@ async function linkTo(reading: FlowFile["reading"]): Promise<string> {
   const { id: _id, at: _at, ...carried } = file;
   return `${location.origin}${location.pathname}${LINK}${await pack({ v: 1, ...carried, source: source(), reading, fold: foldIn(file.fold, compiled.doc) })}`;
 }
-byId("share").addEventListener("click", async () => copy(await linkTo(file.reading), t("Link copied")));
+byId("share").addEventListener("click", async () => {
+  countUse("share");
+  await copy(await linkTo(file.reading), t("Link copied"));
+});
 async function copyReadingLink(): Promise<void> {
   if (typing) readTyped();
   // There is no text to see them in, and no drawing

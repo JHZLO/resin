@@ -42,6 +42,8 @@ Edits are saved asynchronously in this browser. The status shows Saving while a 
 
 If browser storage is full, unavailable, corrupt, or changed in another tab, an on-screen message explains the problem. Unsaved work stays in the current session and can be downloaded. Download it before closing, then reload to read the latest stored documents. Browser storage is not a backup. Keep an `.erd` file of work you need: choose resin source in the Export menu.
 
+This site counts its visits with [GoatCounter](https://www.goatcounter.com/help/privacy), without cookies. It records the page, where the visitor came from, the browser and operating system, the size of the screen, the country or region, and whether something was edited, shared or exported. It does not get your documents, their names, or the part of a link after the `#`.
+
 ## Importing and updating DDL
 
 The Import tab of Explore accepts pasted SQL or a `.sql` file. Preview import shows the converted source and all notes before applying. Choose a new document, add new tables, or update the last import. An optional service name places a single-schema import in that service. Multi-schema SQL retains its existing service blocks.
